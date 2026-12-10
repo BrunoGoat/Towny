@@ -3,7 +3,7 @@ name: APK
 on:
   push:
     branches:
-      - claude/la-muralla-habit-app-odxnfn
+      - claude/sustainable-habits-design-snpxyb
   workflow_dispatch:
 
 permissions:
