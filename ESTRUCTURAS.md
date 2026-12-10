@@ -45,8 +45,9 @@ Entre paréntesis, cuántas piezas cuesta.
    más. Un objeto agrandado para que se vea se lee como un juguete puesto
    al lado de la casa. Si no se entiende chico, hay que cambiar su forma,
    no su tamaño.
-6. **Las reglas valen para todas** (ver abajo): ninguna tiene puerta, los
-   objetos miden lo mismo en todos los pueblos y nada queda flotando.
+6. **Las reglas valen para todas** (ver abajo): ninguna tiene puerta,
+   ninguna lleva personitas, los objetos miden lo mismo en todos los
+   pueblos y nada queda flotando.
 7. **Mirarla con ojo crítico antes de mostrarla.** Sacarle una foto de
    frente, como la vería un jugador, decir qué falla y por qué, y mejorarla.
    No alcanza con que "esté bien".
@@ -71,6 +72,12 @@ Entre paréntesis, cuántas piezas cuesta.
 **Regla: ninguna obra tiene puerta.** Ni puerta en arco, ni portón, ni
 portal de entrada. Sí valen los soportales y galerías de arcos (claustros,
 mercados, lonjas), los arcos altos de los campanarios y la boca de un horno.
+
+**Regla: ninguna obra lleva personitas. Nunca.** Ni vigías, ni vecinos, ni
+el que atiende, ni el que trabaja, ni el que reza. El pueblo ya tiene su
+propia gente, que anda por las calles, y no es parte de la estructura. La
+obra cuenta su oficio con las cosas (el horno, el telar, la balanza), no
+con gente puesta al lado.
 
 **Qué cambia de un pueblo a otro y qué no:**
 - **Cambia** (se estira según la región): la arquitectura. Zócalos, pisos,
