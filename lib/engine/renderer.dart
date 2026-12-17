@@ -20,6 +20,7 @@ import 'solids.dart';
 import 'tones.dart';
 import 'town.dart';
 import 'world.dart';
+import 'world_text.dart';
 
 int _ch(double v) {
   final i = (v * 255.0).round();
@@ -54,6 +55,14 @@ class TownPainter extends CustomPainter {
   List<LecternHit> get lecterns => hits.lecterns;
   List<SkyHit> get skies => hits.skies;
   List<DomeHit> get domes => hits.domes;
+
+  /// Lo escrito sobre la escena en este fotograma, cada nombre con el punto
+  /// del mundo en el que está clavado. No se toca, así que no va en el mapa
+  /// de toques: está para poder comprobar que nada de ello sigue a la cámara.
+  WorldTexts? _texts;
+
+  @visibleForTesting
+  List<WorldText> get written => _texts?.written ?? const [];
 
   /// Filled every frame: where each town's sign is, for the gesture layer.
 
@@ -115,6 +124,7 @@ class TownPainter extends CustomPainter {
     _lamps.clear();
 
     final p = scene.camera.projector(size.width, size.height, scene.time);
+    final texts = _texts = WorldTexts(p, size);
     final fondo = Backdrop(scene, skies);
     final horizonY = horizonOf(p, size);
     final town = scene.town;
@@ -173,8 +183,8 @@ class TownPainter extends CustomPainter {
     _drawBirds(canvas, p, size, town);
     _drawRings(canvas, p, town, overlay: true);
     _drawTownGhost(canvas, p, size, town);
-    _drawTownLabels(canvas, p, size, town);
-    _drawTownSigns(canvas, p, size);
+    _drawTownLabels(canvas, texts, town);
+    _drawTownSigns(canvas, texts);
     _findBoards(p, size);
     _findDomes(p, size);
     _drawParticles(canvas, p);
@@ -636,16 +646,17 @@ class TownPainter extends CustomPainter {
     }
   }
 
-  void _drawTownSigns(Canvas canvas, Projector p, Size size) {
+  void _drawTownSigns(Canvas canvas, WorldTexts texts) {
     if (scene.towns.length < 2) return;
     final pal = scene.palette;
     final dark = darkSky(scene.palette);
+    final eye = texts.projector.eye;
 
     // Nearest first, so a sign never covers one in front of it.
     final rows = <(double, int)>[];
     for (var i = 0; i < scene.towns.length; i++) {
       final l = scene.towns[i].layout;
-      final dx = l.cx - p.eye.x, dz = l.cz - p.eye.z;
+      final dx = l.cx - eye.x, dz = l.cz - eye.z;
       rows.add((dx * dx + dz * dz, i));
     }
     rows.sort((a, b) => a.$1.compareTo(b.$1));
@@ -662,21 +673,30 @@ class TownPainter extends CustomPainter {
       // the tallest thing standing is, and then lifts a fixed distance further
       // up the screen, which holds at any angle and any distance: the valley
       // view is for looking at the towns, so nothing in it may sit on one.
+      //
+      // Clavado ahí y en ningún otro sitio. Estuvo recortado contra los dos
+      // bordes de la pantalla, así que un pueblo que se iba de cuadro dejaba
+      // su nombre pegado al canto: girar la cámara se sentía como que el
+      // cartel te seguía. Un cartel está clavado en su pueblo; si el pueblo se
+      // sale, el cartel se sale con él y se corta como se cortaría un cartel
+      // de verdad. De eso se encarga [WorldTexts], que es quien no deja que
+      // vuelva a pasar.
       final top = math.max(l.tallest, 2.0) + 0.8;
-      final at = p.project(V3(l.cx, top, l.cz));
-      if (at == null) continue;
-      final y = at.y - 30;
-      if (at.x < -140 || at.x > size.width + 140) continue;
-      if (y < -60 || y > size.height + 60) continue;
+      final pin = texts.pin(V3(l.cx, top, l.cz), rise: 27.5);
+      if (pin == null) continue;
 
       // Signs matter most from far away; up close the town speaks for itself.
-      final d = at.depth;
-      final near = clampD((d - 26) / 30, 0, 1);
+      final near = clampD((pin.depth - 26) / 30, 0, 1);
       if (near <= 0.02) continue;
       final on = i == scene.active;
 
       final ink = on ? pal.accent : (dark ? Colors.white : pal.ink);
       final fade = (on ? 0.95 : 0.62) * near;
+      // The habit's own drawn mark, painted rather than typed: it is the same
+      // hand that drew the landmarks, and it looks the same on every phone.
+      const glyph = 15.0;
+      const crown = 12.0;
+      final wears = e.crowned;
       // No plate and no frame any more: a soft halo, the same one every other
       // piece of type in this app sits on when it stands straight on the
       // scene. A card behind a name is a card in front of a town.
@@ -686,54 +706,46 @@ class TownPainter extends CustomPainter {
         ),
         blurRadius: 10,
       );
-      final tp = TextPainter(
-        text: TextSpan(
-          text: e.name.toUpperCase(),
-          style: TextStyle(
-            color: ink.withValues(alpha: fade),
-            fontSize: 11,
-            letterSpacing: 2.2,
-            fontWeight: FontWeight.w700,
-            shadows: [shadow],
-          ),
+      final name = pin.write(
+        e.name.toUpperCase(),
+        TextStyle(
+          color: ink.withValues(alpha: fade),
+          fontSize: 11,
+          letterSpacing: 2.2,
+          fontWeight: FontWeight.w700,
+          shadows: [shadow],
         ),
-        textDirection: TextDirection.ltr,
-      )..layout();
+        before: glyph + 8,
+        after: wears ? crown + 5 : 0,
+      );
+      if (name == null) continue;
 
-      // The habit's own drawn mark, painted rather than typed: it is the same
-      // hand that drew the landmarks, and it looks the same on every phone.
-      const glyph = 15.0;
-      const crown = 12.0;
-      final wears = e.crowned;
-      final content = glyph + 8 + tp.width + (wears ? crown + 5 : 0);
-      // Donde cae, y no donde quepa. Estaba recortado contra los dos bordes de
-      // la pantalla, así que un pueblo que se iba de cuadro dejaba su nombre
-      // pegado al canto: girar la cámara se sentía como que el cartel te
-      // seguía. Un cartel está clavado en su pueblo; si el pueblo se sale, el
-      // cartel se sale con él y se corta como se cortaría un cartel de verdad.
-      final cx = at.x;
-      final box = Rect.fromLTWH(cx - content / 2 - 8, y - 10, content + 16, 32);
+      final line = name.textAt.dy, tall = name.textSize.height;
+      final box = Rect.fromLTWH(
+        name.box.left - 8,
+        line - 6,
+        name.box.width + 16,
+        32,
+      );
       if (taken.any(box.overlaps)) continue;
       taken.add(box);
       // Generous: a sign is small and a thumb is not.
       signs.add(SignHit(i, box.inflate(10)));
 
-      final left = cx - content / 2;
       HabitSigils.draw(
         canvas,
-        Rect.fromLTWH(left, y - 4 + (tp.height - glyph) / 2, glyph, glyph),
+        Rect.fromLTWH(name.box.left, line + (tall - glyph) / 2, glyph, glyph),
         e.symbol,
         ink.withValues(alpha: fade),
       );
-      final after = left + glyph + 8;
-      tp.paint(canvas, Offset(after, y - 4));
+      name.paint(canvas);
       // The valley's crown, on whichever town has laid the most.
       if (wears) {
         HabitSigils.crown(
           canvas,
           Rect.fromLTWH(
-            after + tp.width + 5,
-            y - 4 + (tp.height - crown) / 2 + 1,
+            name.textAt.dx + name.textSize.width + 5,
+            line + (tall - crown) / 2 + 1,
             crown,
             crown * 0.82,
           ),
@@ -2010,28 +2022,32 @@ class TownPainter extends CustomPainter {
   }
 
   /// The name of each landmark the town has finished.
-  void _drawTownLabels(Canvas canvas, Projector p, Size size, TownLayout town) {
+  void _drawTownLabels(Canvas canvas, WorldTexts texts, TownLayout town) {
     if (!scene.labels) return;
     // From far enough back the valley is about which town is which, not which
     // building is which. The landmark names stand down for the town signs.
     if (scene.towns.length > 1 && scene.camera.distance > 95) return;
     // Nearest first, so when two names collide it is the one further away that
     // gives up its place.
-    final show = <(double, Offset2, String, double)>[];
+    final show = <(double, WorldPin, String, double)>[];
     for (final b in town.buildings) {
       if (!b.isLandmark || !b.finished) continue;
       if (scene.placed < b.firstPiece + b.cost) continue;
-      final at = p.project(V3(b.cx, b.peakY + 0.5, b.cz));
-      if (at == null) continue;
-      if (at.x < -120 || at.x > size.width + 120) continue;
       // The one just finished comes in last so nothing can push it aside, and
       // rises into place rather than blinking on.
       final pop = b.index == scene.finished
           ? clampD(scene.finishedAge / 0.55, 0, 1)
           : 1.0;
+      // Sube desde dieciséis píxeles más abajo: eso es lo único que mueve un
+      // nombre respecto a su edificio, y dura medio segundo.
+      final pin = texts.pin(
+        V3(b.cx, b.peakY + 0.5, b.cz),
+        rise: -(1 - pop) * 16,
+      );
+      if (pin == null) continue;
       show.add((
-        b.index == scene.finished ? -1.0 : at.depth,
-        at,
+        b.index == scene.finished ? -1.0 : pin.depth,
+        pin,
         b.name.toUpperCase(),
         pop,
       ));
@@ -2039,7 +2055,7 @@ class TownPainter extends CustomPainter {
     show.sort((a, b) => a.$1.compareTo(b.$1));
     final taken = <Rect>[];
     for (final row in show) {
-      _drawLabel(canvas, row.$2, row.$3, size, taken: taken, pop: row.$4);
+      _drawLabel(canvas, row.$2, row.$3, taken, pop: row.$4);
     }
   }
 
@@ -2148,79 +2164,69 @@ class TownPainter extends CustomPainter {
   /// A name set straight on the sky with a halo, and a hairline under it to tie
   /// it to the thing it names. No filled pill: that was the last of the heavy
   /// white chrome.
+  ///
+  /// No recibe el tamaño de la pantalla, y es adrede. Lo recibía, y con él se
+  /// apartaba de los bordes y de los botones de la cámara: un nombre cuyo
+  /// edificio salía de cuadro se quedaba pegado al canto y se arrastraba con
+  /// la cámara ciento veinte píxeles antes de desaparecer de golpe. Es el
+  /// mismo fallo que ya había tenido el cartel del pueblo. Ahora está clavado
+  /// en su edificio como todo lo que se escribe aquí —ver [WorldTexts]—: si
+  /// pasa por debajo de un botón, pasa por debajo, igual que el edificio.
   void _drawLabel(
     Canvas canvas,
-    Offset2 top,
+    WorldPin pin,
     String name,
-    Size size, {
-    double? at,
-    List<Rect>? taken,
+    List<Rect> taken, {
     double pop = 1,
   }) {
-    final depth = at ?? top.depth;
     // How far a name carries depends on how far back the camera has gone: from
     // across the valley the town should still say what its landmarks are.
     final far = math.max(24.0, scene.camera.distance * 1.15);
-    final fade = clampD(1 - (depth - far) / (far * 0.75), 0, 1) * pop;
+    final fade = clampD(1 - (pin.depth - far) / (far * 0.75), 0, 1) * pop;
     if (fade <= 0.02) return;
     final dark = darkSky(scene.palette);
-    final glow = TextPainter(
-      text: TextSpan(
-        text: name,
-        style: TextStyle(
-          color: (dark ? Colors.white : scene.palette.ink).withValues(
-            alpha: 0.88 * fade,
-          ),
-          fontSize: 9.5,
-          letterSpacing: 2.6,
-          fontWeight: FontWeight.w600,
-          shadows: [
-            Shadow(
-              color: (dark ? Colors.black : const Color(0xFF3A3426)).withValues(
-                alpha: (dark ? 0.6 : 0.34) * fade,
-              ),
-              blurRadius: 10,
-            ),
-          ],
+    final glow = pin.write(
+      name,
+      TextStyle(
+        color: (dark ? Colors.white : scene.palette.ink).withValues(
+          alpha: 0.88 * fade,
         ),
+        fontSize: 9.5,
+        letterSpacing: 2.6,
+        fontWeight: FontWeight.w600,
+        shadows: [
+          Shadow(
+            color: (dark ? Colors.black : const Color(0xFF3A3426)).withValues(
+              alpha: (dark ? 0.6 : 0.34) * fade,
+            ),
+            blurRadius: 10,
+          ),
+        ],
       ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    // The camera buttons live down the right-hand edge; a name that lands
-    // under them is unreadable, so it slides left far enough to clear them.
-    var cx = top.x;
-    final inButtons = top.y > 80 && top.y < 250;
-    final right = size.width - (inButtons ? 74 : 6) - glow.width / 2;
-    final left = 6 + glow.width / 2;
-    if (right > left) cx = clampD(cx, left, right);
-
-    // A name that has just been earned rises into place instead of appearing.
-    final lift = (1 - pop) * 16;
-    final origin = Offset(cx - glow.width / 2, top.y - glow.height / 2 + lift);
+    );
+    if (glow == null) return;
 
     // A town has a lot of names in it. Two of them written across each other
     // are worth less than one of them alone, so a name that would land on one
     // already written simply is not written.
-    if (taken != null) {
-      final box = Rect.fromLTWH(
-        origin.dx - 6,
-        origin.dy - 3,
-        glow.width + 12,
-        glow.height + 14,
-      );
-      for (final other in taken) {
-        if (box.overlaps(other)) return;
-      }
-      taken.add(box);
+    final box = Rect.fromLTWH(
+      glow.box.left - 6,
+      glow.box.top - 3,
+      glow.box.width + 12,
+      glow.box.height + 14,
+    );
+    for (final other in taken) {
+      if (box.overlaps(other)) return;
     }
+    taken.add(box);
 
-    glow.paint(canvas, origin);
+    glow.paint(canvas);
 
     // A hairline under it, to tie the name to the thing it names.
-    final w = glow.width * 0.5;
+    final w = glow.box.width * 0.5;
     canvas.drawLine(
-      Offset(cx - w / 2, origin.dy + glow.height + 5),
-      Offset(cx + w / 2, origin.dy + glow.height + 5),
+      Offset(pin.x - w / 2, glow.box.bottom + 5),
+      Offset(pin.x + w / 2, glow.box.bottom + 5),
       Paint()
         ..strokeWidth = 1
         ..color = (dark ? Colors.white : scene.palette.ink).withValues(

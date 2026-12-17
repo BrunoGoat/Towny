@@ -51,7 +51,7 @@ cambiar cuánto suena la mitad la recalcula sola.
 
 ```bash
 flutter pub get
-flutter test          # 476 tests
+flutter test          # 487 tests
 flutter analyze
 flutter run
 flutter build apk --release
@@ -134,6 +134,7 @@ Dentro de `engine/`, que es el más poblado:
 | `world.dart`, `bsp.dart` | en qué orden se pinta, resuelto una vez al poner la pieza |
 | `scene.dart` | lo que hay que pintar, dicho antes de pintarlo |
 | `renderer.dart` | el rasterizador: recortar, sombrear y rellenar caras |
+| `world_text.dart` | lo que se escribe sobre la escena, clavado en su punto del mundo |
 | `backdrop.dart` | el cielo, el sol, el prado y las cordilleras |
 | `tones.dart` | de qué color va el prado, la hoja, la nieve y lo que está lejos |
 | `folk.dart`, `folk_body.dart`, `streets.dart` | quién vive ahí, de qué está hecho y por dónde anda |
@@ -143,6 +144,18 @@ Hay dos reglas de forma que vigila `test/tree_test.dart` y no la buena voluntad:
 a todo fichero de `lib/` se llega desde `main.dart` —un huérfano compila igual y
 no se puede abrir desde la app— y **nada por debajo de `ui/` sabe que `ui/`
 existe**, que es lo que deja probar el motor sin levantar Flutter.
+
+Y una tercera, que vigila `test/pinned_test.dart`: **un nombre escrito sobre el
+valle está clavado en lo que nombra, no en la pantalla.** El cartel de un pueblo
+y el nombre de un hito caen donde cae su punto del mundo; si ese punto se sale
+de cuadro, el nombre se sale con él y el borde lo corta. Se rompió dos veces de
+la misma manera —un recorte contra los bordes «para que quepa», que al girar la
+cámara deja el nombre pegado al canto, arrastrándose—, así que ahora el motor
+tiene una sola manera de escribir, `WorldTexts`, en la que la pantalla decide
+si algo se ve y nunca dónde. El test gira la cámara una vuelta entera desde
+cuatro sitios y, además, no deja que haya un `TextPainter` en `engine/` fuera
+de ese fichero: un texto nuevo en el valle nace clavado porque no tiene otra
+forma de nacer.
 
 Nada de la **forma** del pueblo se guarda en disco: se deriva del identificador
 de cada pieza. Una casa levantada hace un año se vuelve a dibujar idéntica en
