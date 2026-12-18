@@ -891,7 +891,7 @@ final List<Landmark> landmarks = [
         dz: pz + g / 2 + 0.03,
         at: 0.72,
       );
-      pieza(PieceKind.anvil, 0.56, 0.36, 0.6, dx: px + 0.9, dz: -pz - 0.5);
+      pieza(PieceKind.anvil, 0.56, 0.36, 0.6, dx: px + 0.65, dz: -pz - 0.5);
       m.unanchor();
     },
   ),
