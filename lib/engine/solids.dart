@@ -242,14 +242,8 @@ List<Solid> solidsOf(
     case PieceKind.coop:
       return _caseta(i, x0, y0, z0, x1, y1, z1);
 
-    case PieceKind.ramp:
-      return _rampa(i, x0, y0, z0, x1, y1, z1);
-
     case PieceKind.trough:
       return _comedero(i, x0, y0, z0, x1, y1, z1);
-
-    case PieceKind.eggs:
-      return _huevos(i, x0, y0, z0, x1, y1, z1);
 
     case PieceKind.well:
       return _pozo(i, piece, x0, y0, z0, x1, y1, z1);
@@ -5128,8 +5122,9 @@ List<Solid> _caseta(
   double y1,
   double z1,
 ) {
-  const tabla = 0xFFB08A5E, poste = 0xFF6E5236, hueco = 0xFF2E2620;
-  const tapa = 0xFF8A6A44;
+  // Las mismas tablas y los mismos postes que el cobertizo del corral.
+  const tabla = 0xFF9A7650, poste = 0xFF5E4430, hueco = 0xFF3A3028;
+  const tapa = 0xFF7A5A3A;
   final w = x1 - x0, h = y1 - y0, d = z1 - z0;
   final piso = y0 + h * 0.32;
   const t = 0.07;
@@ -5175,6 +5170,8 @@ List<Solid> _caseta(
     for (final (x, z) in [(x0, z0), (x1, z0), (x0, z1), (x1, z1)])
       _caja(i, x - t, y0, z - t, x + t, y1 + 0.01, z + t, poste, ao: 0.92),
     Solid(i, caja),
+    // La rampa, de la boca al suelo.
+    ..._rampa(i, bx - ba, y0, z1, bx + ba, piso + 0.02, z1 + (piso - y0) * 2.1),
     // El ponedero y su tapa.
     _caja(
       i,
@@ -5211,7 +5208,7 @@ List<Solid> _rampa(
   double y1,
   double z1,
 ) {
-  const tabla = 0xFF9A7650, liston = 0xFF6E5236;
+  const tabla = 0xFF8A6A48, liston = 0xFF5E4430;
   final cx = (x0 + x1) / 2, w = x1 - x0;
   V3 en(double u) => V3(cx, y1 + (y0 - y1) * u, z0 + (z1 - z0) * u);
   return [
@@ -5240,47 +5237,11 @@ List<Solid> _comedero(
   double y1,
   double z1,
 ) {
-  const madera = 0xFF7A5A3A, grano = 0xFFE0BC54;
+  const madera = 0xFF7A5A3A, grano = 0xFFCDB070;
   const b = 0.04;
   final h = y1 - y0;
   return [
     _caja(i, x0, y0, z0, x1, y0 + h * 0.8, z1, madera),
     _caja(i, x0 + b, y0 + h * 0.8, z0 + b, x1 - b, y1, z1 - b, grano, ao: 1.02),
-  ];
-}
-
-/// El canasto con huevos: el mimbre y, asomando, los huevos blancos.
-List<Solid> _huevos(
-  int i,
-  double x0,
-  double y0,
-  double z0,
-  double x1,
-  double y1,
-  double z1,
-) {
-  const mimbre = 0xFFB08A50, huevo = 0xFFF2EEE2;
-  final h = y1 - y0, w = x1 - x0, d = z1 - z0;
-  final borde = y0 + h * 0.7;
-  final e = w * 0.13;
-  return [
-    _caja(i, x0, y0, z0, x1, borde, z1, mimbre),
-    for (final (u, v) in const [
-      (0.28, 0.3),
-      (0.7, 0.34),
-      (0.42, 0.7),
-      (0.76, 0.72),
-    ])
-      _caja(
-        i,
-        x0 + w * u - e,
-        borde,
-        z0 + d * v - e,
-        x0 + w * u + e,
-        y1,
-        z0 + d * v + e,
-        huevo,
-        ao: 1.03,
-      ),
   ];
 }

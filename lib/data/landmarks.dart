@@ -526,18 +526,19 @@ final List<Landmark> landmarks = [
   Landmark(
     'gallinero',
     'Gallinero',
-    6,
+    8,
     0,
     'Huevos frescos cada mañana. Un comienzo sencillo y generoso para '
         'cada día.',
     (m) {
-      // Lo que dice «gallinero»:
-      // - la caseta de tablas levantada sobre sus cuatro patas, con la boca
-      //   por donde entran las gallinas y la rampa que baja al suelo; por el
-      //   costado le sale el ponedero;
-      // - el tejadito a dos aguas del pueblo encima;
-      // - al lado, el comedero con el grano y el canasto de los huevos;
-      // - y delante, sueltas, las gallinas.
+      // Lo que dice «gallinero», con las mismas maneras que el corral:
+      // - el gallinero cerrado por los cuatro lados con la cerca baja de
+      //   palos, que deja ver lo de adentro;
+      // - adentro, en un rincón, la caseta de tablas —las del cobertizo del
+      //   corral— levantada sobre sus cuatro patas, con la boca por donde
+      //   entran las gallinas, la rampa que baja al suelo y el ponedero por
+      //   el costado, bajo su tejadito a dos aguas;
+      // - el comedero con el grano, y las gallinas.
       // Sobre el césped. Es un objeto: mide lo mismo en todos los pueblos.
       m.anchor(0, 0);
       void pieza(
@@ -550,21 +551,40 @@ final List<Landmark> landmarks = [
         double at = 0,
       }) =>
           m.box(k, w, d, ht, dx: dx, dz: dz, at: at, ridge: true, fixed: true);
-      const cx = -0.55, cz = -0.35, cw = 1.3, cd = 1.0, alto = 1.25;
+      const x0 = -1.6, x1 = 1.3, z0 = -1.05, z1 = 1.45;
+      const cx = -0.85, cz = -0.45, cw = 1.2, cd = 0.9, alto = 1.25;
       pieza(PieceKind.coop, cw, cd, alto, dx: cx, dz: cz);
-      pieza(PieceKind.roof, cw + 0.4, cd + 0.36, 0.5, dx: cx, dz: cz, at: alto);
-      // La rampa sale de la boca, que está a tres décimos del ancho.
       pieza(
-        PieceKind.ramp,
-        0.3,
-        0.85,
-        alto * 0.32,
-        dx: cx - cw / 2 + cw * 0.3,
-        dz: cz + cd / 2 + 0.425,
+        PieceKind.roof,
+        cw + 0.36,
+        cd + 0.34,
+        0.5,
+        dx: cx,
+        dz: cz,
+        at: alto,
       );
-      pieza(PieceKind.trough, 0.9, 0.26, 0.2, dx: 1.15, dz: -0.1);
-      pieza(PieceKind.eggs, 0.36, 0.36, 0.3, dx: 0.75, dz: -0.6);
-      pieza(PieceKind.hens, 2.1, 1.1, 0.42, dx: 0.65, dz: 0.9);
+      for (final z in const [z0, z1]) {
+        pieza(
+          PieceKind.railfence,
+          x1 - x0,
+          0.12,
+          0.6,
+          dx: (x0 + x1) / 2,
+          dz: z,
+        );
+      }
+      for (final x in const [x0, x1]) {
+        pieza(
+          PieceKind.railfence,
+          0.12,
+          z1 - z0,
+          0.6,
+          dx: x,
+          dz: (z0 + z1) / 2,
+        );
+      }
+      pieza(PieceKind.trough, 0.9, 0.26, 0.2, dx: 0.6, dz: -0.6);
+      pieza(PieceKind.hens, 1.5, 1.1, 0.46, dx: 0.3, dz: 0.7);
       m.unanchor();
     },
   ),

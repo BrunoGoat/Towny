@@ -177,19 +177,12 @@ enum PieceKind {
   shoeboard,
 
   /// La caseta de un gallinero: una caja de tablas sobre cuatro patas, con
-  /// la boca por donde entran las gallinas en el frente (+z) y el ponedero
-  /// saliendo por un costado (+x).
+  /// la boca por donde entran las gallinas en el frente (+z), la rampa que
+  /// baja de ella al suelo y el ponedero saliendo por un costado (+x).
   coop,
-
-  /// La rampa de un gallinero: una tabla con sus listones, que baja de la
-  /// boca de la caseta (−z, arriba) al suelo (+z).
-  ramp,
 
   /// Un comedero: un cajón largo de madera con el grano adentro.
   trough,
-
-  /// Un canasto de mimbre con huevos.
-  eggs,
 
   /// Un caballo quieto, de cajas: tordillo, con la crin y la cola oscuras.
   /// Mira hacia −x.
@@ -342,9 +335,7 @@ class Mason {
     PieceKind.shoeboard,
     PieceKind.horse,
     PieceKind.coop,
-    PieceKind.ramp,
     PieceKind.trough,
-    PieceKind.eggs,
     PieceKind.banner,
     PieceKind.wheel,
     PieceKind.sail,
