@@ -853,7 +853,7 @@ final List<Landmark> landmarks = [
       // Es un objeto: mide lo mismo en todos los
       // pueblos, con el tamaño del pozo y del colmenar.
       m.anchor(0, 0);
-      const px = 1.0, pz = 0.58, g = 0.17, alto = 1.4;
+      const px = 1.0, pz = 0.58, g = 0.17, alto = 1.0;
       void pieza(
         PieceKind k,
         double w,
@@ -867,7 +867,7 @@ final List<Landmark> landmarks = [
       for (final (x, z) in const [(-px, -pz), (px, -pz), (-px, pz), (px, pz)]) {
         pieza(PieceKind.woodpost, g, g, alto, dx: x, dz: z);
       }
-      pieza(PieceKind.yoke, 0.13, pz * 2 - g, 0.6, dx: -px, at: 0.55);
+      pieza(PieceKind.yoke, 0.13, pz * 2 - g, alto - 0.55, dx: -px, at: 0.55);
       pieza(PieceKind.straps, 0.8, pz * 2 - g, alto - 0.57, at: 0.57);
       // Las vigas de arriba, que sobresalen un poco por las puntas.
       for (final z in const [-pz, pz]) {
@@ -882,7 +882,7 @@ final List<Landmark> landmarks = [
         0.5,
         dx: px,
         dz: pz + g / 2 + 0.03,
-        at: 0.72,
+        at: 0.46,
       );
       pieza(PieceKind.anvil, 0.66, 0.42, 0.68, dx: px + 0.85, dz: pz + 0.15);
       m.unanchor();
