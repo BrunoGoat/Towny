@@ -177,6 +177,10 @@ enum PieceKind {
 
   /// Una tabla con una herradura de hierro clavada, de cara a la calle.
   shoeboard,
+
+  /// Un caballo quieto, de cajas: tordillo, con la crin y la cola oscuras.
+  /// Mira hacia −x.
+  horse,
 }
 
 /// One piece of a building, before it is given to an achievement.
@@ -324,6 +328,7 @@ class Mason {
     PieceKind.straps,
     PieceKind.anvil,
     PieceKind.shoeboard,
+    PieceKind.horse,
     PieceKind.banner,
     PieceKind.wheel,
     PieceKind.sail,

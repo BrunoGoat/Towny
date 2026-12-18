@@ -254,6 +254,9 @@ List<Solid> solidsOf(
     case PieceKind.shoeboard:
       return _tablaHerradura(i, x0, y0, z0, x1, y1, z1);
 
+    case PieceKind.horse:
+      return _caballo(i, x0, y0, z0, x1, y1, z1);
+
     case PieceKind.well:
       return _pozo(i, piece, x0, y0, z0, x1, y1, z1);
 
@@ -4969,4 +4972,106 @@ List<Solid> _tablaHerradura(
     );
   }
   return out;
+}
+
+/// Un caballo de cajas, mirando hacia −x: cuatro patas, el cuerpo, el cuello
+/// derecho, la cabeza hacia adelante con sus dos orejas, la crin y la cola.
+List<Solid> _caballo(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const pelo = 0xFFDCD6C8, crin = 0xFF4A4038, casco = 0xFF5A5048;
+  final l = x1 - x0, h = y1 - y0, w = z1 - z0, cz = (z0 + z1) / 2;
+  double x(double u) => x0 + l * u;
+  double y(double v) => y0 + h * v;
+  final pata = w * 0.15;
+  return [
+    for (final u in [0.308, 0.882])
+      for (final s in [-1.0, 1.0]) ...[
+        _caja(
+          i,
+          x(u),
+          y0,
+          cz + s * w * 0.33 - pata,
+          x(u + 0.052),
+          y(0.05),
+          cz + s * w * 0.33 + pata,
+          casco,
+          ao: 0.95,
+        ),
+        _caja(
+          i,
+          x(u),
+          y(0.05),
+          cz + s * w * 0.33 - pata,
+          x(u + 0.052),
+          y(0.394),
+          cz + s * w * 0.33 + pata,
+          pelo,
+          ao: 0.95,
+        ),
+      ],
+    _caja(i, x(0.282), y(0.394), z0, x(0.959), y(0.69), z1, pelo, ao: 1.0),
+    // El cuello y la cabeza.
+    _caja(
+      i,
+      x(0.2),
+      y(0.6),
+      cz - w * 0.3,
+      x(0.31),
+      y(0.958),
+      cz + w * 0.3,
+      pelo,
+      ao: 1.0,
+    ),
+    _caja(
+      i,
+      x(0),
+      y(0.824),
+      cz - w * 0.26,
+      x(0.2),
+      y(0.958),
+      cz + w * 0.26,
+      pelo,
+      ao: 1.0,
+    ),
+    for (final s in [-1.0, 1.0])
+      _caja(
+        i,
+        x(0.215),
+        y(0.958),
+        cz + s * w * 0.2 - w * 0.07,
+        x(0.25),
+        y1,
+        cz + s * w * 0.2 + w * 0.07,
+        pelo,
+        ao: 1.0,
+      ),
+    // La crin, por detrás del cuello, y la cola.
+    _caja(
+      i,
+      x(0.31),
+      y(0.69),
+      cz - w * 0.12,
+      x(0.335),
+      y(0.958),
+      cz + w * 0.12,
+      crin,
+    ),
+    _caja(
+      i,
+      x(0.959),
+      y(0.33),
+      cz - w * 0.14,
+      x1,
+      y(0.67),
+      cz + w * 0.14,
+      crin,
+    ),
+  ];
 }

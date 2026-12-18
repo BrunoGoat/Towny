@@ -834,22 +834,23 @@ final List<Landmark> landmarks = [
   Landmark(
     'potro',
     'Potro de herrar',
-    13,
+    11,
     0,
     'Donde se calza a los que tiran del arado. Un buen herraje es un '
         'campo más arado.',
     (m) {
       // Lo que dice «potro de herrar»:
       // - el armazón de maderos donde se sujeta al animal: cuatro postes
-      //   gruesos asentados en sus piedras, como los del pozo, un travesaño
-      //   bajo a cada lado y una viga arriba;
-      // - el tejadito a dos aguas del pueblo encima, como el del pozo y el
-      //   del colmenar;
+      //   gruesos asentados en sus piedras, como los del pozo, y una viga
+      //   arriba a cada lado;
       // - en la punta de la cabeza, el yugo con el hueco del cuello;
       // - colgando de viga a viga, las dos cinchas de cuero de la panza;
+      // - adentro, el caballo que se está herrando, con la cabeza sobre el
+      //   yugo;
       // - clavada en el poste de adelante, la tabla con la herradura;
       // - y al lado, el yunque sobre su tocón, con el martillo.
-      // Sobre el césped, sin losa. Es un objeto: mide lo mismo en todos los
+      // Sin tejado, para que se vea el caballo, y sobre el césped, sin losa.
+      // Es un objeto: mide lo mismo en todos los
       // pueblos, con el tamaño del pozo y del colmenar.
       m.anchor(0, 0);
       const px = 1.0, pz = 0.58, g = 0.17, alto = 1.4;
@@ -866,17 +867,14 @@ final List<Landmark> landmarks = [
       for (final (x, z) in const [(-px, -pz), (px, -pz), (-px, pz), (px, pz)]) {
         pieza(PieceKind.woodpost, g, g, alto, dx: x, dz: z);
       }
-      // Los travesaños bajos, de poste a poste.
+      pieza(PieceKind.yoke, 0.13, pz * 2 - g, 0.6, dx: -px, at: 0.55);
+      pieza(PieceKind.straps, 0.8, pz * 2 - g, alto - 0.57, at: 0.57);
+      // Las vigas de arriba, que sobresalen un poco por las puntas.
       for (final z in const [-pz, pz]) {
-        pieza(PieceKind.woodbeam, px * 2 - g, 0.1, 0.13, dz: z, at: 0.6);
+        pieza(PieceKind.woodbeam, px * 2 + 0.5, g, 0.14, dz: z, at: alto);
       }
-      pieza(PieceKind.yoke, 0.13, pz * 2 - g, 0.55, dx: -px, at: 0.6);
-      pieza(PieceKind.straps, 1.05, pz * 2 - g, 0.62, dx: 0.1, at: alto - 0.62);
-      // Las vigas de arriba y el tejadito.
-      for (final z in const [-pz, pz]) {
-        pieza(PieceKind.woodbeam, px * 2 + g, g, 0.12, dz: z, at: alto);
-      }
-      pieza(PieceKind.roof, px * 2 + 0.7, pz * 2 + 0.55, 0.6, at: alto + 0.12);
+      // El caballo, adentro, con la cabeza por encima del yugo.
+      pieza(PieceKind.horse, 1.95, 0.44, 1.75, dx: -0.275);
       pieza(
         PieceKind.shoeboard,
         0.5,
@@ -886,7 +884,7 @@ final List<Landmark> landmarks = [
         dz: pz + g / 2 + 0.03,
         at: 0.72,
       );
-      pieza(PieceKind.anvil, 0.8, 0.5, 0.8, dx: px + 0.95, dz: pz + 0.15);
+      pieza(PieceKind.anvil, 0.66, 0.42, 0.68, dx: px + 0.85, dz: pz + 0.15);
       m.unanchor();
     },
   ),
