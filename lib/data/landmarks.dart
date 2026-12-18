@@ -848,7 +848,8 @@ final List<Landmark> landmarks = [
       // - adentro, el caballo que se está herrando, con la cabeza sobre el
       //   yugo;
       // - clavada en el poste de adelante, la tabla con la herradura;
-      // - y al lado, el yunque sobre su tocón, con el martillo.
+      // - y a la derecha, atrás, pasando la cola del caballo, el yunque sobre
+      //   su tocón, con el martillo.
       // Con el tejadito del pueblo encima, alto como el del pozo, y sobre el
       // césped, sin losa.
       // Es un objeto: mide lo mismo en todos los
@@ -890,7 +891,7 @@ final List<Landmark> landmarks = [
         dz: pz + g / 2 + 0.03,
         at: 0.72,
       );
-      pieza(PieceKind.anvil, 0.56, 0.36, 0.6, dx: px + 0.42, dz: pz + 0.5);
+      pieza(PieceKind.anvil, 0.56, 0.36, 0.6, dx: px + 0.9, dz: -pz + 0.1);
       m.unanchor();
     },
   ),
