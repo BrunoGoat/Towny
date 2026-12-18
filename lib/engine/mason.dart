@@ -161,12 +161,10 @@ enum PieceKind {
   /// Un canasto de mimbre con la ropa blanca encima.
   basket,
 
-  /// Un madero liso: un travesaño o una viga de un armazón de madera.
-  woodbeam,
-
-  /// El yugo de un potro de herrar: dos maderos cruzados entre dos postes,
-  /// con las dos clavijas que dejan el hueco del cuello.
-  yoke,
+  /// El armazón de un potro de herrar, de una pieza: una viga a cada lado,
+  /// el yugo en la punta de la cabeza (−x), con el hueco del cuello, y la
+  /// tranca en la de la cola.
+  shoeingframe,
 
   /// Las cinchas de un potro de herrar: dos fajas de cuero que cuelgan de
   /// una viga a la otra, por donde se sujeta al animal por la panza.
@@ -323,8 +321,7 @@ class Mason {
     PieceKind.kiln,
     PieceKind.pottery,
     PieceKind.basket,
-    PieceKind.woodbeam,
-    PieceKind.yoke,
+    PieceKind.shoeingframe,
     PieceKind.straps,
     PieceKind.anvil,
     PieceKind.shoeboard,

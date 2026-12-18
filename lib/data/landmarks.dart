@@ -834,7 +834,7 @@ final List<Landmark> landmarks = [
   Landmark(
     'potro',
     'Potro de herrar',
-    13,
+    10,
     0,
     'Donde se calza a los que tiran del arado. Un buen herraje es un '
         'campo más arado.',
@@ -869,34 +869,19 @@ final List<Landmark> landmarks = [
       for (final (x, z) in const [(-px, -pz), (px, -pz), (-px, pz), (px, pz)]) {
         pieza(PieceKind.woodpost, g, g, alto, dx: x, dz: z);
       }
-      // Las vigas de los lados, a la altura del lomo, encajadas un poco
-      // dentro de cada poste: los postes siguen para arriba.
-      const caja = 0.12;
-      for (final z in const [-pz, pz]) {
-        pieza(
-          PieceKind.woodbeam,
-          px * 2 - g + caja,
-          0.12,
-          0.14,
-          dz: z,
-          at: viga,
-        );
-      }
-      // En la punta de la cabeza, el yugo; en la de la cola, la tranca.
-      pieza(PieceKind.yoke, 0.13, pz * 2 - g + caja, 0.5, dx: -px, at: 0.55);
-      pieza(
-        PieceKind.woodbeam,
-        0.12,
-        pz * 2 - g + caja,
-        0.14,
-        dx: px,
-        at: 0.55,
-      );
       // El tejadito, alto, para que debajo se vea el caballo entero.
       pieza(PieceKind.roof, px * 2 + 0.6, pz * 2 + 0.36, 0.55, at: alto);
-      // El caballo, adentro, con la cabeza por encima del yugo; y ya con él
-      // adentro, las cinchas, que le pasan por debajo de la panza.
-      pieza(PieceKind.horse, 1.95, 0.44, 1.75, dx: -0.275);
+      // El armazón, de una pieza: las vigas de los lados a la altura del
+      // lomo, el yugo en la punta de la cabeza y la tranca en la de la cola,
+      // todo encajado un poco dentro de los postes, que siguen para arriba.
+      pieza(
+        PieceKind.shoeingframe,
+        px * 2 + 0.13,
+        pz * 2 + 0.12,
+        viga + 0.14 - 0.55,
+        at: 0.55,
+      );
+      // Las cinchas, colgando de viga a viga.
       pieza(PieceKind.straps, 0.8, pz * 2 - 0.12, viga + 0.07 - 0.57, at: 0.57);
       // La tabla de la herradura, clavada en el poste: entra un poco en él.
       pieza(
@@ -909,6 +894,8 @@ final List<Landmark> landmarks = [
         at: 0.72,
       );
       pieza(PieceKind.anvil, 0.56, 0.36, 0.6, dx: px + 0.65, dz: -pz - 0.5);
+      // Y por último el caballo, adentro, con la cabeza por encima del yugo.
+      pieza(PieceKind.horse, 1.95, 0.44, 1.75, dx: -0.275);
       m.unanchor();
     },
   ),

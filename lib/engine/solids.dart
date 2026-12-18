@@ -224,26 +224,8 @@ List<Solid> solidsOf(
     case PieceKind.basket:
       return _canasto(i, x0, y0, z0, x1, y1, z1);
 
-    case PieceKind.woodbeam:
-      return [
-        Solid(
-          i,
-          boxFaces(
-            x0,
-            y0,
-            z0,
-            x1,
-            y1,
-            z1,
-            Surface.own,
-            ao: 0.96,
-            tint: _maderaPotro,
-          ),
-        ),
-      ];
-
-    case PieceKind.yoke:
-      return _yugo(i, x0, y0, z0, x1, y1, z1);
+    case PieceKind.shoeingframe:
+      return _armazonPotro(i, x0, y0, z0, x1, y1, z1);
 
     case PieceKind.straps:
       return _cinchas(i, x0, y0, z0, x1, y1, z1);
@@ -5103,6 +5085,37 @@ List<Solid> _caballo(
       y(0.67),
       cz + w * 0.14,
       crin,
+    ),
+  ];
+}
+
+/// El armazón del potro, de una pieza: las dos vigas de los lados arriba,
+/// de punta a punta; el yugo en la punta de −x y la tranca en la de +x, los
+/// dos metidos un poco hacia adentro para entrar en los postes.
+List<Solid> _armazonPotro(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const viga = 0.12, alto = 0.14, yugo = 0.13, entra = 0.06;
+  return [
+    _caja(i, x0, y1 - alto, z0, x1, y1, z0 + viga, _maderaPotro, ao: 0.96),
+    _caja(i, x0, y1 - alto, z1 - viga, x1, y1, z1, _maderaPotro, ao: 0.96),
+    ..._yugo(i, x0, y0, z0 + entra, x0 + yugo, y1 - alto - 0.04, z1 - entra),
+    _caja(
+      i,
+      x1 - yugo,
+      y0,
+      z0 + entra,
+      x1,
+      y0 + alto,
+      z1 - entra,
+      _maderaPotro,
+      ao: 0.96,
     ),
   ];
 }

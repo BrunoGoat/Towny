@@ -159,7 +159,7 @@ con gente puesta al lado.
 
 ## En discusión
 
-- Potro de herrar (13): rehecho, falta aprobarlo. Cuatro postes altos de
+- Potro de herrar (10): rehecho, falta aprobarlo. Cuatro postes altos de
   madera sobre sus piedras con el tejadito del pueblo encima; a la altura
   del lomo, una viga a cada lado; el yugo en la punta de la cabeza y la
   tranca en la de la cola; las cinchas de cuero; adentro, el caballo de
