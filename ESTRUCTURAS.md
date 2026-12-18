@@ -159,14 +159,6 @@ con gente puesta al lado.
 
 ## En discusión
 
-- Potro de herrar (10): rehecho, falta aprobarlo. Cuatro postes altos de
-  madera sobre sus piedras con el tejadito del pueblo encima; a la altura
-  del lomo, una viga a cada lado; el yugo en la punta de la cabeza y la
-  tranca en la de la cola; las cinchas de cuero; adentro, el caballo de
-  bloques, blanco y sin orejas; clavada en el poste de adelante, la tabla
-  con la herradura; y atrás a la derecha, el yunque sobre su tocón. Falta
-  mirar cómo sube pieza a pieza y decidir cuántas piezas lleva y en qué
-  orden.
 - Palomar (7): dos intentos que no convencieron (torre ochavada con
   agujeros y palomas; torre cuadrada de entramado con bocas y tablitas). En
   la app sigue el de antes.
@@ -240,3 +232,15 @@ con gente puesta al lado.
   de piedra bajo y recto donde se arrodilla la que lava. Atrás, el tendedero
   con la ropa colgada; al costado, el canasto de mimbre con la ropa blanca.
   Sin tejado ni postes. Es un objeto: mide lo mismo en todos los pueblos.
+
+- Potro de herrar (10): cuatro postes altos de madera asentados en sus
+  piedras, como los del pozo, con el tejadito del pueblo encima, alto para
+  que debajo se vea el caballo. A la altura del lomo, el armazón, que se
+  pone como una sola pieza: una viga a cada lado, el yugo en la punta de la
+  cabeza y la tranca en la de la cola. Colgando de viga a viga, las cinchas
+  de cuero. Clavada en el poste de adelante, la tabla con la herradura, en
+  redondo. Atrás a la derecha, el yunque sobre su tocón, con el martillo. Y
+  adentro, el caballo: de bloques, blanco, con la crin y la cola oscuras, el
+  cuello inclinado y sin orejas. Sube en este orden: los postes, el
+  armazón, las cinchas, el tejado, el cartel, el yunque y, por último, el
+  caballo. Es un objeto: mide lo mismo en todos los pueblos.
