@@ -535,7 +535,7 @@ final List<Landmark> landmarks = [
       // - el gallinero cerrado por los cuatro lados con la cerca baja de
       //   palos, que deja ver lo de adentro;
       // - adentro, en un rincón, la caseta de tablas —las del cobertizo del
-      //   corral— levantada sobre sus cuatro patas, con la boca por donde
+      //   corral— sobre un zócalo bajo de piedra, con la boca por donde
       //   entran las gallinas, la rampa que baja al suelo y el ponedero por
       //   el costado, bajo su tejadito a dos aguas;
       // - el comedero con el grano, y las gallinas.
@@ -552,7 +552,7 @@ final List<Landmark> landmarks = [
       }) =>
           m.box(k, w, d, ht, dx: dx, dz: dz, at: at, ridge: true, fixed: true);
       const x0 = -1.6, x1 = 1.3, z0 = -1.05, z1 = 1.45;
-      const cx = -0.8, cz = -0.4, cw = 1.35, cd = 1.0, alto = 1.3;
+      const cx = -0.8, cz = -0.4, cw = 1.35, cd = 1.0, alto = 1.2;
       pieza(PieceKind.coop, cw, cd, alto, dx: cx, dz: cz);
       pieza(PieceKind.roof, cw + 0.4, cd + 0.4, 0.6, dx: cx, dz: cz, at: alto);
       for (final z in const [z0, z1]) {
