@@ -13,6 +13,7 @@ import 'scene.dart';
 import 'shooting_star.dart';
 import 'star_draw.dart';
 import 'tones.dart';
+import 'world_text.dart';
 
 /// Todo lo que no es el pueblo: el cielo, el sol, las estrellas, el prado y
 /// las tres cordilleras del fondo.
@@ -36,7 +37,12 @@ import 'tones.dart';
 /// pueden separar aunque estén en el mismo sitio, porque lo que va en medio es
 /// el pueblo.
 class Backdrop {
-  Backdrop(this.scene, this.touch);
+  Backdrop(this.scene, this.touch, [this.texts]);
+
+  /// Por donde se escribe lo que este fondo tenga que escribir —el nombre de
+  /// la constelación—, que es por donde escribe todo el valle: ver
+  /// [WorldTexts]. Sin él se usa uno propio, que clava igual.
+  final WorldTexts? texts;
 
   final TownScene scene;
 
@@ -182,28 +188,29 @@ class Backdrop {
     // los números—, y a los pocos segundos se va.
     final rotulo = scene.skyLabel;
     if (rotulo > 0.01) {
-      final tp = TextPainter(
-        text: TextSpan(
-          text: c.name.toUpperCase(),
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.85 * rotulo),
-            fontSize: 10,
-            letterSpacing: 2.4,
-            fontWeight: FontWeight.w600,
-            shadows: [
-              Shadow(
-                color: Colors.black.withValues(alpha: 0.55 * rotulo),
-                blurRadius: 8,
-              ),
-            ],
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
       // Clavado a la figura, como las estrellas: si la figura se va por un
       // borde, el nombre se va con ella. Sujetarlo dentro de la pantalla lo
-      // dejaba pegado al borde, acompañando a la cámara.
-      tp.paint(canvas, Offset((x0 + x1) / 2 - tp.width / 2, y1 + 12));
+      // dejaba pegado al borde, acompañando a la cámara. Va por [WorldTexts]
+      // como todo lo que se escribe en el valle, que es quien no lo deja
+      // sujetar.
+      (texts ?? WorldTexts(p, size))
+          .under(Rect.fromLTRB(x0, y0, x1, y1), gap: 12)
+          .write(
+            c.name.toUpperCase(),
+            TextStyle(
+              color: Colors.white.withValues(alpha: 0.85 * rotulo),
+              fontSize: 10,
+              letterSpacing: 2.4,
+              fontWeight: FontWeight.w600,
+              shadows: [
+                Shadow(
+                  color: Colors.black.withValues(alpha: 0.55 * rotulo),
+                  blurRadius: 8,
+                ),
+              ],
+            ),
+          )
+          ?.paint(canvas);
     }
   }
 
