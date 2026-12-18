@@ -4955,16 +4955,41 @@ List<Solid> _tablaHerradura(
   final ya = y0 + h * 0.17, yb = y1 - h * 0.15;
   final out = <Solid>[_caja(i, x0, y0, z0, x1, y1, z1, tabla, ao: 1.0)];
   for (final (za, zb) in [(z1, z1 + r), (z0 - r, z0)]) {
-    // Las dos ramas y el arco de arriba, con las esquinas matadas.
-    out.add(_caja(i, cx - ha, ya, za, cx - ha + g, yb - g, zb, hierro));
-    out.add(_caja(i, cx + ha - g, ya, za, cx + ha, yb - g, zb, hierro));
+    // Las dos ramas, los dos hombros que las arriman al medio y el arco de
+    // arriba, más corto: así la herradura cierra en redondo y no en escuadra.
+    out.add(_caja(i, cx - ha, ya, za, cx - ha + g, yb - g * 1.8, zb, hierro));
+    out.add(_caja(i, cx + ha - g, ya, za, cx + ha, yb - g * 1.8, zb, hierro));
     out.add(
       _caja(
         i,
         cx - ha + g * 0.5,
-        yb - g,
+        yb - g * 1.8,
+        za,
+        cx - ha + g * 1.6,
+        yb - g * 0.8,
+        zb,
+        hierro,
+      ),
+    );
+    out.add(
+      _caja(
+        i,
+        cx + ha - g * 1.6,
+        yb - g * 1.8,
         za,
         cx + ha - g * 0.5,
+        yb - g * 0.8,
+        zb,
+        hierro,
+      ),
+    );
+    out.add(
+      _caja(
+        i,
+        cx - ha + g * 1.2,
+        yb - g * 0.8,
+        za,
+        cx + ha - g * 1.2,
         yb,
         zb,
         hierro,
