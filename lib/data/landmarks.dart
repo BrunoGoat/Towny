@@ -834,26 +834,22 @@ final List<Landmark> landmarks = [
   Landmark(
     'potro',
     'Potro de herrar',
-    11,
+    6,
     0,
     'Donde se calza a los que tiran del arado. Un buen herraje es un '
         'campo más arado.',
     (m) {
-      // Lo que dice «potro de herrar»:
-      // - el armazón de maderos donde se sujeta al animal: cuatro postes
-      //   gruesos asentados en sus piedras, como los del pozo, y una viga
-      //   arriba a cada lado;
-      // - en la punta de la cabeza, el yugo con el hueco del cuello;
-      // - colgando de viga a viga, las dos cinchas de cuero de la panza;
-      // - adentro, el caballo que se está herrando, con la cabeza sobre el
-      //   yugo;
-      // - clavada en el poste de adelante, la tabla con la herradura;
-      // - y al lado, el yunque sobre su tocón, con el martillo.
-      // Sin tejado, para que se vea el caballo, y sobre el césped, sin losa.
-      // Es un objeto: mide lo mismo en todos los
-      // pueblos, con el tamaño del pozo y del colmenar.
+      // Lo que dice «potro de herrar»: el caballo que se va a herrar, entero
+      // y a la vista, atado al palenque; y las cosas del herrador.
+      // - el palenque: dos postes asentados en sus piedras, como los del
+      //   pozo, y el travesaño; el de adelante es más alto y lleva clavada
+      //   la tabla de la herradura, de cara a la calle;
+      // - el caballo, de costado a la calle, con la soga al travesaño;
+      // - detrás, el yunque sobre su tocón, con el martillo.
+      // Sobre el césped. Es un objeto: mide lo mismo en todos los pueblos,
+      // con el tamaño del pozo y del colmenar.
       m.anchor(0, 0);
-      const px = 1.0, pz = 0.58, g = 0.17, alto = 1.4;
+      const px = -1.45, pz = 0.5, g = 0.17, baranda = 0.85;
       void pieza(
         PieceKind k,
         double w,
@@ -864,27 +860,28 @@ final List<Landmark> landmarks = [
         double at = 0,
       }) =>
           m.box(k, w, d, ht, dx: dx, dz: dz, at: at, ridge: true, fixed: true);
-      for (final (x, z) in const [(-px, -pz), (px, -pz), (-px, pz), (px, pz)]) {
-        pieza(PieceKind.woodpost, g, g, alto, dx: x, dz: z);
-      }
-      pieza(PieceKind.yoke, 0.13, pz * 2 - g, 0.6, dx: -px, at: 0.55);
-      pieza(PieceKind.straps, 0.8, pz * 2 - g, alto - 0.57, at: 0.57);
-      // Las vigas de arriba, que sobresalen un poco por las puntas.
-      for (final z in const [-pz, pz]) {
-        pieza(PieceKind.woodbeam, px * 2 + 0.5, g, 0.14, dz: z, at: alto);
-      }
-      // El caballo, adentro, con la cabeza por encima del yugo.
-      pieza(PieceKind.horse, 1.95, 0.44, 1.75, dx: -0.275);
+      pieza(PieceKind.woodpost, g, g, baranda + 0.12, dx: px, dz: -pz);
+      pieza(PieceKind.woodpost, g, g, 1.7, dx: px, dz: pz);
+      pieza(
+        PieceKind.woodbeam,
+        0.12,
+        pz * 2 - g,
+        0.14,
+        dx: px,
+        at: baranda - 0.14,
+      );
       pieza(
         PieceKind.shoeboard,
-        0.5,
+        0.52,
         0.06,
-        0.5,
+        0.52,
         dx: px,
         dz: pz + g / 2 + 0.03,
-        at: 0.72,
+        at: 1.08,
       );
-      pieza(PieceKind.anvil, 0.66, 0.42, 0.68, dx: px + 0.85, dz: pz + 0.15);
+      // El caballo: el hocico queda a un paso del travesaño.
+      pieza(PieceKind.horse, 1.95, 0.44, 1.75, dx: px + 0.22 + 0.975);
+      pieza(PieceKind.anvil, 0.66, 0.42, 0.68, dx: px + 2.75, dz: 0.3);
       m.unanchor();
     },
   ),

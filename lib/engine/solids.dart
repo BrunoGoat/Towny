@@ -242,12 +242,6 @@ List<Solid> solidsOf(
         ),
       ];
 
-    case PieceKind.yoke:
-      return _yugo(i, x0, y0, z0, x1, y1, z1);
-
-    case PieceKind.straps:
-      return _cinchas(i, x0, y0, z0, x1, y1, z1);
-
     case PieceKind.anvil:
       return _yunque(i, x0, y0, z0, x1, y1, z1);
 
@@ -4766,63 +4760,6 @@ Solid _caja(
   double ao = 0.95,
 }) => Solid(i, boxFaces(x0, y0, z0, x1, y1, z1, Surface.own, ao: ao, tint: c));
 
-/// El yugo del potro: dos maderos de poste a poste y, entre ellos, las dos
-/// clavijas que dejan el hueco por donde pasa el cuello.
-List<Solid> _yugo(
-  int i,
-  double x0,
-  double y0,
-  double z0,
-  double x1,
-  double y1,
-  double z1,
-) {
-  final h = y1 - y0, d = z1 - z0, cz = (z0 + z1) / 2;
-  final g = h * 0.24;
-  final cx = (x0 + x1) / 2, t = (x1 - x0) * 0.3;
-  return [
-    _caja(i, x0, y0, z0, x1, y0 + g, z1, _maderaPotro, ao: 0.96),
-    _caja(i, x0, y1 - g, z0, x1, y1, z1, _maderaPotro, ao: 0.96),
-    for (final s in [-1.0, 1.0])
-      _caja(
-        i,
-        cx - t,
-        y0 + g,
-        cz + s * d * 0.2 - t,
-        cx + t,
-        y1 - g,
-        cz + s * d * 0.2 + t,
-        _maderaPozo,
-        ao: 0.92,
-      ),
-  ];
-}
-
-/// Las cinchas: dos fajas de cuero que bajan de una viga, pasan por debajo
-/// de donde iría la panza del animal y suben a la otra.
-List<Solid> _cinchas(
-  int i,
-  double x0,
-  double y0,
-  double z0,
-  double x1,
-  double y1,
-  double z1,
-) {
-  const cuero = 0xFF6E4428;
-  final w = x1 - x0;
-  final ancho = w * 0.2;
-  const g = 0.05;
-  final out = <Solid>[];
-  for (final u in [0.0, 1.0]) {
-    final xa = x0 + (w - ancho) * u, xb = xa + ancho;
-    out.add(_caja(i, xa, y0, z0, xb, y0 + g, z1, cuero, ao: 0.93));
-    out.add(_caja(i, xa, y0 + g, z0, xb, y1, z0 + g, cuero, ao: 0.93));
-    out.add(_caja(i, xa, y0 + g, z1 - g, xb, y1, z1, cuero, ao: 0.93));
-  }
-  return out;
-}
-
 /// El yunque sobre su tocón: el tronco cortado, el pie del yunque, la
 /// cintura angosta, la mesa con su cuerno hacia un lado, y el martillo
 /// apoyado encima.
@@ -4974,8 +4911,10 @@ List<Solid> _tablaHerradura(
   return out;
 }
 
-/// Un caballo de cajas, mirando hacia −x: cuatro patas, el cuerpo, el cuello
-/// derecho, la cabeza hacia adelante con sus dos orejas, la crin y la cola.
+/// Un caballo de cajas, mirando hacia −x: cuatro patas con sus cascos, el
+/// cuerpo, el cuello derecho, la cabeza hacia adelante con sus dos orejas,
+/// la crin y la cola; y la soga que baja del hocico a donde está atado, un
+/// poco por delante de la caja de la pieza.
 List<Solid> _caballo(
   int i,
   double x0,
@@ -4985,46 +4924,45 @@ List<Solid> _caballo(
   double y1,
   double z1,
 ) {
-  const pelo = 0xFFDCD6C8, crin = 0xFF4A4038, casco = 0xFF5A5048;
+  const pelo = 0xFF9A6238, crin = 0xFF2E2622, casco = 0xFF3A322C;
+  const soga = 0xFFCDB98A;
   final l = x1 - x0, h = y1 - y0, w = z1 - z0, cz = (z0 + z1) / 2;
   double x(double u) => x0 + l * u;
   double y(double v) => y0 + h * v;
   final pata = w * 0.15;
   return [
-    for (final u in [0.308, 0.882])
+    for (final u in [0.31, 0.875])
       for (final s in [-1.0, 1.0]) ...[
         _caja(
           i,
           x(u),
           y0,
           cz + s * w * 0.33 - pata,
-          x(u + 0.052),
-          y(0.05),
+          x(u + 0.06),
+          y(0.06),
           cz + s * w * 0.33 + pata,
           casco,
-          ao: 0.95,
         ),
         _caja(
           i,
           x(u),
-          y(0.05),
+          y(0.06),
           cz + s * w * 0.33 - pata,
-          x(u + 0.052),
-          y(0.394),
+          x(u + 0.06),
+          y(0.38),
           cz + s * w * 0.33 + pata,
           pelo,
-          ao: 0.95,
         ),
       ],
-    _caja(i, x(0.282), y(0.394), z0, x(0.959), y(0.69), z1, pelo, ao: 1.0),
+    _caja(i, x(0.282), y(0.38), z0, x(0.959), y(0.68), z1, pelo, ao: 1.0),
     // El cuello y la cabeza.
     _caja(
       i,
       x(0.2),
-      y(0.6),
+      y(0.58),
       cz - w * 0.3,
-      x(0.31),
-      y(0.958),
+      x(0.35),
+      y(0.95),
       cz + w * 0.3,
       pelo,
       ao: 1.0,
@@ -5032,10 +4970,10 @@ List<Solid> _caballo(
     _caja(
       i,
       x(0),
-      y(0.824),
+      y(0.75),
       cz - w * 0.26,
       x(0.2),
-      y(0.958),
+      y(0.92),
       cz + w * 0.26,
       pelo,
       ao: 1.0,
@@ -5043,10 +4981,10 @@ List<Solid> _caballo(
     for (final s in [-1.0, 1.0])
       _caja(
         i,
-        x(0.215),
-        y(0.958),
-        cz + s * w * 0.2 - w * 0.07,
         x(0.25),
+        y(0.95),
+        cz + s * w * 0.2 - w * 0.07,
+        x(0.29),
         y1,
         cz + s * w * 0.2 + w * 0.07,
         pelo,
@@ -5055,23 +4993,25 @@ List<Solid> _caballo(
     // La crin, por detrás del cuello, y la cola.
     _caja(
       i,
-      x(0.31),
-      y(0.69),
-      cz - w * 0.12,
-      x(0.335),
-      y(0.958),
-      cz + w * 0.12,
+      x(0.35),
+      y(0.68),
+      cz - w * 0.13,
+      x(0.385),
+      y(0.95),
+      cz + w * 0.13,
       crin,
     ),
-    _caja(
+    _caja(i, x(0.959), y(0.3), cz - w * 0.15, x1, y(0.66), cz + w * 0.15, crin),
+    // La soga, del hocico al palenque.
+    Solid(
       i,
-      x(0.959),
-      y(0.33),
-      cz - w * 0.14,
-      x1,
-      y(0.67),
-      cz + w * 0.14,
-      crin,
+      _vara(
+        V3(x(0.03), y(0.75), cz),
+        V3(x(-0.085), y(0.5), cz),
+        0.03,
+        soga,
+        ancho: const V3(0, 0, 1),
+      ),
     ),
   ];
 }

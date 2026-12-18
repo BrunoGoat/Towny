@@ -3043,8 +3043,6 @@ class TownPainter extends CustomPainter {
         case PieceKind.pottery:
         case PieceKind.basket:
         case PieceKind.woodbeam:
-        case PieceKind.yoke:
-        case PieceKind.straps:
         case PieceKind.anvil:
         case PieceKind.shoeboard:
         case PieceKind.horse:
