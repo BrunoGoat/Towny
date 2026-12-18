@@ -4947,54 +4947,70 @@ List<Solid> _tablaHerradura(
   double y1,
   double z1,
 ) {
-  const tabla = 0xFFB89468, hierro = 0xFF3E3E44;
+  const tabla = 0xFFC9A678, marco = 0xFF6E5236, hierro = 0xFF34343A;
   final w = x1 - x0, h = y1 - y0;
   final cx = (x0 + x1) / 2;
-  const r = 0.025; // lo que sobresale el hierro
-  final ha = w * 0.3, g = w * 0.11; // media herradura y su grueso
-  final ya = y0 + h * 0.17, yb = y1 - h * 0.15;
-  final out = <Solid>[_caja(i, x0, y0, z0, x1, y1, z1, tabla, ao: 1.0)];
-  for (final (za, zb) in [(z1, z1 + r), (z0 - r, z0)]) {
-    // Las dos ramas, los dos hombros que las arriman al medio y el arco de
-    // arriba, más corto: así la herradura cierra en redondo y no en escuadra.
-    out.add(_caja(i, cx - ha, ya, za, cx - ha + g, yb - g * 1.8, zb, hierro));
-    out.add(_caja(i, cx + ha - g, ya, za, cx + ha, yb - g * 1.8, zb, hierro));
-    out.add(
-      _caja(
-        i,
-        cx - ha + g * 0.5,
-        yb - g * 1.8,
-        za,
-        cx - ha + g * 1.6,
-        yb - g * 0.8,
-        zb,
-        hierro,
+  const r = 0.03; // lo que sobresale el hierro
+  // La tabla clara, con un listón oscuro arriba y otro abajo que la enmarcan.
+  final liston = h * 0.07;
+  final out = <Solid>[
+    _caja(i, x0, y0 + liston, z0, x1, y1 - liston, z1, tabla, ao: 1.0),
+    _caja(
+      i,
+      x0 - 0.02,
+      y0,
+      z0 - 0.01,
+      x1 + 0.02,
+      y0 + liston,
+      z1 + 0.01,
+      marco,
+    ),
+    _caja(
+      i,
+      x0 - 0.02,
+      y1 - liston,
+      z0 - 0.01,
+      x1 + 0.02,
+      y1,
+      z1 + 0.01,
+      marco,
+    ),
+  ];
+  // La herradura, en redondo: un arco de tramos cortos arriba y las dos
+  // ramas que bajan cerrándose un poco hacia los talones.
+  final cy = y0 + h * 0.57, rad = w * 0.25, g = w * 0.1;
+  final pts = <(double, double)>[
+    (cx + rad * 0.78, y0 + h * 0.2),
+    for (var k = 0; k <= 12; k++)
+      (
+        cx + rad * math.cos(math.pi * k / 12),
+        cy + rad * math.sin(math.pi * k / 12),
       ),
-    );
-    out.add(
-      _caja(
-        i,
-        cx + ha - g * 1.6,
-        yb - g * 1.8,
-        za,
-        cx + ha - g * 0.5,
-        yb - g * 0.8,
-        zb,
-        hierro,
-      ),
-    );
-    out.add(
-      _caja(
-        i,
-        cx - ha + g * 1.2,
-        yb - g * 0.8,
-        za,
-        cx + ha - g * 1.2,
-        yb,
-        zb,
-        hierro,
-      ),
-    );
+    (cx - rad * 0.78, y0 + h * 0.2),
+  ];
+  for (final zc in [z1 + r / 2, z0 - r / 2]) {
+    for (var k = 0; k + 1 < pts.length; k++) {
+      final (ax, ay) = pts[k];
+      final (bx, by) = pts[k + 1];
+      // Cada tramo se alarga un pelo para que no queden rendijas en los
+      // codos.
+      final dx = bx - ax, dy = by - ay;
+      final len = math.sqrt(dx * dx + dy * dy);
+      final ex = dx / len * g * 0.22, ey = dy / len * g * 0.22;
+      out.add(
+        Solid(
+          i,
+          _vara(
+            V3(ax - ex, ay - ey, zc),
+            V3(bx + ex, by + ey, zc),
+            r,
+            hierro,
+            ancho: const V3(0, 0, 1),
+            grueso: g,
+          ),
+        ),
+      );
+    }
   }
   return out;
 }
@@ -5066,18 +5082,6 @@ List<Solid> _caballo(
         grueso: l * 0.095,
       ),
     ),
-    for (final s in [-1.0, 1.0])
-      _caja(
-        i,
-        x(0.205),
-        y(0.95),
-        cz + s * w * 0.17 - w * 0.06,
-        x(0.235),
-        y1,
-        cz + s * w * 0.17 + w * 0.06,
-        pelo,
-        ao: 1.0,
-      ),
     // La crin, una tira fina a lo largo del cuello, y la cola.
     Solid(
       i,

@@ -834,7 +834,7 @@ final List<Landmark> landmarks = [
   Landmark(
     'potro',
     'Potro de herrar',
-    12,
+    13,
     0,
     'Donde se calza a los que tiran del arado. Un buen herraje es un '
         'campo más arado.',
@@ -849,11 +849,12 @@ final List<Landmark> landmarks = [
       //   yugo;
       // - clavada en el poste de adelante, la tabla con la herradura;
       // - y al lado, el yunque sobre su tocón, con el martillo.
-      // Sin tejado, para que se vea el caballo, y sobre el césped, sin losa.
+      // Con el tejadito del pueblo encima, alto como el del pozo, y sobre el
+      // césped, sin losa.
       // Es un objeto: mide lo mismo en todos los
       // pueblos, con el tamaño del pozo y del colmenar.
       m.anchor(0, 0);
-      const px = 1.0, pz = 0.6, g = 0.2, alto = 1.3, viga = 0.95;
+      const px = 1.0, pz = 0.6, g = 0.2, alto = 2.3, viga = 0.95;
       void pieza(
         PieceKind k,
         double w,
@@ -876,18 +877,20 @@ final List<Landmark> landmarks = [
       pieza(PieceKind.yoke, 0.13, pz * 2 - g, 0.5, dx: -px, at: 0.55);
       pieza(PieceKind.woodbeam, 0.12, pz * 2 - g, 0.14, dx: px, at: 0.55);
       pieza(PieceKind.straps, 0.8, pz * 2 - 0.12, viga + 0.07 - 0.57, at: 0.57);
+      // El tejadito, alto, para que debajo se vea el caballo entero.
+      pieza(PieceKind.roof, px * 2 + 0.6, pz * 2 + 0.36, 0.55, at: alto);
       // El caballo, adentro, con la cabeza por encima del yugo.
       pieza(PieceKind.horse, 1.95, 0.44, 1.75, dx: -0.275);
       pieza(
         PieceKind.shoeboard,
-        0.5,
-        0.06,
-        0.5,
+        0.56,
+        0.07,
+        0.56,
         dx: px,
         dz: pz + g / 2 + 0.03,
-        at: alto - 0.56,
+        at: 0.72,
       );
-      pieza(PieceKind.anvil, 0.56, 0.36, 0.6, dx: px + 0.75, dz: pz + 0.3);
+      pieza(PieceKind.anvil, 0.56, 0.36, 0.6, dx: px + 0.42, dz: pz + 0.5);
       m.unanchor();
     },
   ),
