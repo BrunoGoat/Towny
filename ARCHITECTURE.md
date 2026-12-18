@@ -368,6 +368,7 @@ Dentro de `engine/`, que es el más poblado:
 | `scene.dart` | lo que hay que pintar, dicho antes de pintarlo, y qué quedó en cada punto (`TouchMap`) |
 | `renderer.dart` | el rasterizador: recortar, sombrear y rellenar caras |
 | `backdrop.dart` | el cielo, el sol, el prado y las cordilleras |
+| `world_text.dart` | lo que se escribe sobre la escena, clavado en lo que nombra |
 | `cinema.dart` | la calidad máxima: sombras proyectadas, resplandor, rayos de sol y color |
 | `tones.dart` | de qué color va el prado, la hoja, la nieve y lo que está lejos |
 | `folk.dart`, `folk_body.dart`, `streets.dart` | quién vive ahí, de qué está hecho y por dónde anda |
@@ -397,6 +398,19 @@ Hay dos reglas de forma que vigila `test/tree_test.dart` y no la buena voluntad:
 a todo fichero de `lib/` se llega desde `main.dart` —un huérfano compila igual y
 no se puede abrir desde la app— y **nada por debajo de `ui/` sabe que `ui/`
 existe**, que es lo que deja probar el motor sin levantar Flutter.
+
+Y una tercera, que vigila `test/pinned_test.dart`: **un nombre escrito sobre el
+valle está clavado en lo que nombra, no en la pantalla.** El cartel de un
+pueblo y el nombre de un hito caen donde cae su punto del mundo, y el de la
+constelación cuelga de su figura; si lo que nombran se sale de cuadro, el
+nombre se sale detrás y el borde lo corta. Se rompió tres veces de la misma
+manera —un recorte contra los bordes «para que quepa», que al girar la cámara
+deja el nombre pegado al canto, arrastrándose—, y cada vez se arregló un texto
+y no el siguiente. Ahora el motor tiene una sola manera de escribir,
+`WorldTexts`, en la que la pantalla decide si algo se ve y nunca dónde. El test
+gira la cámara una vuelta entera desde cuatro sitios, de día y de noche, y
+además no deja que haya un `TextPainter` en `engine/` fuera de ese fichero: un
+texto nuevo en el valle nace clavado porque no tiene otra forma de nacer.
 
 Nada de la **forma** del pueblo se guarda en disco: se deriva del identificador
 de cada pieza. Una casa levantada hace un año se vuelve a dibujar idéntica en
