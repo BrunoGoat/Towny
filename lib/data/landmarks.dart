@@ -531,15 +531,41 @@ final List<Landmark> landmarks = [
     'Huevos frescos cada mañana. Un comienzo sencillo y generoso para '
         'cada día.',
     (m) {
-      // La caseta de las gallinas con su rampa, el corral al lado cerrado
-      // con su empalizada, y las gallinas sueltas picoteando delante: sin
-      // ellas era una casita con una valla.
-      m.plinth(1.6, 1.3, 0.32);
-      m.floor(1.3, 1.05, 0.78);
-      m.box(PieceKind.thatch, 1.55, 1.3, 0.5);
-      m.stair(0.6, 0.32, 0.72, dz: 0.95);
-      m.palisade(2.1, 0.62, dx: -1.15, dz: 0.75, along: false);
-      m.hens(2.0, 0.85, dz: 1.35);
+      // Lo que dice «gallinero»:
+      // - la caseta de tablas levantada sobre sus cuatro patas, con la boca
+      //   por donde entran las gallinas y la rampa que baja al suelo; por el
+      //   costado le sale el ponedero;
+      // - el tejadito a dos aguas del pueblo encima;
+      // - al lado, el comedero con el grano y el canasto de los huevos;
+      // - y delante, sueltas, las gallinas.
+      // Sobre el césped. Es un objeto: mide lo mismo en todos los pueblos.
+      m.anchor(0, 0);
+      void pieza(
+        PieceKind k,
+        double w,
+        double d,
+        double ht, {
+        double dx = 0,
+        double dz = 0,
+        double at = 0,
+      }) =>
+          m.box(k, w, d, ht, dx: dx, dz: dz, at: at, ridge: true, fixed: true);
+      const cx = -0.55, cz = -0.35, cw = 1.3, cd = 1.0, alto = 1.25;
+      pieza(PieceKind.coop, cw, cd, alto, dx: cx, dz: cz);
+      pieza(PieceKind.roof, cw + 0.4, cd + 0.36, 0.5, dx: cx, dz: cz, at: alto);
+      // La rampa sale de la boca, que está a tres décimos del ancho.
+      pieza(
+        PieceKind.ramp,
+        0.3,
+        0.85,
+        alto * 0.32,
+        dx: cx - cw / 2 + cw * 0.3,
+        dz: cz + cd / 2 + 0.425,
+      );
+      pieza(PieceKind.trough, 0.9, 0.26, 0.2, dx: 1.15, dz: -0.1);
+      pieza(PieceKind.eggs, 0.36, 0.36, 0.3, dx: 0.75, dz: -0.6);
+      pieza(PieceKind.hens, 2.1, 1.1, 0.42, dx: 0.65, dz: 0.9);
+      m.unanchor();
     },
   ),
 

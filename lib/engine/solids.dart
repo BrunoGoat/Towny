@@ -239,6 +239,18 @@ List<Solid> solidsOf(
     case PieceKind.horse:
       return _caballo(i, x0, y0, z0, x1, y1, z1);
 
+    case PieceKind.coop:
+      return _caseta(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.ramp:
+      return _rampa(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.trough:
+      return _comedero(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.eggs:
+      return _huevos(i, x0, y0, z0, x1, y1, z1);
+
     case PieceKind.well:
       return _pozo(i, piece, x0, y0, z0, x1, y1, z1);
 
@@ -3222,61 +3234,45 @@ List<Solid> _gallinas(
   double y1,
   double z1,
 ) {
+  // Cinco gallinas de bloques, cada una en su sitio del rectángulo y mirando
+  // para su lado: las patas, el cuerpo, la cola levantada, la cabeza con el
+  // pico, la cresta y la barbilla.
+  const pico = 0xFFE2A83C, rojo = 0xFFB8302A;
+  const sitios = [
+    (0.08, 0.6),
+    (0.3, 0.14),
+    (0.5, 0.8),
+    (0.72, 0.12),
+    (0.92, 0.62),
+  ];
   final out = <Solid>[];
-  final h = y1 - y0;
-  for (var k = 0; k < 5; k++) {
-    final x = x0 + (x1 - x0) * (0.12 + 0.76 * hash01(seed, 300 + k));
-    final z = z0 + (z1 - z0) * (0.12 + 0.76 * hash01(seed, 320 + k));
+  final t = y1 - y0;
+  for (var k = 0; k < sitios.length; k++) {
+    final cx = x0 + (x1 - x0) * sitios[k].$1;
+    final cz = z0 + (z1 - z0) * sitios[k].$2;
     final c = k.isEven ? 0xFFEDE6D6 : 0xFFA8643A;
-    final t = h * 0.6;
-    out.add(
-      Solid(
-        i,
-        boxFaces(
-          x - t * 0.6,
-          y0,
-          z - t * 0.4,
-          x + t * 0.6,
-          y0 + t,
-          z + t * 0.4,
-          Surface.own,
-          ao: 1.0,
-          tint: c,
-        ),
-      ),
-    );
-    out.add(
-      Solid(
-        i,
-        boxFaces(
-          x + t * 0.35,
-          y0 + t * 0.7,
-          z - t * 0.18,
-          x + t * 0.75,
-          y1,
-          z + t * 0.18,
-          Surface.own,
-          ao: 1.02,
-          tint: c,
-        ),
-      ),
-    );
-    out.add(
-      Solid(
-        i,
-        boxFaces(
-          x + t * 0.48,
-          y1,
-          z - t * 0.06,
-          x + t * 0.66,
-          y1 + t * 0.2,
-          z + t * 0.06,
-          Surface.own,
-          ao: 1.0,
-          tint: 0xFFB8302A,
-        ),
-      ),
-    );
+    final mira = (hash01(seed, 300 + k) * 4).floor() % 4;
+    // a: hacia donde mira; b: de costado.
+    void caja(double a0, double a1, double v0, double v1, double b, int color) {
+      final (xa, xb, za, zb) = switch (mira) {
+        0 => (cx + a0 * t, cx + a1 * t, cz - b * t, cz + b * t),
+        1 => (cx - a1 * t, cx - a0 * t, cz - b * t, cz + b * t),
+        2 => (cx - b * t, cx + b * t, cz + a0 * t, cz + a1 * t),
+        _ => (cx - b * t, cx + b * t, cz - a1 * t, cz - a0 * t),
+      };
+      out.add(
+        _caja(i, xa, y0 + v0 * t, za, xb, y0 + v1 * t, zb, color, ao: 1.0),
+      );
+    }
+
+    caja(-0.05, 0.0, 0, 0.24, 0.11, pico);
+    caja(0.04, 0.09, 0, 0.24, 0.11, pico);
+    caja(-0.3, 0.26, 0.22, 0.62, 0.2, c);
+    caja(-0.44, -0.26, 0.48, 0.8, 0.11, c);
+    caja(0.16, 0.38, 0.55, 0.92, 0.13, c);
+    caja(0.38, 0.5, 0.7, 0.78, 0.05, pico);
+    caja(0.2, 0.34, 0.92, 1.0, 0.035, rojo);
+    caja(0.38, 0.44, 0.58, 0.7, 0.04, rojo);
   }
   return out;
 }
@@ -5117,5 +5113,174 @@ List<Solid> _armazonPotro(
       _maderaPotro,
       ao: 0.96,
     ),
+  ];
+}
+
+/// La caseta del gallinero: cuatro patas, la caja de tablas con sus postes
+/// de esquina, la boca oscura abajo a la izquierda del frente, y el ponedero
+/// que sale por el costado de +x con su tapa.
+List<Solid> _caseta(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const tabla = 0xFFB08A5E, poste = 0xFF6E5236, hueco = 0xFF2E2620;
+  const tapa = 0xFF8A6A44;
+  final w = x1 - x0, h = y1 - y0, d = z1 - z0;
+  final piso = y0 + h * 0.32;
+  const t = 0.07;
+  final caja = boxFaces(
+    x0,
+    piso,
+    z0,
+    x1,
+    y1,
+    z1,
+    Surface.own,
+    ao: 0.97,
+    tint: tabla,
+  );
+  // La boca, en la cara de adelante (z1), a ras del piso.
+  final bx = x0 + w * 0.3, ba = w * 0.13, bh = h * 0.3;
+  for (var k = 0; k < caja.length; k++) {
+    final f = caja[k];
+    if (f.n.z < 0.5) continue;
+    caja[k] = Facet(
+      f.v,
+      f.n,
+      f.surface,
+      ao: f.ao,
+      tint: f.tint,
+      decals: [
+        Facet(
+          [
+            V3(bx - ba, piso + 0.02, z1),
+            V3(bx + ba, piso + 0.02, z1),
+            V3(bx + ba, piso + bh, z1),
+            V3(bx - ba, piso + bh, z1),
+          ],
+          f.n,
+          Surface.own,
+          tint: hueco,
+        ),
+      ],
+    );
+  }
+  final pw = w * 0.2;
+  return [
+    for (final (x, z) in [(x0, z0), (x1, z0), (x0, z1), (x1, z1)])
+      _caja(i, x - t, y0, z - t, x + t, y1 + 0.01, z + t, poste, ao: 0.92),
+    Solid(i, caja),
+    // El ponedero y su tapa.
+    _caja(
+      i,
+      x1,
+      piso + h * 0.06,
+      z0 + d * 0.2,
+      x1 + pw,
+      piso + h * 0.3,
+      z1 - d * 0.2,
+      tabla,
+    ),
+    _caja(
+      i,
+      x1,
+      piso + h * 0.3,
+      z0 + d * 0.16,
+      x1 + pw + 0.04,
+      piso + h * 0.35,
+      z1 - d * 0.16,
+      tapa,
+      ao: 1.0,
+    ),
+  ];
+}
+
+/// La rampa: una tabla que baja de −z, arriba, a +z, en el suelo, con sus
+/// listones atravesados.
+List<Solid> _rampa(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const tabla = 0xFF9A7650, liston = 0xFF6E5236;
+  final cx = (x0 + x1) / 2, w = x1 - x0;
+  V3 en(double u) => V3(cx, y1 + (y0 - y1) * u, z0 + (z1 - z0) * u);
+  return [
+    Solid(i, _vara(en(0), en(1), w, tabla, grueso: 0.05)),
+    for (final u in [0.2, 0.45, 0.7, 0.93])
+      Solid(
+        i,
+        _vara(
+          en(u - 0.03) + const V3(0, 0.035, 0),
+          en(u + 0.03) + const V3(0, 0.035, 0),
+          w * 1.08,
+          liston,
+          grueso: 0.035,
+        ),
+      ),
+  ];
+}
+
+/// El comedero: el cajón de madera y el grano adentro.
+List<Solid> _comedero(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const madera = 0xFF7A5A3A, grano = 0xFFE0BC54;
+  const b = 0.04;
+  final h = y1 - y0;
+  return [
+    _caja(i, x0, y0, z0, x1, y0 + h * 0.8, z1, madera),
+    _caja(i, x0 + b, y0 + h * 0.8, z0 + b, x1 - b, y1, z1 - b, grano, ao: 1.02),
+  ];
+}
+
+/// El canasto con huevos: el mimbre y, asomando, los huevos blancos.
+List<Solid> _huevos(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const mimbre = 0xFFB08A50, huevo = 0xFFF2EEE2;
+  final h = y1 - y0, w = x1 - x0, d = z1 - z0;
+  final borde = y0 + h * 0.7;
+  final e = w * 0.13;
+  return [
+    _caja(i, x0, y0, z0, x1, borde, z1, mimbre),
+    for (final (u, v) in const [
+      (0.28, 0.3),
+      (0.7, 0.34),
+      (0.42, 0.7),
+      (0.76, 0.72),
+    ])
+      _caja(
+        i,
+        x0 + w * u - e,
+        borde,
+        z0 + d * v - e,
+        x0 + w * u + e,
+        y1,
+        z0 + d * v + e,
+        huevo,
+        ao: 1.03,
+      ),
   ];
 }
