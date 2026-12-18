@@ -5126,7 +5126,7 @@ List<Solid> _caseta(
   const tabla = 0xFF9A7650, poste = 0xFF5E4430, hueco = 0xFF3A3028;
   const tapa = 0xFF7A5A3A;
   final w = x1 - x0, h = y1 - y0, d = z1 - z0;
-  final piso = y0 + h * 0.32;
+  final piso = y0 + h * 0.27;
   const t = 0.07;
   final caja = boxFaces(
     x0,
@@ -5139,8 +5139,17 @@ List<Solid> _caseta(
     ao: 0.97,
     tint: tabla,
   );
-  // La boca, en la cara de adelante (z1), a ras del piso.
-  final bx = x0 + w * 0.3, ba = w * 0.13, bh = h * 0.3;
+  // En la cara de adelante (z1): la boca, a ras del piso y a la izquierda, y
+  // el ventanuco, arriba a la derecha.
+  final bx = x0 + w * 0.3, ba = w * 0.13, bh = h * 0.33;
+  final vx = x0 + w * 0.7, va = w * 0.11;
+  final vy0 = piso + (y1 - piso) * 0.45, vy1 = piso + (y1 - piso) * 0.78;
+  Facet hoyo(Facet f, double xa, double xb, double ya, double yb) => Facet(
+    [V3(xa, ya, z1), V3(xb, ya, z1), V3(xb, yb, z1), V3(xa, yb, z1)],
+    f.n,
+    Surface.own,
+    tint: hueco,
+  );
   for (var k = 0; k < caja.length; k++) {
     final f = caja[k];
     if (f.n.z < 0.5) continue;
@@ -5151,46 +5160,74 @@ List<Solid> _caseta(
       ao: f.ao,
       tint: f.tint,
       decals: [
-        Facet(
-          [
-            V3(bx - ba, piso + 0.02, z1),
-            V3(bx + ba, piso + 0.02, z1),
-            V3(bx + ba, piso + bh, z1),
-            V3(bx - ba, piso + bh, z1),
-          ],
-          f.n,
-          Surface.own,
-          tint: hueco,
-        ),
+        hoyo(f, bx - ba, bx + ba, piso + 0.03, piso + bh),
+        hoyo(f, vx - va, vx + va, vy0, vy1),
       ],
     );
   }
-  final pw = w * 0.2;
+  final pw = w * 0.22;
+  const m = 0.035, s = 0.03; // el marco: lo que mide y lo que sobresale
   return [
     for (final (x, z) in [(x0, z0), (x1, z0), (x0, z1), (x1, z1)])
       _caja(i, x - t, y0, z - t, x + t, y1 + 0.01, z + t, poste, ao: 0.92),
     Solid(i, caja),
+    // La solera: el madero que da la vuelta a la altura del piso, un poco
+    // más ancho que la caja.
+    _caja(
+      i,
+      x0 - 0.04,
+      piso - 0.06,
+      z0 - 0.04,
+      x1 + 0.04,
+      piso + 0.03,
+      z1 + 0.04,
+      poste,
+      ao: 0.95,
+    ),
+    // El marco de la boca: las dos jambas y el dintel.
+    for (final x in [bx - ba - m, bx + ba])
+      _caja(i, x, piso + 0.03, z1, x + m, piso + bh, z1 + s, poste),
+    _caja(
+      i,
+      bx - ba - m,
+      piso + bh,
+      z1,
+      bx + ba + m,
+      piso + bh + m,
+      z1 + s,
+      poste,
+    ),
+    // El alféizar del ventanuco.
+    _caja(i, vx - va - m, vy0 - m, z1, vx + va + m, vy0, z1 + s, poste),
     // La rampa, de la boca al suelo.
-    ..._rampa(i, bx - ba, y0, z1, bx + ba, piso + 0.02, z1 + (piso - y0) * 2.1),
-    // El ponedero y su tapa.
+    ..._rampa(
+      i,
+      bx - ba,
+      y0,
+      z1 + 0.04,
+      bx + ba,
+      piso + 0.03,
+      z1 + 0.04 + (piso - y0) * 2.2,
+    ),
+    // El ponedero y su tapa, que vuela un poco.
     _caja(
       i,
       x1,
-      piso + h * 0.06,
-      z0 + d * 0.2,
+      piso + 0.03,
+      z0 + d * 0.18,
       x1 + pw,
-      piso + h * 0.3,
-      z1 - d * 0.2,
+      piso + h * 0.27,
+      z1 - d * 0.18,
       tabla,
     ),
     _caja(
       i,
       x1,
-      piso + h * 0.3,
-      z0 + d * 0.16,
-      x1 + pw + 0.04,
-      piso + h * 0.35,
-      z1 - d * 0.16,
+      piso + h * 0.27,
+      z0 + d * 0.13,
+      x1 + pw + 0.05,
+      piso + h * 0.32,
+      z1 - d * 0.13,
       tapa,
       ao: 1.0,
     ),

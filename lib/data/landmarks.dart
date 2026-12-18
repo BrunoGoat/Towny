@@ -552,17 +552,9 @@ final List<Landmark> landmarks = [
       }) =>
           m.box(k, w, d, ht, dx: dx, dz: dz, at: at, ridge: true, fixed: true);
       const x0 = -1.6, x1 = 1.3, z0 = -1.05, z1 = 1.45;
-      const cx = -0.85, cz = -0.45, cw = 1.2, cd = 0.9, alto = 1.25;
+      const cx = -0.8, cz = -0.4, cw = 1.35, cd = 1.0, alto = 1.3;
       pieza(PieceKind.coop, cw, cd, alto, dx: cx, dz: cz);
-      pieza(
-        PieceKind.roof,
-        cw + 0.36,
-        cd + 0.34,
-        0.5,
-        dx: cx,
-        dz: cz,
-        at: alto,
-      );
+      pieza(PieceKind.roof, cw + 0.4, cd + 0.4, 0.6, dx: cx, dz: cz, at: alto);
       for (final z in const [z0, z1]) {
         pieza(
           PieceKind.railfence,
