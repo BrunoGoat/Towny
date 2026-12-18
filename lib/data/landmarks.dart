@@ -834,23 +834,25 @@ final List<Landmark> landmarks = [
   Landmark(
     'potro',
     'Potro de herrar',
-    12,
+    13,
     0,
     'Donde se calza a los que tiran del arado. Un buen herraje es un '
         'campo más arado.',
     (m) {
       // Lo que dice «potro de herrar»:
       // - el armazón de maderos donde se sujeta al animal: cuatro postes
-      //   gruesos asentados en sus piedras, un travesaño bajo a cada lado y
-      //   una viga arriba, de punta a punta;
+      //   gruesos asentados en sus piedras, como los del pozo, un travesaño
+      //   bajo a cada lado y una viga arriba;
+      // - el tejadito a dos aguas del pueblo encima, como el del pozo y el
+      //   del colmenar;
       // - en la punta de la cabeza, el yugo con el hueco del cuello;
       // - colgando de viga a viga, las dos cinchas de cuero de la panza;
-      // - de pie sobre la viga de adelante, la tabla con la herradura;
+      // - clavada en el poste de adelante, la tabla con la herradura;
       // - y al lado, el yunque sobre su tocón, con el martillo.
-      // Sin tejado ni losa: sobre el césped. Es un objeto: mide lo mismo en
-      // todos los pueblos.
+      // Sobre el césped, sin losa. Es un objeto: mide lo mismo en todos los
+      // pueblos, con el tamaño del pozo y del colmenar.
       m.anchor(0, 0);
-      const px = 0.62, pz = 0.36, g = 0.15, alto = 0.95;
+      const px = 1.0, pz = 0.58, g = 0.17, alto = 1.4;
       void pieza(
         PieceKind k,
         double w,
@@ -866,23 +868,25 @@ final List<Landmark> landmarks = [
       }
       // Los travesaños bajos, de poste a poste.
       for (final z in const [-pz, pz]) {
-        pieza(PieceKind.woodbeam, px * 2 - g, 0.08, 0.1, dz: z, at: 0.42);
+        pieza(PieceKind.woodbeam, px * 2 - g, 0.1, 0.13, dz: z, at: 0.6);
       }
-      // Las vigas de arriba, que sobresalen un poco por las puntas.
+      pieza(PieceKind.yoke, 0.13, pz * 2 - g, 0.55, dx: -px, at: 0.6);
+      pieza(PieceKind.straps, 1.05, pz * 2 - g, 0.62, dx: 0.1, at: alto - 0.62);
+      // Las vigas de arriba y el tejadito.
       for (final z in const [-pz, pz]) {
-        pieza(PieceKind.woodbeam, px * 2 + 0.42, g, 0.12, dz: z, at: alto);
+        pieza(PieceKind.woodbeam, px * 2 + g, g, 0.12, dz: z, at: alto);
       }
-      pieza(PieceKind.yoke, 0.1, pz * 2 - g, 0.4, dx: -px, at: 0.42);
+      pieza(PieceKind.roof, px * 2 + 0.7, pz * 2 + 0.55, 0.6, at: alto + 0.12);
       pieza(
-        PieceKind.straps,
-        0.72,
-        pz * 2 - g,
-        0.43,
-        dx: 0.06,
-        at: alto - 0.43,
+        PieceKind.shoeboard,
+        0.5,
+        0.06,
+        0.5,
+        dx: px,
+        dz: pz + g / 2 + 0.03,
+        at: 0.72,
       );
-      pieza(PieceKind.shoeboard, 0.4, 0.05, 0.4, dz: pz, at: alto + 0.12);
-      pieza(PieceKind.anvil, 0.42, 0.3, 0.5, dx: px + 0.55, dz: pz + 0.25);
+      pieza(PieceKind.anvil, 0.8, 0.5, 0.8, dx: px + 0.95, dz: pz + 0.15);
       m.unanchor();
     },
   ),

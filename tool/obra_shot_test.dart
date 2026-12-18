@@ -30,6 +30,9 @@ void main() {
     const region = int.fromEnvironment('REGION', defaultValue: 0);
     const regiones = bool.fromEnvironment('REGIONES');
     const w = 520.0, h = 440.0;
+    // `DIST=9` pone la cámara a la misma distancia para todas, para comparar
+    // tamaños entre obras.
+    const dist = int.fromEnvironment('DIST');
     const yaws = [0.0, 0.62, -0.62, 2.6];
     final obras = ids.split(',');
     final cols = regiones ? TownCharacter.all.length : yaws.length;
@@ -40,8 +43,8 @@ void main() {
       final landmark = TownPlan.landmarkOf(obras[f].trim());
       if (landmark == null) fail('no hay obra «${obras[f]}»');
       for (var c = 0; c < cols; c++) {
-        final ch = TownCharacter.all[
-            (regiones ? c : region) % TownCharacter.all.length];
+        final ch = TownCharacter
+            .all[(regiones ? c : region) % TownCharacter.all.length];
         final layout = TownLayout.showcase(
           ch,
           landmark: landmark,
@@ -55,10 +58,11 @@ void main() {
           ..travelTarget = 0
           ..focusZTarget = 0
           ..focusYTarget = top * 0.45
-          ..distanceTarget =
-              (math.max(layout.radius * 2.1, top * 2.6).clamp(6, 60) *
-                  const int.fromEnvironment('ZOOM', defaultValue: 100) /
-                  100)
+          ..distanceTarget = dist > 0
+              ? dist * 1.0
+              : (math.max(layout.radius * 2.1, top * 2.6).clamp(6, 60) *
+                    const int.fromEnvironment('ZOOM', defaultValue: 100) /
+                    100)
           ..yawTarget = regiones ? 0.62 : yaws[c]
           ..pitchTarget = 0.38
           ..wallLength = layout.radius * 2;

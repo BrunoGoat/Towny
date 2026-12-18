@@ -4749,7 +4749,7 @@ List<Solid> _canasto(
 /// La madera de los travesaños del potro de herrar: un poco más clara que la
 /// de sus postes, para que el armazón se lea como hecho de maderos y no como
 /// un bloque.
-const _maderaPotro = 0xFF8A6A44;
+const _maderaPotro = 0xFF7A5A3A;
 
 Solid _caja(
   int i,
@@ -4806,10 +4806,10 @@ List<Solid> _cinchas(
   double y1,
   double z1,
 ) {
-  const cuero = 0xFF5A3A22;
+  const cuero = 0xFF6E4428;
   final w = x1 - x0;
-  final ancho = math.min(0.13, w * 0.2);
-  const g = 0.035;
+  final ancho = w * 0.2;
+  const g = 0.05;
   final out = <Solid>[];
   for (final u in [0.0, 1.0]) {
     final xa = x0 + (w - ancho) * u, xb = xa + ancho;
@@ -4947,7 +4947,7 @@ List<Solid> _tablaHerradura(
   const tabla = 0xFFB89468, hierro = 0xFF3E3E44;
   final w = x1 - x0, h = y1 - y0;
   final cx = (x0 + x1) / 2;
-  const r = 0.014; // lo que sobresale el hierro
+  const r = 0.025; // lo que sobresale el hierro
   final ha = w * 0.3, g = w * 0.11; // media herradura y su grueso
   final ya = y0 + h * 0.17, yb = y1 - h * 0.15;
   final out = <Solid>[_caja(i, x0, y0, z0, x1, y1, z1, tabla, ao: 1.0)];
