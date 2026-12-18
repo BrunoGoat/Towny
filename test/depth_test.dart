@@ -399,6 +399,148 @@ void main() {
     });
   });
 
+  group('y la pieza que se está colocando tampoco', () {
+    // Lo que se veía: al poner una chimenea, el rectángulo entero a través del
+    // tejado durante la caída y el segundo largo que tarda en asentarse, y al
+    // terminar un salto a su sitio, con el faldón tapándole la mitad.
+    //
+    // Mientras se mueve, la pieza no puede estar archivada en ningún árbol, y
+    // se pintaba aparte: después de su edificio, o sea encima de todo él. El
+    // barrido de arriba no lo veía porque sólo mira pueblos quietos. Éste mira
+    // lo mismo —que nada se pinte encima de lo que tiene delante— con cada
+    // pieza de cada estructura en el aire, en seis momentos de la colocación.
+    test('ninguna pieza de ninguna estructura atraviesa lo que ya hay', () {
+      final bad = <String>[];
+      var medidas = 0;
+      for (final (name, mark, kind, cost) in _catalogue()) {
+        final layout = _show(mark, kind, cost);
+        for (var k = 0; k < cost && k < layout.pieces.length; k++) {
+          final piece = layout.pieces[k];
+          final dist = math.max(5.0, (piece.y1 - piece.y0 + piece.w) * 2.4);
+          for (var i = 0; i < _instants.length; i++) {
+            // Dos miradas por instante y no veinticuatro: lo que da cobertura
+            // aquí es que son miles de piezas, cada una desde un sitio
+            // distinto, no que cada una se mire desde todas partes.
+            for (var a = 0; a < 2; a++) {
+              final turn = k * 5 + i * 3 + a * 4;
+              final yaw = turn * math.pi / 4 + 0.21;
+              final pitch = 0.10 + ((k + i + a) % 3) * 0.42;
+              medidas++;
+              final where = _faultAdrift(
+                layout,
+                k + 1,
+                k,
+                _instants[i],
+                yaw,
+                pitch,
+                dist,
+              );
+              if (where != null && bad.length < 12) {
+                bad.add(
+                  '$name, pieza $k (${piece.kind.name}) a '
+                  '${_instants[i]}: $where '
+                  '(yaw ${(yaw * 57.3).round()}°, '
+                  'pitch ${(pitch * 57.3).round()}°)',
+                );
+              }
+            }
+          }
+        }
+      }
+      expect(medidas, greaterThan(10000), reason: 'casi no se midió nada');
+      expect(bad, isEmpty, reason: bad.join('\n'));
+    });
+
+    test('ni en un pueblo entero, con sus vecinos alrededor', () {
+      // En el expositor una estructura está sola. En un pueblo la pieza cae
+      // entre otras casas, y mientras está alta cruza los planos que separan a
+      // su edificio de los de al lado: ahí el orden no lo decide su árbol sino
+      // el del pueblo.
+      final bad = <String>[];
+      for (final c in [TownCharacter.all.first, TownCharacter.all.last]) {
+        final layout = TownLayout(300, c);
+        // De las últimas treinta, que es donde el pueblo ya está apretado.
+        for (var k = 270; k < 300; k++) {
+          final piece = layout.pieces[k];
+          final dist = math.max(6.0, (piece.y1 - piece.y0 + piece.w) * 3.0);
+          for (var i = 0; i < _instants.length; i++) {
+            final yaw = (k * 5 + i * 3) * math.pi / 4 + 0.21;
+            final pitch = 0.12 + ((k + i) % 3) * 0.40;
+            final where = _faultAdrift(
+              layout,
+              k + 1,
+              k,
+              _instants[i],
+              yaw,
+              pitch,
+              dist,
+            );
+            if (where != null && bad.length < 12) {
+              bad.add(
+                '${c.region}, pieza $k (${piece.kind.name}) a '
+                '${_instants[i]}: $where',
+              );
+            }
+          }
+        }
+      }
+      expect(bad, isEmpty, reason: bad.join('\n'));
+    });
+
+    test('quieta y sin aplastar, sale lo mismo que archivada', () {
+      // Los trozos que deja repartir una pieza por el árbol tienen que tapar
+      // exactamente lo que tapaba la pieza entera: ni una cara de más, ni una
+      // perdida en un corte. Se mide en superficie, que es lo que no cambia
+      // por cortar.
+      double area(Iterable<Facet> fs, int piece) {
+        var total = 0.0;
+        for (final f in fs) {
+          if (f.piece != piece) continue;
+          var x = 0.0, y = 0.0, z = 0.0;
+          for (var i = 1; i + 1 < f.v.length; i++) {
+            final c = (f.v[i] - f.v[0]).cross(f.v[i + 1] - f.v[0]);
+            x += c.x;
+            y += c.y;
+            z += c.z;
+          }
+          total += math.sqrt(x * x + y * y + z * z) / 2;
+        }
+        return total;
+      }
+
+      // Archivada, una pieza pierde las caras que le quedan enterradas en lo
+      // que ya había —no se van a ver nunca—, y en el aire las lleva todas,
+      // porque mientras cae sí se ven. Para comparar lo mismo con lo mismo se
+      // archiva aquí sin enterrar nada.
+      buryHidden = false;
+      forgetTowns();
+      addTearDown(() {
+        buryHidden = true;
+        forgetTowns();
+      });
+      var medidas = 0;
+      for (final (name, mark, kind, cost) in _catalogue()) {
+        final layout = _show(mark, kind, cost);
+        final top = layout.pieces.fold(1.0, (t, p) => math.max(t, p.y1));
+        final eye = V3(top * 1.9, top * 1.3 + 2, top * 2.3);
+        for (var k = 0; k < cost && k < layout.pieces.length; k += 2) {
+          final quieta = area(paintSequence(layout, k + 1, eye), k);
+          final suelta = area(paintSequence(layout, k + 1, eye, flying: k), k);
+          medidas++;
+          expect(
+            suelta,
+            closeTo(quieta, 1e-6 + quieta * 1e-6),
+            reason:
+                '$name, pieza $k: en el aire se ven '
+                '${suelta.toStringAsFixed(4)} de superficie y archivada '
+                '${quieta.toStringAsFixed(4)}',
+          );
+        }
+      }
+      expect(medidas, greaterThan(500));
+    });
+  });
+
   group('y la gente tampoco', () {
     // Lo que esto caza, y que estaba roto: las cajas de una persona se pintaban
     // en el orden en que se crean, y lo que lleva se crea el último — así que
@@ -833,6 +975,68 @@ String? _misfiled(BuiltTown built) {
       '${(-mz).toStringAsFixed(3)})';
 }
 
+/// Un instante de la colocación: cuánto le falta por bajar y cuánto está
+/// aplastada. Es todo lo que la animación le hace a una pieza.
+typedef _Instant = (double lift, double squash);
+
+/// Los momentos por los que pasa una pieza al colocarse, de arriba abajo.
+///
+/// Bien alta, que es donde cruza los planos que separan a su edificio de lo
+/// que tiene alrededor. A media caída y casi llegando, que es donde atraviesa
+/// lo que ya hay puesto. Hundida y aplastada, estirada, y quieta: el rebote.
+/// La última es la que se veía mal un segundo entero.
+const List<_Instant> _instants = [
+  (3.1, 1.0),
+  (1.3, 1.0),
+  (0.27, 1.0),
+  (-0.03, 0.84),
+  (0.011, 1.13),
+  (0.0, 1.0),
+];
+
+/// Lo mismo que [_fault], con la pieza [flying] en el aire y mirándola a ella.
+///
+/// Sólo se miran los pares en los que entra: contra todo lo demás del pueblo,
+/// y sus propias caras entre sí.
+String? _faultAdrift(
+  TownLayout layout,
+  int placed,
+  int flying,
+  _Instant when,
+  double yaw,
+  double pitch,
+  double dist,
+) {
+  final piece = layout.pieces[flying];
+  final target = V3(piece.cx, (piece.y0 + piece.y1) / 2, piece.cz);
+  final cp = math.cos(pitch);
+  final eye =
+      target +
+      V3(math.sin(yaw) * cp, math.sin(pitch), math.cos(yaw) * cp) * dist;
+  final forward = (target - eye).normalized;
+  var right = forward.cross(const V3(0, 1, 0));
+  right = right.length < 1e-4 ? const V3(1, 0, 0) : right.normalized;
+  final up = right.cross(forward).normalized;
+
+  return _clash(
+    paintSequence(
+      layout,
+      placed,
+      eye,
+      flying: flying,
+      lift: when.$1,
+      squash: when.$2,
+    ),
+    eye,
+    right,
+    up,
+    forward,
+    640.0,
+    0.012,
+    flying,
+  );
+}
+
 /// La misma comprobación sobre una secuencia de caras ya ordenada, venga de
 /// donde venga: la mampostería la saca de [paintSequence] y la gente contra los
 /// edificios de [BspTree.paintRiders]. Es el mismo fallo en los dos sitios.
@@ -844,6 +1048,7 @@ String? _clash(
   V3 forward,
   double focal, [
   double tol = 0.012,
+  int only = -1,
 ]) {
   final polys = <_Poly>[];
   for (final f in seq) {
@@ -855,6 +1060,10 @@ String? _clash(
     final later = polys[j];
     for (var i = 0; i < j; i++) {
       final under = polys[i];
+      // Con [only], sólo los pares en los que entra esa pieza: lo demás ya lo
+      // mira el barrido de la mampostería quieta, y mirarlo otra vez por cada
+      // pieza de cada estructura es pagar cien veces la misma respuesta.
+      if (only >= 0 && later.piece != only && under.piece != only) continue;
       if (!later.touches(under)) continue;
       // Sample inside the polygon painted second: if any of those points falls
       // inside the one painted first, the later one is covering it there, and
@@ -932,6 +1141,7 @@ class _Poly {
     this.x1,
     this.y1,
     this.world,
+    this.piece,
   );
 
   static _Poly? of(Facet f, V3 eye, V3 right, V3 up, V3 forward, double focal) {
@@ -981,6 +1191,7 @@ class _Poly {
       x1,
       y1,
       'piece=${f.piece} n=${f.n} ${f.v.map((q) => '(${q.x.toStringAsFixed(2)},${q.y.toStringAsFixed(2)},${q.z.toStringAsFixed(2)})').join(' ')}',
+      f.piece,
     );
   }
 
@@ -991,6 +1202,7 @@ class _Poly {
   final List<(double, double)> samples;
   final double x0, y0, x1, y1;
   final String world;
+  final int piece;
 
   bool touches(_Poly o) => x0 < o.x1 && o.x0 < x1 && y0 < o.y1 && o.y0 < y1;
 

@@ -59,6 +59,11 @@ class BuiltCluster {
 /// order on each side of it.
 sealed class Order {
   Aabb get bounds;
+
+  /// Si de aquí para abajo hay mampostería, o sólo lo que mueve el viento.
+  /// Es lo que dice con qué rama va la pieza que se está colocando donde no
+  /// hay plano que las separe: ver [walkOrderRiders].
+  bool get masonry;
 }
 
 class OrderLeaf extends Order {
@@ -69,6 +74,9 @@ class OrderLeaf extends Order {
   /// Masonry, or -1 and a piece index for the things that move with the wind.
   final BuiltCluster? cluster;
   final int weather;
+
+  @override
+  bool get masonry => cluster != null;
 }
 
 /// A plane, and everything on each side of it.
@@ -79,12 +87,15 @@ class OrderLeaf extends Order {
 /// hide each other in a ring — which is a real thing that happens with boxes,
 /// and which the old distance sort had no answer to at all.
 class OrderSplit extends Order {
-  OrderSplit(this.axis, this.at, this.low, this.high, this.bounds);
+  OrderSplit(this.axis, this.at, this.low, this.high, this.bounds)
+    : masonry = low.masonry || high.masonry;
   final int axis;
   final double at;
   final Order low, high;
   @override
   final Aabb bounds;
+  @override
+  final bool masonry;
 }
 
 /// Two things with no plane to put between them, painted one after the other.
@@ -96,10 +107,13 @@ class OrderSplit extends Order {
 /// water and the flags, which lie flat on the ground or fly over the roofs and
 /// do not hide one another.
 class OrderBoth extends Order {
-  OrderBoth(this.first, this.then, this.bounds);
+  OrderBoth(this.first, this.then, this.bounds)
+    : masonry = first.masonry || then.masonry;
   final Order first, then;
   @override
   final Aabb bounds;
+  @override
+  final bool masonry;
 }
 
 /// A town's masonry, cut and filed once for the count of pieces it holds.
@@ -1370,7 +1384,21 @@ void walkOrderRiders(
       (_centreIn(r.f, a) ? unos : otros).add(r);
     }
 
+    // **La pieza que se está colocando va entera con la obra.** Aquí se
+    // juntan lo que va por el suelo —sembrados, agua—, la mampostería y lo
+    // que vuela por encima, en ese orden, y de los tres lo único que puede
+    // taparla de verdad es la mampostería: contra ella tiene que ordenarse.
+    // Repartida cara a cara como la gente, las que caían en la caja de un
+    // sembrado se pintaban antes que todo el edificio —un árbol entero
+    // debajo del claustro que tiene detrás— y las que caían en la de una
+    // bandera, después que sus propias hermanas. Entera no se desordena
+    // consigo misma, que es lo que más se nota.
+    final conLaPrimera = node.first.masonry;
     for (final r in riders) {
+      if (r.tag == adriftTag) {
+        (conLaPrimera ? unos : otros).add(r);
+        continue;
+      }
       reparte(r, 0);
     }
     walkOrderRiders(node.first, eye, unos, visit);
@@ -1404,6 +1432,71 @@ void walkOrderRiders(
   );
 }
 
+/// La etiqueta que llevan las caras de la pieza que se está colocando cuando
+/// bajan por el orden con la gente: ver [adriftRiders]. Negativa, que para el
+/// dedo es no ser de nadie; quien las pinta sabe por ella que son mampostería
+/// y no una persona.
+const int adriftTag = -2;
+
+/// Su puesto entre lo que acaba en el mismo sitio del orden: después de todo
+/// lo que anda por el suelo. Donde ningún plano separa a la pieza de alguien
+/// no hay orden exacto, y lo que cae del cielo está por encima de quien pasa
+/// por debajo — la cámara nunca mira desde abajo.
+const int adriftSeq = 1 << 24;
+
+/// La pieza que se está colocando, hecha caras que bajan por el orden.
+///
+/// Es la pieza [piece] levantada [lift] sobre su sitio y aplastada [squash],
+/// que es todo lo que la animación le hace. **Es lo único del pueblo que se
+/// mueve**, así que no puede estar archivada en el árbol de su edificio: su
+/// sitio cambia cada fotograma. Se pintaba aparte, justo después de su
+/// edificio —o sea encima de todo él—, y una chimenea se veía de cuerpo
+/// entero a través del tejado del que sale mientras caía y durante el segundo
+/// largo que tarda en asentarse; al terminar daba un salto, con el faldón
+/// tapándole de golpe la mitad de abajo.
+///
+/// La gente ya resolvió esto: tampoco está en ningún árbol, y baja por ellos
+/// cara a cara, partiéndose en cada plano que cruza ([walkOrderRiders],
+/// [BspTree.paintRiders]). La pieza en el aire es un pasajero más. Lo que le
+/// queda detrás del faldón se pinta antes que el faldón y lo que asoma,
+/// después: en la caída, en el rebote y quieta.
+///
+/// Salen en el orden de su propio árbol visto desde [eye], que es el que
+/// manda entre las que acaban en el mismo sitio. Está aquí y no en el pintor
+/// para que el pintor y [paintSequence] saquen la pieza del mismo sitio: lo
+/// que mide el test es lo que se pinta.
+List<Rider> adriftRiders(
+  TownLayout layout,
+  int piece,
+  V3 eye, {
+  double lift = 0,
+  double squash = 1.0,
+}) {
+  final flying = <Facet>[];
+  for (final solid in solidsOf(
+    layout.pieces[piece],
+    place: layout.character,
+    lift: lift,
+    squash: squash,
+  )) {
+    for (final f in solid.faces) {
+      f.piece = solid.piece;
+      final d = f.decals;
+      if (d != null) {
+        for (final g in d) {
+          g.piece = solid.piece;
+        }
+      }
+      flying.add(f);
+    }
+  }
+  final out = <Rider>[];
+  BspTree.build(
+    flying,
+  ).paint(eye, (f) => out.add(Rider(f, adriftSeq + out.length, adriftTag)));
+  return out;
+}
+
 /// Every face of a town in the exact order it will be painted, culled the way
 /// the renderer culls it.
 ///
@@ -1411,26 +1504,60 @@ void walkOrderRiders(
 /// pulled out here it is what the angle test drives, so "does anything come
 /// out in front of something it is behind?" is a question a machine answers on
 /// every build instead of an eye catching it three releases later.
-List<Facet> paintSequence(TownLayout layout, int placed, V3 eye) {
+///
+/// Con [flying] la pieza de ese índice no está en su sitio sino en el aire,
+/// levantada [lift] y aplastada [squash]: sus caras archivadas se saltan y las
+/// que se mueven bajan con el recorrido, igual que hace el pintor mientras
+/// dura la colocación.
+List<Facet> paintSequence(
+  TownLayout layout,
+  int placed,
+  V3 eye, {
+  int flying = -1,
+  double lift = 0,
+  double squash = 1.0,
+}) {
   final built = builtTown(layout, placed);
   final out = <Facet>[];
   final root = built.root;
   if (root == null) return out;
-  walkOrder(root, eye, (leaf) {
-    final c = leaf.cluster;
-    if (c == null) return;
-    c.tree.paint(eye, (f) {
-      final a = f.v[0];
-      if ((eye.x - a.x) * f.n.x +
-              (eye.y - a.y) * f.n.y +
-              (eye.z - a.z) * f.n.z <=
-          0) {
+  void show(Facet f) {
+    final a = f.v[0];
+    if ((eye.x - a.x) * f.n.x + (eye.y - a.y) * f.n.y + (eye.z - a.z) * f.n.z <=
+        0) {
+      return;
+    }
+    out.add(f);
+    final d = f.decals;
+    if (d != null) out.addAll(d);
+  }
+
+  if (flying < 0) {
+    walkOrder(root, eye, (leaf) => leaf.cluster?.tree.paint(eye, show));
+    return out;
+  }
+  void drop(List<Rider> here) {
+    if (here.isEmpty) return;
+    for (final r in [...here]..sort((a, b) => a.seq.compareTo(b.seq))) {
+      show(r.f);
+    }
+  }
+
+  walkOrderRiders(
+    root,
+    eye,
+    adriftRiders(layout, flying, eye, lift: lift, squash: squash),
+    (leaf, here) {
+      final c = leaf.cluster;
+      if (c == null) {
+        drop(here);
         return;
       }
-      out.add(f);
-      final d = f.decals;
-      if (d != null) out.addAll(d);
-    });
-  });
+      c.tree.paintRiders(eye, here, (f) {
+        if (f.piece >= 0 && f.piece == flying) return;
+        show(f);
+      }, drop);
+    },
+  );
   return out;
 }

@@ -26,15 +26,29 @@ No hay z-buffer ni ordenación por profundidad. El mundo es *append-only* y
 estático: una pieza colocada no se mueve nunca, así que todo el trabajo caro se
 hace cuando cae la pieza y no sesenta veces por segundo.
 
+**Lo que se mueve no está en ningún árbol: baja por ellos.** La gente, el agua
+y los animales viajan cara a cara por los mismos árboles que ya se estaban
+recorriendo, y la que cruza un plano se corta en él. **La pieza que se está
+colocando es un pasajero más** (`adriftRiders`), durante el segundo largo que
+tarda en caer y asentarse: lo que le queda detrás del faldón se pinta antes que
+el faldón, y lo que asoma, después. Antes se pintaba aparte, después de su
+edificio, y una chimenea se veía entera a través del tejado hasta que terminaba
+de asentarse. Lo único que la distingue de la gente es que, donde no hay plano
+entre la obra y un sembrado o una bandera, va entera con la obra: es lo único
+que puede taparla de verdad, y entera no se desordena consigo misma.
+
 Hay un test (`test/depth_test.dart`) que recorre las estructuras del catálogo
 desde un barrido de cámaras y exige que, para todo par de polígonos que se solapan
 en pantalla, el que se pinta después no esté más lejos. Es exactamente el fallo
 que se ve, comprobado por máquina, porque «se ve mal desde ciertos ángulos» a ojo
-se escapa. Lo exige con la estructura entera y levantándola pieza a pieza —que
-es como se levanta de verdad, y reaprovechando lo ya cortado, que es donde se
-había colado un árbol de orden equivocado: dos enredos distintos hechos de las
-mismas piezas se guardaban con el mismo nombre y uno se quedaba con el árbol
-del otro.
+se escapa. Lo exige de tres maneras: con la estructura entera; levantándola
+pieza a pieza —que es como se levanta de verdad, y reaprovechando lo ya cortado,
+que es donde se había colado un árbol de orden equivocado: dos enredos distintos
+hechos de las mismas piezas se guardaban con el mismo nombre y uno se quedaba
+con el árbol del otro—; y con cada pieza en el aire en seis momentos de su
+colocación. `test/laying_test.dart` mira lo mismo en la pantalla, con el
+pintor: una chimenea recién puesta y la misma chimenea asentada tienen que ser
+el mismo dibujo.
 
 Sin z-buffer, **cualquier cosa pintada al final se pinta encima de todo**, y eso
 incluye lo que no parece geometría. El resplandor de las ventanas encendidas se
@@ -82,7 +96,7 @@ maciza que la cubre entera. Una de cada cuatro caras antes de cortar, que
 después de cortar son un 13% menos de caras y un 20% menos de tiempo de
 levantar el pueblo.
 
-**Sólo tapa lo que es más viejo.** La pieza que está cayendo se dibuja aparte,
+**Sólo tapa lo que es más viejo.** La pieza que está cayendo se dibuja
 levantada en el aire, y si al archivarse hubiera borrado la cara de debajo, el
 agujero se vería durante todo el vuelo. Se cumple por partida doble: se archiva
 en orden, así que cuando le toca a una cara la pieza que la taparía todavía no
