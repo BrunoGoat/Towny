@@ -104,7 +104,6 @@ con gente puesta al lado.
 ### Chicas
 
 - Gallinero (6)
-- Potro de herrar (12)
 
 ### Medianas
 
@@ -160,6 +159,14 @@ con gente puesta al lado.
 
 ## En discusión
 
+- Potro de herrar (13): rehecho, falta aprobarlo. Cuatro postes altos de
+  madera sobre sus piedras con el tejadito del pueblo encima; a la altura
+  del lomo, una viga a cada lado; el yugo en la punta de la cabeza y la
+  tranca en la de la cola; las cinchas de cuero; adentro, el caballo de
+  bloques, blanco y sin orejas; clavada en el poste de adelante, la tabla
+  con la herradura; y atrás a la derecha, el yunque sobre su tocón. Falta
+  mirar cómo sube pieza a pieza y decidir cuántas piezas lleva y en qué
+  orden.
 - Palomar (7): dos intentos que no convencieron (torre ochavada con
   agujeros y palomas; torre cuadrada de entramado con bocas y tablitas). En
   la app sigue el de antes.

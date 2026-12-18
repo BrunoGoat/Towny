@@ -869,26 +869,43 @@ final List<Landmark> landmarks = [
       for (final (x, z) in const [(-px, -pz), (px, -pz), (-px, pz), (px, pz)]) {
         pieza(PieceKind.woodpost, g, g, alto, dx: x, dz: z);
       }
-      // Las vigas de los lados, a la altura del lomo, encajadas de poste a
-      // poste: los postes siguen para arriba.
+      // Las vigas de los lados, a la altura del lomo, encajadas un poco
+      // dentro de cada poste: los postes siguen para arriba.
+      const caja = 0.12;
       for (final z in const [-pz, pz]) {
-        pieza(PieceKind.woodbeam, px * 2 - g, 0.12, 0.14, dz: z, at: viga);
+        pieza(
+          PieceKind.woodbeam,
+          px * 2 - g + caja,
+          0.12,
+          0.14,
+          dz: z,
+          at: viga,
+        );
       }
       // En la punta de la cabeza, el yugo; en la de la cola, la tranca.
-      pieza(PieceKind.yoke, 0.13, pz * 2 - g, 0.5, dx: -px, at: 0.55);
-      pieza(PieceKind.woodbeam, 0.12, pz * 2 - g, 0.14, dx: px, at: 0.55);
-      pieza(PieceKind.straps, 0.8, pz * 2 - 0.12, viga + 0.07 - 0.57, at: 0.57);
+      pieza(PieceKind.yoke, 0.13, pz * 2 - g + caja, 0.5, dx: -px, at: 0.55);
+      pieza(
+        PieceKind.woodbeam,
+        0.12,
+        pz * 2 - g + caja,
+        0.14,
+        dx: px,
+        at: 0.55,
+      );
       // El tejadito, alto, para que debajo se vea el caballo entero.
       pieza(PieceKind.roof, px * 2 + 0.6, pz * 2 + 0.36, 0.55, at: alto);
-      // El caballo, adentro, con la cabeza por encima del yugo.
+      // El caballo, adentro, con la cabeza por encima del yugo; y ya con él
+      // adentro, las cinchas, que le pasan por debajo de la panza.
       pieza(PieceKind.horse, 1.95, 0.44, 1.75, dx: -0.275);
+      pieza(PieceKind.straps, 0.8, pz * 2 - 0.12, viga + 0.07 - 0.57, at: 0.57);
+      // La tabla de la herradura, clavada en el poste: entra un poco en él.
       pieza(
         PieceKind.shoeboard,
         0.56,
-        0.07,
+        0.09,
         0.56,
         dx: px,
-        dz: pz + g / 2 + 0.03,
+        dz: pz + g / 2 - 0.005,
         at: 0.72,
       );
       pieza(PieceKind.anvil, 0.56, 0.36, 0.6, dx: px + 0.65, dz: -pz - 0.5);

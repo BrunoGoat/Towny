@@ -7,6 +7,8 @@
 // lado y desde atrás. `ZOOM=60` acerca la cámara (100 es la del expositor). `REGION=0..7` elige la comarca (0 es la Ribera, el
 // pueblo de referencia) y `REGIONES=1` pone en cada columna una comarca
 // distinta, todas de tres cuartos, para ver que la obra aguanta el estirón.
+// `PASOS=1` muestra una sola obra subiendo pieza a pieza: una columna por
+// pieza, en el orden en que se ponen.
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -29,13 +31,18 @@ void main() {
     const ids = String.fromEnvironment('OBRAS', defaultValue: 'gallinero');
     const region = int.fromEnvironment('REGION', defaultValue: 0);
     const regiones = bool.fromEnvironment('REGIONES');
-    const w = 520.0, h = 440.0;
+    const pasos = bool.fromEnvironment('PASOS');
+    const w = pasos ? 300.0 : 520.0, h = pasos ? 300.0 : 440.0;
     // `DIST=9` pone la cámara a la misma distancia para todas, para comparar
     // tamaños entre obras.
     const dist = int.fromEnvironment('DIST');
     const yaws = [0.0, 0.62, -0.62, 2.6];
     final obras = ids.split(',');
-    final cols = regiones ? TownCharacter.all.length : yaws.length;
+    final cols = pasos
+        ? TownPlan.landmarkOf(obras.first.trim())!.cost
+        : regiones
+        ? TownCharacter.all.length
+        : yaws.length;
 
     final rec = ui.PictureRecorder();
     final canvas = Canvas(rec);
@@ -48,10 +55,15 @@ void main() {
         final layout = TownLayout.showcase(
           ch,
           landmark: landmark,
+          placed: pasos ? c + 1 : landmark.cost,
+        );
+        final entera = TownLayout.showcase(
+          ch,
+          landmark: landmark,
           placed: landmark.cost,
         );
         var top = 1.0;
-        for (final p in layout.pieces) {
+        for (final p in entera.pieces) {
           if (p.y1 > top) top = p.y1;
         }
         final cam = OrbitCamera()
@@ -60,16 +72,16 @@ void main() {
           ..focusYTarget = top * 0.45
           ..distanceTarget = dist > 0
               ? dist * 1.0
-              : (math.max(layout.radius * 2.1, top * 2.6).clamp(6, 60) *
+              : (math.max(entera.radius * 2.1, top * 2.6).clamp(6, 60) *
                     const int.fromEnvironment('ZOOM', defaultValue: 100) /
                     100)
-          ..yawTarget = regiones ? 0.62 : yaws[c]
+          ..yawTarget = regiones || pasos ? 0.62 : yaws[c]
           ..pitchTarget = 0.38
-          ..wallLength = layout.radius * 2;
+          ..wallLength = entera.radius * 2;
         cam.snap();
         final painter = TownPainter(
           TownScene(
-            placed: landmark.cost,
+            placed: pasos ? c + 1 : landmark.cost,
             palette: Palette.forMoment(11),
             camera: cam,
             time: 3.0,
@@ -81,7 +93,7 @@ void main() {
                 layout: layout,
                 name: landmark.nameEs,
                 symbol: 'tower',
-                placed: landmark.cost,
+                placed: pasos ? c + 1 : landmark.cost,
               ),
             ],
             active: 0,
