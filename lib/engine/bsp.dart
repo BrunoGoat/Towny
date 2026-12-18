@@ -78,19 +78,42 @@ class BspTree {
   /// [reach] da, para cada pasajero y cada plano, hasta dónde llega por los
   /// dos lados: una persona no es un punto —mide lo suyo de alto— y contra un
   /// plano horizontal a media altura está en los dos lados a la vez.
+  ///
+  /// **Y lo que está en el aire.** [adrift] son las caras de algo que se mueve
+  /// —la pieza que se está colocando— y que por eso no puede estar archivado
+  /// en ningún árbol: su sitio cambia cada fotograma. Antes se pintaba entera
+  /// después del edificio, o sea encima de todo él, y una chimenea se veía de
+  /// cuerpo entero a través del tejado del que sale hasta que terminaba de
+  /// asentarse, un segundo después.
+  ///
+  /// Bajan con el recorrido igual que la gente, pero una cara no es un punto:
+  /// la que cruza un plano se **corta** en él, y cada mitad sigue por su lado.
+  /// Es la misma cuenta con la que se archivó el edificio, hecha al vuelo
+  /// sobre las veinte caras de una pieza. Lo que queda detrás del faldón se
+  /// pinta antes que el faldón y lo que asoma se pinta después, en la caída,
+  /// en el rebote y quieta — y por eso ya no hay salto al final.
+  ///
+  /// Tienen que llegar en un orden de pintor válido entre ellas (el de su
+  /// propio árbol, visto desde [eye]): repartirlas lo conserva, y un trozo de
+  /// una cara tapa lo mismo o menos que la cara entera, así que lo que valía
+  /// para las caras vale para sus trozos. Salen por [emitAdrift].
   void paintWith<T>(
     V3 eye,
     List<T> riders,
     (double lo, double hi) Function(T rider, V3 n, double d) reach,
     void Function(Facet) emit,
-    void Function(List<T>) drop,
-  ) {
+    void Function(List<T>) drop, {
+    List<Facet> adrift = const [],
+    void Function(Facet)? emitAdrift,
+  }) {
+    final loose = emitAdrift ?? emit;
     final n = _root;
     if (n == null) {
       drop(riders);
+      adrift.forEach(loose);
       return;
     }
-    _walkWith<T>(n, eye, riders, reach, emit, drop);
+    _walkWith<T>(n, eye, riders, reach, emit, drop, adrift, loose);
   }
 
   static void _walkWith<T>(
@@ -100,7 +123,15 @@ class BspTree {
     (double lo, double hi) Function(T rider, V3 n, double d) reach,
     void Function(Facet) emit,
     void Function(List<T>) drop,
+    List<Facet> adrift,
+    void Function(Facet) loose,
   ) {
+    // Nada que repartir de aquí para abajo: es el recorrido de siempre, sin
+    // una lista nueva por nodo.
+    if (riders.isEmpty && adrift.isEmpty) {
+      _walk(node, eye, emit);
+      return;
+    }
     final side = node.n.dot(eye) - node.d;
     final nearIsFront = side >= 0;
 
@@ -127,21 +158,80 @@ class BspTree {
       theirs = lejos;
     }
 
+    var here = const <Facet>[],
+        beyond = const <Facet>[],
+        flush = const <Facet>[];
+    if (adrift.isNotEmpty) {
+      final front = <Facet>[], back = <Facet>[], on = <Facet>[];
+      partAdrift(adrift, node.n, node.d, front, back, on);
+      here = nearIsFront ? front : back;
+      beyond = nearIsFront ? back : front;
+      flush = on;
+    }
+
     final near = nearIsFront ? node.front : node.back;
     final far = nearIsFront ? node.back : node.front;
 
+    // Donde ya no hay más árbol, lo que quede cae junto: primero la gente y
+    // después lo que está en el aire. Ahí ningún plano los separa y no hay
+    // orden exacto; lo que cae del cielo está por encima de quien anda por el
+    // suelo, y la cámara nunca mira desde abajo.
     if (far != null) {
-      _walkWith<T>(far, eye, theirs, reach, emit, drop);
-    } else if (theirs.isNotEmpty) {
-      drop(theirs);
+      _walkWith<T>(far, eye, theirs, reach, emit, drop, beyond, loose);
+    } else {
+      if (theirs.isNotEmpty) drop(theirs);
+      beyond.forEach(loose);
     }
     for (final f in node.on) {
       emit(f);
     }
+    // Lo que cae justo sobre el plano va con lo del plano: lo del lado lejano
+    // no puede taparlo y lo del lado del ojo sí, que es lo que acaba de pasar
+    // y lo que va a pasar ahora.
+    flush.forEach(loose);
     if (near != null) {
-      _walkWith<T>(near, eye, mine, reach, emit, drop);
-    } else if (mine.isNotEmpty) {
-      drop(mine);
+      _walkWith<T>(near, eye, mine, reach, emit, drop, here, loose);
+    } else {
+      if (mine.isNotEmpty) drop(mine);
+      here.forEach(loose);
+    }
+  }
+}
+
+/// Reparte caras sueltas a los dos lados de un plano, cortando las que lo
+/// cruzan, y sin cambiarles el orden en que llegaron.
+///
+/// «Sueltas» son las de algo que se mueve y que por eso no está archivado en
+/// ningún árbol. El plano es `n · p = d`: [front] es el lado al que mira [n].
+///
+/// Las que caen justo encima van a [on] si se da. Si no —un plano que separa
+/// dos edificios no tiene dónde guardar nada— se van con su propio cuerpo: una
+/// cara mira hacia fuera, así que el sólido al que pertenece está del lado
+/// contrario al que mira.
+void partAdrift(
+  List<Facet> adrift,
+  V3 n,
+  double d,
+  List<Facet> front,
+  List<Facet> back, [
+  List<Facet>? on,
+]) {
+  for (final f in adrift) {
+    switch (_classify(f, n, d)) {
+      case _Side.front:
+        front.add(f);
+      case _Side.back:
+        back.add(f);
+      case _Side.on:
+        if (on != null) {
+          on.add(f);
+        } else {
+          (f.n.dot(n) > 0 ? back : front).add(f);
+        }
+      case _Side.spanning:
+        final cut = _cut(f, n, d, withDecals: true);
+        if (cut.$1 != null) front.add(cut.$1!);
+        if (cut.$2 != null) back.add(cut.$2!);
     }
   }
 }
@@ -273,6 +363,11 @@ _Side _classify(Facet f, V3 n, double d) {
 
 /// Cuts a facet in two at a plane. This is the one place geometry is ever
 /// created, and it happens when the piece is laid, never while drawing.
+///
+/// Con una excepción, que dura un segundo: la pieza que se está colocando. Se
+/// mueve, así que no hay árbol en el que pueda estar ya cortada, y sus caras
+/// se cortan cada fotograma mientras cae y se asienta — ver [partAdrift]. Son
+/// las caras de una pieza, no las de un pueblo.
 (Facet?, Facet?) _cut(Facet f, V3 n, double d, {required bool withDecals}) {
   final front = <V3>[];
   final back = <V3>[];

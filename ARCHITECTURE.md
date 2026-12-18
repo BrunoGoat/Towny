@@ -23,13 +23,25 @@ No hay z-buffer ni ordenación por profundidad. El mundo es *append-only* y
 estático: una pieza colocada no se mueve nunca, así que todo el trabajo caro se
 hace cuando cae la pieza y no sesenta veces por segundo.
 
+**La única cosa que se mueve es la pieza que se está colocando**, durante el
+segundo largo que tarda en caer y asentarse, y va por la misma regla 3 que todo
+lo demás. No puede estar archivada en el árbol de su edificio —cambia de sitio
+cada cuadro—, así que sus caras bajan por los mismos árboles que ya se estaban
+recorriendo y se cortan al vuelo en cada plano que cruzan (`partAdrift`): lo
+que queda detrás del faldón se pinta antes que el faldón, y lo que asoma,
+después. Antes se pintaba aparte, después de su edificio, y una chimenea se
+veía entera a través del tejado hasta que terminaba de asentarse.
+
 Hay un test (`test/depth_test.dart`) que recorre las estructuras del catálogo
 desde un barrido de cámaras y exige que, para todo par de polígonos que se solapan
 en pantalla, el que se pinta después no esté más lejos. Es exactamente el fallo
 que se ve, comprobado por máquina, porque «se ve mal desde ciertos ángulos» a ojo
-se escapa. Lo exige con la estructura entera y levantándola pieza a pieza —que
-es como se levanta de verdad, y reaprovechando lo ya cortado, que es donde se
-había colado un árbol de orden equivocado.
+se escapa. Lo exige de tres maneras: con la estructura entera, levantándola
+pieza a pieza —que es como se levanta de verdad, y reaprovechando lo ya cortado,
+que es donde se había colado un árbol de orden equivocado—, y con cada pieza en
+el aire en seis momentos de su colocación. `test/laying_test.dart` mira lo mismo
+en la pantalla, con el pintor: una chimenea recién puesta y la misma chimenea
+asentada tienen que ser el mismo dibujo.
 
 ## Sonido
 
@@ -53,7 +65,7 @@ cambiar cuánto suena la mitad la recalcula sola.
 
 ```bash
 flutter pub get
-flutter test          # 489 tests
+flutter test          # 494 tests
 flutter analyze
 flutter run
 flutter build apk --release

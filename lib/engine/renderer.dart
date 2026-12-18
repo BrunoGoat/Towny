@@ -9,7 +9,6 @@ import '../core/rng.dart';
 import '../data/character.dart';
 import '../fx/effects.dart';
 import 'backdrop.dart';
-import 'bsp.dart';
 import 'folk.dart';
 import 'folk_body.dart';
 import 'palette.dart';
@@ -102,13 +101,14 @@ class TownPainter extends CustomPainter {
   double _sweepFade = 0;
 
   /// The piece in the air, built fresh every frame because it is the one thing
-  /// in the town that moves.
-  BspTree? _falling;
+  /// in the town that moves: its faces, in the order they have to go down in
+  /// seen from this frame's eye.
+  List<Facet> _adrift = const [];
   int _fallingPiece = -1;
 
-  /// Whether the piece in the air has gone down yet this frame, so it goes
-  /// down exactly once — with its own building if that building was drawn, and
-  /// at the end if it never was.
+  /// Whether the piece in the air has been handed to its town's walk yet this
+  /// frame, so it goes down exactly once — filed through the town like
+  /// everything else, or on its own at the end if that town was never walked.
   bool _fallingPainted = false;
 
   _Face? _nextFace() {
@@ -891,32 +891,35 @@ class TownPainter extends CustomPainter {
     // it is above the building it is coming down into. It is — but it is not
     // above the houses standing between it and the eye, and painting it last
     // put a chimney straight through the roof in front of it every time one
-    // was laid. So it goes in at the place its own building goes in: the
-    // clusters are already in a correct far-to-near order, so anything nearer
-    // than its building is painted after it and covers it, which is what
-    // being behind something means.
-    _falling = null;
+    // was laid. So it went in at the place its own building goes in: anything
+    // nearer than its building is painted after it and covers it.
+    //
+    // Y eso era la mitad. Detrás de su edificio quiere decir encima de **todo**
+    // su edificio, también de lo que tiene delante: la chimenea se veía de
+    // cuerpo entero a través del faldón del que sale, la caída y el segundo
+    // largo que tarda en asentarse, y al terminar daba un salto a su sitio.
+    //
+    // Ahora no se pinta en ningún momento aparte. Sus caras bajan por el
+    // mismo recorrido que la mampostería —los planos que separan los edificios
+    // primero, los del propio edificio después— y donde cruzan uno se cortan
+    // en él. Es el mismo orden exacto que tiene una pieza quieta, calculado al
+    // vuelo para la única que se mueve.
+    _adrift = const [];
     _fallingPiece = -1;
     _fallingPainted = false;
     if (fx != null &&
         fx.brickIndex >= 0 &&
         fx.brickIndex < active.pieces.length &&
         fx.brickIndex < scene.towns[scene.active].placed) {
-      final q = active.pieces[fx.brickIndex];
-      final flying = <Facet>[];
-      for (final solid in solidsOf(
-        q,
-        place: active.character,
+      final flying = adriftFaces(
+        active,
+        fx.brickIndex,
+        p.eye,
         lift: fx.yOffset,
         squash: fx.squash.$2,
-      )) {
-        for (final f in solid.faces) {
-          f.piece = solid.piece;
-          flying.add(f);
-        }
-      }
+      );
       if (flying.isNotEmpty) {
-        _falling = BspTree.build(flying);
+        _adrift = flying;
         _fallingPiece = fx.brickIndex;
       }
     }
@@ -984,6 +987,10 @@ class TownPainter extends CustomPainter {
       // pone del mismo lado que la suya. Su sitio en el orden es el de su hoja,
       // y eso sí es exacto.
       final vecinos = _folkNow[w] ?? const <_Walker>[];
+      // Lo que está en el aire es de este pueblo y de ningún otro.
+      final enElAire = w == scene.active ? _adrift : const <Facet>[];
+      if (enElAire.isNotEmpty) _fallingPainted = true;
+      void suelta(Facet f) => _paint(p, e, f, pal, light, night, decay, size);
       walkOrderWith<_Walker>(
         root,
         p.eye,
@@ -995,12 +1002,15 @@ class TownPainter extends CustomPainter {
           1 => (0.0, v.size),
           _ => (v.at.z, v.at.z),
         },
-        (leaf, aqui) {
+        adrift: enElAire,
+        (leaf, aqui, trozos) {
           final box = leaf.bounds;
           if (p.cameraOf(V3(box.cx, box.cy, box.cz)).z + box.radius < p.near) {
             // Se salta la mampostería, no a la gente: alguien puede estar
             // andando por delante de un edificio que la cámara ya dejó atrás.
+            // Ni a la pieza que cae, que es justo lo que se está mirando.
             _paintFolk(p, e, aqui, pal, light, size);
+            trozos.forEach(suelta);
             return;
           }
           final c = leaf.cluster;
@@ -1014,13 +1024,16 @@ class TownPainter extends CustomPainter {
               decay,
             );
             _paintFolk(p, e, aqui, pal, light, size);
+            trozos.forEach(suelta);
             return;
           }
           if (_away(p, box) > cut) {
+            // Lo que el presupuesto no alcanza a pintar es el edificio, no la
+            // pieza: es lo único que la persona está mirando ahora mismo.
             _paintFolk(p, e, aqui, pal, light, size);
+            trozos.forEach(suelta);
             return;
           }
-          final mine = w == scene.active && c.members.contains(_fallingPiece);
           // Y dentro de su propia hoja, cada vecino cae **por el árbol del
           // edificio**, no a un lado o a otro de su caja.
           //
@@ -1072,22 +1085,27 @@ class TownPainter extends CustomPainter {
               _paint(p, e, f, pal, light, night, decay, size);
             },
             (gente) => _paintFolk(p, e, gente, pal, light, size),
+            // Los trozos de la pieza que cayeron en esta hoja, repartidos por
+            // los planos del propio edificio: es lo que la mete detrás del
+            // faldón que la tapa y delante del que no.
+            adrift: trozos,
+            emitAdrift: suelta,
           );
-          // Straight after the building it belongs to, and before any building
-          // nearer than that one.
-          if (mine) _paintFalling(p, e, pal, light, night, size);
         },
       );
     }
 
-    // If its own building never came up — filed away by the budget, or off
-    // the side of the screen — the piece still has to be seen: it is the one
-    // thing the person is looking at right now.
-    if (_falling != null && !_fallingPainted) {
+    // If its own town was never walked — nothing of it is filed yet — the
+    // piece still has to be seen: it is the one thing the person is looking at
+    // right now.
+    if (_adrift.isNotEmpty && !_fallingPainted) {
       final e = scene.towns[scene.active];
       _tone.clear();
       _picking = true;
-      _paintFalling(p, e, pal, light, night, size);
+      _fallingPainted = true;
+      for (final f in _adrift) {
+        _paint(p, e, f, pal, light, night, 1.0 - e.integrity, size);
+      }
     }
   }
 
@@ -1311,23 +1329,6 @@ class TownPainter extends CustomPainter {
         }
       }
     }
-  }
-
-  void _paintFalling(
-    Projector p,
-    TownEntry e,
-    Palette pal,
-    V3 light,
-    bool night,
-    Size size,
-  ) {
-    final falling = _falling;
-    if (falling == null || _fallingPainted) return;
-    _fallingPainted = true;
-    falling.paint(
-      p.eye,
-      (f) => _paint(p, e, f, pal, light, night, 1.0 - e.integrity, size),
-    );
   }
 
   /// How far a box is from the eye, squared, which is all a sort needs.

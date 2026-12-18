@@ -44,12 +44,21 @@ class BuiltCluster {
 /// order on each side of it.
 sealed class Order {
   Aabb get bounds;
+
+  /// Si de aquí para abajo hay algo de obra y no sólo cosas que mueve el
+  /// viento. Es lo que dice por qué rama se va la pieza que está en el aire
+  /// cuando no hay plano que lo decida: con la mampostería, que es contra lo
+  /// que hay que ordenarla.
+  bool get masonry;
 }
 
 class OrderLeaf extends Order {
   OrderLeaf(this.bounds, {this.cluster, this.weather = -1});
   @override
   final Aabb bounds;
+
+  @override
+  bool get masonry => cluster != null;
 
   /// Masonry, or -1 and a piece index for the things that move with the wind.
   final BuiltCluster? cluster;
@@ -64,12 +73,15 @@ class OrderLeaf extends Order {
 /// hide each other in a ring — which is a real thing that happens with boxes,
 /// and which the old distance sort had no answer to at all.
 class OrderSplit extends Order {
-  OrderSplit(this.axis, this.at, this.low, this.high, this.bounds);
+  OrderSplit(this.axis, this.at, this.low, this.high, this.bounds)
+    : masonry = low.masonry || high.masonry;
   final int axis;
   final double at;
   final Order low, high;
   @override
   final Aabb bounds;
+  @override
+  final bool masonry;
 }
 
 /// Two things with no plane to put between them, painted one after the other.
@@ -81,10 +93,13 @@ class OrderSplit extends Order {
 /// water and the flags, which lie flat on the ground or fly over the roofs and
 /// do not hide one another.
 class OrderBoth extends Order {
-  OrderBoth(this.first, this.then, this.bounds);
+  OrderBoth(this.first, this.then, this.bounds)
+    : masonry = first.masonry || then.masonry;
   final Order first, then;
   @override
   final Aabb bounds;
+  @override
+  final bool masonry;
 }
 
 /// A town's masonry, cut and filed once for the count of pieces it holds.
@@ -702,15 +717,25 @@ bool _within<T>(Aabb box, T rider, (double, double) Function(T, int) span) {
       z <= box.z1 + 0.5;
 }
 
+///
+/// **Y la pieza que se está colocando**, que es lo otro que se mueve. Sus caras
+/// van en [adrift] y bajan igual, con una diferencia: una cara no es un punto,
+/// así que la que cruza un plano se corta en él y cada mitad sigue por su
+/// lado. Mientras cae pasa por delante y por detrás de lo que tiene alrededor,
+/// y con esto cada trozo sale por la hoja de lo que tiene de verdad al lado —
+/// no por la de su propio edificio, que es donde va a acabar y no donde está.
+/// Tienen que llegar en un orden de pintor válido entre ellas; ver
+/// [adriftFaces].
 void walkOrderWith<T>(
   Order node,
   V3 eye,
   List<T> riders,
   (double lo, double hi) Function(T rider, int axis) span,
-  void Function(OrderLeaf leaf, List<T> here) visit,
-) {
+  void Function(OrderLeaf leaf, List<T> here, List<Facet> adrift) visit, {
+  List<Facet> adrift = const [],
+}) {
   if (node is OrderLeaf) {
-    visit(node, riders);
+    visit(node, riders, adrift);
     return;
   }
   if (node is OrderBoth) {
@@ -733,8 +758,27 @@ void walkOrderWith<T>(
       unos = a;
       otros = b;
     }
-    walkOrderWith<T>(node.first, eye, unos, span, visit);
-    walkOrderWith(node.then, eye, otros, span, visit);
+    // Y lo que está en el aire, con la obra. Aquí se juntan lo que va por el
+    // suelo, un enredo de mampostería y lo que vuela por encima, en ese orden;
+    // la pieza tiene que ordenarse contra la mampostería, que es lo único de
+    // los tres que puede taparla de verdad.
+    final conLaPrimera = node.first.masonry;
+    walkOrderWith<T>(
+      node.first,
+      eye,
+      unos,
+      span,
+      visit,
+      adrift: conLaPrimera ? adrift : const [],
+    );
+    walkOrderWith(
+      node.then,
+      eye,
+      otros,
+      span,
+      visit,
+      adrift: conLaPrimera ? const [] : adrift,
+    );
     return;
   }
   final split = node as OrderSplit;
@@ -768,12 +812,20 @@ void walkOrderWith<T>(
     low = lo;
     high = hi;
   }
+  var adriftLow = const <Facet>[], adriftHigh = const <Facet>[];
+  if (adrift.isNotEmpty) {
+    final lo = <Facet>[], hi = <Facet>[];
+    partAdrift(adrift, _axes[split.axis], split.at, hi, lo);
+    adriftLow = lo;
+    adriftHigh = hi;
+  }
   walkOrderWith(
     nearFirst ? split.low : split.high,
     eye,
     nearFirst ? low : high,
     span,
     visit,
+    adrift: nearFirst ? adriftLow : adriftHigh,
   );
   walkOrderWith(
     nearFirst ? split.high : split.low,
@@ -781,7 +833,51 @@ void walkOrderWith<T>(
     nearFirst ? high : low,
     span,
     visit,
+    adrift: nearFirst ? adriftHigh : adriftLow,
   );
+}
+
+const List<V3> _axes = [V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1)];
+
+/// Las caras de una pieza que está en el aire, en el orden en que hay que
+/// pintarlas vistas desde [eye].
+///
+/// Es la pieza [piece] levantada [lift] sobre su sitio y aplastada [squash],
+/// que es todo lo que la animación le hace. Va por su propio árbol para que
+/// el orden entre sus caras sea exacto, y de ahí sale la lista que después se
+/// reparte por el pueblo con [walkOrderWith] y por cada edificio con
+/// [BspTree.paintWith].
+///
+/// Está aquí y no en el pintor para que el pintor y [paintSequence] saquen la
+/// pieza del mismo sitio: lo que mide el test es lo que se pinta.
+List<Facet> adriftFaces(
+  TownLayout layout,
+  int piece,
+  V3 eye, {
+  double lift = 0,
+  double squash = 1.0,
+}) {
+  final flying = <Facet>[];
+  for (final solid in solidsOf(
+    layout.pieces[piece],
+    place: layout.character,
+    lift: lift,
+    squash: squash,
+  )) {
+    for (final f in solid.faces) {
+      f.piece = solid.piece;
+      final d = f.decals;
+      if (d != null) {
+        for (final g in d) {
+          g.piece = solid.piece;
+        }
+      }
+      flying.add(f);
+    }
+  }
+  final out = <Facet>[];
+  BspTree.build(flying).paint(eye, out.add);
+  return out;
 }
 
 /// Every face of a town in the exact order it will be painted, culled the way
@@ -791,26 +887,63 @@ void walkOrderWith<T>(
 /// pulled out here it is what the angle test drives, so "does anything come
 /// out in front of something it is behind?" is a question a machine answers on
 /// every build instead of an eye catching it three releases later.
-List<Facet> paintSequence(TownLayout layout, int placed, V3 eye) {
+///
+/// Con [flying] la pieza de ese índice no está en su sitio sino en el aire,
+/// levantada [lift] y aplastada [squash]: sus caras archivadas se saltan y las
+/// que se mueven se reparten por el recorrido, igual que hace el pintor
+/// mientras dura la colocación.
+List<Facet> paintSequence(
+  TownLayout layout,
+  int placed,
+  V3 eye, {
+  int flying = -1,
+  double lift = 0,
+  double squash = 1.0,
+}) {
   final built = builtTown(layout, placed);
   final out = <Facet>[];
   final root = built.root;
   if (root == null) return out;
-  walkOrder(root, eye, (leaf) {
-    final c = leaf.cluster;
-    if (c == null) return;
-    c.tree.paint(eye, (f) {
-      final a = f.v[0];
-      if ((eye.x - a.x) * f.n.x +
-              (eye.y - a.y) * f.n.y +
-              (eye.z - a.z) * f.n.z <=
-          0) {
+  void show(Facet f) {
+    final a = f.v[0];
+    if ((eye.x - a.x) * f.n.x + (eye.y - a.y) * f.n.y + (eye.z - a.z) * f.n.z <=
+        0) {
+      return;
+    }
+    out.add(f);
+    final d = f.decals;
+    if (d != null) out.addAll(d);
+  }
+
+  if (flying < 0) {
+    walkOrder(root, eye, (leaf) => leaf.cluster?.tree.paint(eye, show));
+    return out;
+  }
+  walkOrderWith<Never>(
+    root,
+    eye,
+    const [],
+    (_, _) => (0, 0),
+    (leaf, _, adrift) {
+      final c = leaf.cluster;
+      if (c == null) {
+        adrift.forEach(show);
         return;
       }
-      out.add(f);
-      final d = f.decals;
-      if (d != null) out.addAll(d);
-    });
-  });
+      c.tree.paintWith<Never>(
+        eye,
+        const [],
+        (_, _, _) => (0, 0),
+        (f) {
+          if (f.piece >= 0 && f.piece == flying) return;
+          show(f);
+        },
+        (_) {},
+        adrift: adrift,
+        emitAdrift: show,
+      );
+    },
+    adrift: adriftFaces(layout, flying, eye, lift: lift, squash: squash),
+  );
   return out;
 }
