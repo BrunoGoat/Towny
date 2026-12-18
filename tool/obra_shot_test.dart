@@ -4,7 +4,7 @@
 //     --dart-define=OBRAS=gallinero,potro --dart-define=OUT=/tmp/obras.png
 //
 // Una fila por obra y cuatro columnas: de frente, de tres cuartos por cada
-// lado y desde atrás. `REGION=0..7` elige la comarca (0 es la Ribera, el
+// lado y desde atrás. `ZOOM=60` acerca la cámara (100 es la del expositor). `REGION=0..7` elige la comarca (0 es la Ribera, el
 // pueblo de referencia) y `REGIONES=1` pone en cada columna una comarca
 // distinta, todas de tres cuartos, para ver que la obra aguanta el estirón.
 import 'dart:io';
@@ -56,7 +56,9 @@ void main() {
           ..focusZTarget = 0
           ..focusYTarget = top * 0.45
           ..distanceTarget =
-              math.max(layout.radius * 2.1, top * 2.6).clamp(6, 60).toDouble()
+              (math.max(layout.radius * 2.1, top * 2.6).clamp(6, 60) *
+                  const int.fromEnvironment('ZOOM', defaultValue: 100) /
+                  100)
           ..yawTarget = regiones ? 0.62 : yaws[c]
           ..pitchTarget = 0.38
           ..wallLength = layout.radius * 2;
