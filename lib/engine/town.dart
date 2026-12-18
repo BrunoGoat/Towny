@@ -3,9 +3,10 @@ import 'dart:math' as math;
 import '../core/rng.dart';
 import '../data/character.dart';
 import '../data/landmarks.dart';
+import '../l10n/lang.dart';
 import 'mason.dart';
 
-export 'mason.dart' show PieceKind;
+export 'mason.dart' show PieceKind, Motif;
 
 /// One achievement, as a piece of a building.
 ///
@@ -26,7 +27,11 @@ class TownPiece {
     required this.y1,
     required this.seed,
     this.alongX = true,
+    this.motif = Motif.none,
   });
+
+  /// Lo que lleva pintado, o de qué es: ver [Spec.motif].
+  final Motif motif;
 
   /// Which achievement laid this piece.
   final int index;
@@ -73,14 +78,14 @@ const Map<BuildingKind, int> buildingCost = {
   BuildingKind.inn: 7,
 };
 
-const Map<BuildingKind, String> buildingName = {
-  BuildingKind.shed: 'Cobertizo',
-  BuildingKind.cottage: 'Casa',
-  BuildingKind.workshop: 'Taller',
-  BuildingKind.house: 'Casona',
-  BuildingKind.granary: 'Granero',
-  BuildingKind.townhouse: 'Casa de vecinos',
-  BuildingKind.inn: 'Posada',
+Map<BuildingKind, String> get buildingName => {
+  BuildingKind.shed: tr('Casita', 'Little house'),
+  BuildingKind.cottage: tr('Casa', 'Cottage'),
+  BuildingKind.workshop: tr('Morada', 'Dwelling'),
+  BuildingKind.house: tr('Caserón', 'Big house'),
+  BuildingKind.granary: tr('Casa de piedra', 'Stone house'),
+  BuildingKind.townhouse: tr('Casa de vecinos', 'Tenement'),
+  BuildingKind.inn: tr('Posada', 'Inn'),
 };
 
 /// What a building roofs with. Chosen once, when the town is laid out, from
@@ -204,66 +209,49 @@ class TownPlan {
   /// `casa` la casa con `casa` el hito que algún día se llame así.
   static const String kindMark = '#';
 
-  /// Landmarks arrive at a widening cadence, so the first one is close enough
-  /// to be worth waiting for and the twentieth does not arrive every fortnight.
+  /// Cada cuántos edificios llega un hito.
+  ///
+  /// Cuatro al principio —tres casas y el hito—, y la distancia crece un
+  /// edificio cada cuatro hitos, hasta siete. Crecía uno por hito y sin tope:
+  /// entre el décimo y el undécimo había catorce casas, y un pueblo de un año
+  /// era casi todo relleno con un monumento cada mucho.
+  static int _gap(int step) => step ~/ 4 + 4 > 7 ? 7 : step ~/ 4 + 4;
+
   static bool isLandmarkSlot(int b) {
-    var at = _firstLandmark, gap = _firstGap, step = 0;
+    var at = _firstLandmark, step = 0;
     while (at < b) {
-      at += gap + step;
+      at += _gap(step);
       step++;
     }
     return at == b;
   }
 
   static const int _firstLandmark = 4;
-  static const int _firstGap = 6;
 
   /// Which landmark this is, counting from the first one the town builds.
   static int landmarkNumber(int b) {
-    var n = 0, at = _firstLandmark, gap = _firstGap, step = 0;
+    var n = 0, at = _firstLandmark, step = 0;
     while (at < b) {
-      at += gap + step;
+      at += _gap(step);
       step++;
       n++;
     }
     return n;
   }
 
-  /// The landmarks worth opening a town with.
+  /// Las obras que no abren un pueblo: se dejan para un poco más tarde dentro
+  /// de su nivel. Una horca es lo que tiene un pueblo que ya lleva años,
+  /// no lo primero que se levanta.
+  static const Set<String> _somber = {'horca'};
+
+  /// Lo que cuesta una obra barata y una cara de cada nivel, para saber dónde
+  /// cae una obra dentro del suyo.
   ///
-  /// A town's first two years should show what the place is capable of — a mill
-  /// with its crops, a wheel turning in a river, a bridge, a castle — and not a
-  /// pigsty and a charnel house, which is what an honest shuffle keeps handing
-  /// out. So the openers are chosen; but *which* of them a given town gets, and
-  /// in what order, is its own, so two habits never walk the same road.
-  ///
-  /// Ésta es además la lista donde se mete algo que tiene que salirle a todo el
-  /// mundo, como el observatorio: a quien le queden obras de apertura por
-  /// terminar se lo va a encontrar, y a quien ya las tenga todas no se le mueve
-  /// ni una piedra.
-  static const List<String> _openers = [
-    'pozo',
-    'horno',
-    'molinoViento',
-    'cruz',
-    'capilla',
-    'molinoAgua',
-    'palomar',
-    'puente',
-    'reloj',
-    'fuente',
-    'mercado',
-    'castillo',
-    'ermita',
-    'faro',
-    'iglesia',
-    'lagar',
-    'atalaya',
-    'observatorio',
-    'claustro',
-    'acueducto',
-    'concejo',
-  ];
+  /// Fijo, y no medido del catálogo: si saliera del catálogo, meter una obra
+  /// más barata o más cara que las que hay movería la cuenta de todas las
+  /// demás, y con ella el orden en que llegan. Lo que pase de un extremo se
+  /// queda en el extremo.
+  static const List<(int, int)> _costRange = [(5, 10), (11, 18), (18, 33)];
 
   /// Un número estable a partir de un texto. FNV-1a, que es corto y reparte
   /// bien.
@@ -293,14 +281,53 @@ class TownPlan {
   /// los demás no les toca ni el orden relativo. Eso es exactamente lo que
   /// hacía falta.
   ///
-  /// Las obras de apertura se van muy abajo, así que salen primero, barajadas
-  /// entre ellas. Y los niveles se solapan a propósito: sesenta y cinco
-  /// centésimas de sesgo por nivel sobre un azar que vale uno entero, así que
-  /// un pueblo empieza con obras chicas y termina con catedrales, pero por el
-  /// medio se mezclan en vez de venir en tres bloques.
+  /// **Lo chico primero y lo grande al final.** Un pueblo nuevo empieza con
+  /// obras de cinco a diez piezas —un pozo, un palomar, una cruz—, que le
+  /// llegan seguido y lo hacen un sitio; las medianas vienen después, y las
+  /// grandes —la catedral, el castillo, el coso— quedan para el pueblo que ya
+  /// es grande. Una obra de treinta piezas en un pueblo de sesenta es medio
+  /// pueblo, y lo que se ve es un caserío con un monumento encima; en uno de
+  /// cuatrocientas es lo que le da categoría.
+  ///
+  /// Hubo una lista de obras «de apertura» que se saltaban el orden, y metía
+  /// el coso o el castillo de cincuenta y dos piezas entre las primeras.
+  ///
+  /// Esto ordena dentro de cada nivel, y [tierFor] dice de qué nivel toca
+  /// cada hito. Lo más caro de cada nivel tiende a salir al final de él.
   double _when(Landmark l) {
     final r = hash01(character.order, 0x51, idHash(l.id));
-    return (_openers.contains(l.id) ? -10.0 : l.tier * 0.65) + r;
+    final (lo, hi) = _costRange[l.tier];
+    final caro = ((l.cost - lo) / (hi - lo)).clamp(0.0, 1.0);
+    final triste = _somber.contains(l.id) ? 1.0 : 0.0;
+    return l.tier * 0.8 + r * 0.7 + caro * 0.5 + triste;
+  }
+
+  /// De qué tamaño es el hito número [no] de este pueblo: 0 chico, 1
+  /// mediano, 2 grande.
+  ///
+  /// Sorteado, con la suerte cargando hacia lo grande según crece el pueblo.
+  /// Los tres primeros son siempre chicos; el cuarto y el quinto pueden ser
+  /// medianos; desde el sexto —unas ciento cincuenta piezas— **puede** salir
+  /// una grande, y cada vez es más probable. Puede, no tiene por qué: hay
+  /// pueblos a los que la primera catedral les llega pronto y otros que se
+  /// hacen despacio, y esa es la diferencia entre dos pueblos.
+  ///
+  /// Por número de hito y no por piezas, porque el número ya lo dice: los
+  /// hitos llegan a un ritmo fijo.
+  int tierFor(int no) {
+    if (no < 3) return 0;
+    // Mezclado dos veces: con una sola, hitos seguidos sacaban casi el mismo
+    // número y un pueblo encadenaba siete medianos.
+    final h = hash01(hash32(character.order * 7919 + seed, 0x71e7, no), no);
+    if (no < 5) return h < 0.65 ? 0 : 1;
+    // Y si al décimo todavía no salió ninguna grande, ésa lo es: la suerte
+    // decide cuándo llega la primera, no si llega.
+    if (no == 9 && ![for (var k = 5; k < 9; k++) tierFor(k)].contains(2)) {
+      return 2;
+    }
+    if (no < 8) return h < 0.25 ? 0 : (h < 0.70 ? 1 : 2);
+    if (no < 12) return h < 0.15 ? 0 : (h < 0.55 ? 1 : 2);
+    return h < 0.10 ? 0 : (h < 0.40 ? 1 : 2);
   }
 
   /// El catálogo entero en el orden en que este pueblo lo construye.
@@ -321,34 +348,91 @@ class TownPlan {
   List<String>? _order;
   int? _orderOf;
 
-  /// El hito número `no` de este pueblo: el primero de su orden que todavía no
-  /// construyó.
+  /// El hito número `no` de este pueblo cuando nadie contesta: la primera de
+  /// las dos que se le habrían ofrecido.
+  ///
+  /// Que sea una de las dos y no «la primera de la lista» es lo que hace que
+  /// el pueblo que se ve venir sea el mismo que el que se pregunta. Un pueblo
+  /// al que nunca se le conteste se construye solo, como siempre.
   String landmarkFor(int no, Set<String> used) =>
       landmarkChoices(no, used).first;
 
+  /// De cuántas se sortean las dos que se ofrecen.
+  ///
+  /// Seis. Las seis primeras de su propio orden que el pueblo todavía no
+  /// levantó, y de ahí salen dos.
+  ///
+  /// La ventana existe por el precio. El catálogo va por niveles —un pozo son
+  /// seis piezas y una catedral treinta y seis— y sortear entre las sesenta
+  /// sería ofrecerle a un pueblo de tres semanas elegir entre un corral y una
+  /// obra de un año. Con seis, las dos que salen son las que le tocaban de
+  /// todas formas por ahí, así que ninguna de las dos es una trampa.
+  static const int choiceWindow = 6;
+
   /// Las obras entre las que el pueblo puede elegir para su hito número [no].
   ///
-  /// Las dos primeras de su propio orden que todavía no ha levantado. Las dos
-  /// son igual de suyas y les tocaba igual de pronto: la que no salga no se
-  /// pierde, sigue la primera de la lista y le toca la próxima vez. Elegir
-  /// aquí no es renunciar a nada, es decidir el orden.
+  /// **Dos al azar de entre las que le tocan pronto**, y no las dos primeras
+  /// de la lista. La diferencia importa y es la que se pidió: con las dos
+  /// primeras, la que no elegías era exactamente la que salía la próxima vez,
+  /// así que elegir no decidía nada — sólo cambiaba el orden de dos cosas que
+  /// ibas a construir igual, una detrás de la otra. Ahora la que dejás puede
+  /// volver a salir o no, que es lo que hace que la pregunta sea una pregunta.
   ///
-  /// La primera sigue siendo la que sale si nadie elige, así que un pueblo al
-  /// que nunca se le conteste se construye exactamente igual que antes de que
-  /// esto existiera.
+  /// El sorteo sale de la semilla del pueblo y del número del hito, así que
+  /// las mismas dos salen siempre: cerrar la app y volver a abrirla no reparte
+  /// otra vez, y dos hábitos de la misma región no ven lo mismo.
+  ///
+  /// **Y a cada una se le da su propio número, en vez de barajar la lista.**
+  /// Parece lo mismo y no lo es. Sacándolas por índice —«la que esté en el
+  /// puesto que salga de este azar»— el resultado depende de *cuántas* haya y
+  /// de *quiénes* sean las otras cinco, así que meter una obra nueva en el
+  /// catálogo reordenaba la cola entera por delante: cada actualización
+  /// cambiaba lo que el pueblo iba a construir dentro de un año. Con un número
+  /// por obra, la nota de cada una no depende de las demás, y una obra nueva
+  /// sólo puede hacer una cosa: presentarse a la rifa como una más.
   List<String> landmarkChoices(int no, Set<String> used, {int count = 2}) {
-    final out = <String>[];
-    for (final id in order) {
-      if (used.contains(id)) continue;
-      out.add(id);
-      if (out.length == count) return out;
+    // Primero las del nivel que toca, en el orden del pueblo; y si de ése ya
+    // no quedan bastantes, las del nivel más cercano. Un pueblo que ya
+    // levantó todo lo chico no se queda sin hito por eso.
+    final quiere = tierFor(no);
+    final libres = [
+      for (final id in order)
+        if (!used.contains(id)) id,
+    ];
+    int lejos(String id) => (TownPlan.landmarkOf(id)!.tier - quiere).abs();
+    final porNivel = [...libres]
+      ..sort((a, b) {
+        final c = lejos(a).compareTo(lejos(b));
+        return c != 0 ? c : libres.indexOf(a).compareTo(libres.indexOf(b));
+      });
+    final cerca = <String>[];
+    for (final id in porNivel) {
+      // La ventana no cruza de nivel mientras el que toca tenga para
+      // ofrecer dos: si no, una catedral asomaba entre los palomares.
+      if (cerca.length >= count && lejos(id) > lejos(cerca.first)) break;
+      cerca.add(id);
+      if (cerca.length == choiceWindow) break;
     }
-    // Catálogo entero construido, que son ciento y pico obras y muchos años.
-    // Vuelve a empezar en vez de dejar al pueblo sin nada que hacer.
-    for (var k = 0; out.length < count; k++) {
-      out.add(order[(no + k) % order.length]);
+    if (cerca.length <= count) {
+      // Queda menos que elegir que opciones que ofrecer: el catálogo entero
+      // construido, que son sesenta obras y muchos años. Vuelve a empezar en
+      // vez de dejar al pueblo sin nada que hacer.
+      final out = [...cerca];
+      for (var k = 0; out.length < count; k++) {
+        final id = order[(no + k) % order.length];
+        if (!out.contains(id)) out.add(id);
+      }
+      return out;
     }
-    return out;
+    final papeleta = {
+      for (final id in cerca)
+        id: hash01(character.order, 0x9E37, idHash(id), no),
+    };
+    cerca.sort((a, b) {
+      final c = papeleta[a]!.compareTo(papeleta[b]!);
+      return c != 0 ? c : a.compareTo(b);
+    });
+    return cerca.take(count).toList();
   }
 
   /// Las cuatro de antes del primer hito, barajadas y **sin repetir**.
@@ -453,9 +537,6 @@ class TownPlan {
   static int costOfId(String id) =>
       landmarkOf(id)?.cost ?? buildingCost[kindOf(id)]!;
 
-  static String nameOfId(String id) =>
-      landmarkOf(id)?.name ?? buildingName[kindOf(id)]!;
-
   /// Lo mismo, pero con la palabra que use esta región. Lo que lee el cartel
   /// de «se está levantando» tiene que decir lo mismo que dirá el edificio
   /// cuando esté en pie.
@@ -490,6 +571,19 @@ class TownPlan {
       yield Works(b, id, cost, from);
       from += cost;
     }
+  }
+
+  /// En qué pieza empieza la primera obra del pueblo: desde ahí está el
+  /// taller del maestro de obras en la plaza. Las casas de antes no dependen
+  /// de nada que se elija, pero **se leen de lo escrito**: un pueblo que
+  /// anotó sus casas con un catálogo de antes las tiene distintas de las que
+  /// saldrían hoy, y contando con las de hoy su primera obra caía más tarde
+  /// de lo que cayó de verdad —y el taller no aparecía—.
+  int firstWorkFrom([List<String> chronicle = const []]) {
+    for (final w in walk(chronicle)) {
+      if (landmarkOf(w.id) != null) return w.from;
+    }
+    return 1 << 30;
   }
 
   /// Si este pueblo ya terminó el hito [id] con [placed] piezas puestas.
@@ -559,6 +653,9 @@ class TownPlan {
       if (!written && from >= placed) {
         if (from > placed) return null;
         if (landmarkOf(id) != null) {
+          // Se pregunta por todas, chicas y grandes. Sólo por las grandes, un
+          // colmenar o un palomar aparecían sin que nadie los eligiera, y la
+          // obra que se empieza es tuya: siempre se elige entre dos.
           return (b, landmarkChoices(landmarkNumber(b), used));
         }
       }
@@ -569,7 +666,7 @@ class TownPlan {
   }
 
   /// What the town is putting up right now, how much of it is left, and
-  /// whether it is one of the hundred and twelve landmarks.
+  /// whether it is one of the catalogue's landmarks.
   (String, int, bool)? underway(
     int placed, [
     List<String> chronicle = const [],
@@ -586,22 +683,6 @@ class TownPlan {
     return null;
   }
 
-  /// Every landmark the town has built or is about to, with the achievement
-  /// it starts at. Enough to show the road ahead without laying out a town.
-  List<(Landmark, int)> landmarksAround(
-    int placed, {
-    int ahead = 500,
-    List<String> chronicle = const [],
-  }) {
-    final out = <(Landmark, int)>[];
-    for (final w in walk(chronicle)) {
-      final mark = landmarkOf(w.id);
-      if (mark != null) out.add((mark, w.from));
-      if (w.from + w.cost > placed + ahead) break;
-    }
-    return out;
-  }
-
   /// Si el pueblo ya terminó este hito.
   bool built(
     String landmarkId,
@@ -614,16 +695,6 @@ class TownPlan {
       if (w.id == landmarkId) return true;
     }
     return false;
-  }
-
-  /// How many buildings the town has finished.
-  int finishedBuildings(int placed, [List<String> chronicle = const []]) {
-    var n = 0;
-    for (final w in walk(chronicle)) {
-      if (w.from + w.cost > placed) break;
-      n++;
-    }
-    return n;
   }
 }
 
@@ -668,7 +739,17 @@ class TownLayout {
   /// diga la verdad desde el otro lado del valle. Los tres de por defecto son
   /// los de adorno que tenía, y son los que usa el expositor, que no tiene un
   /// hábito detrás del que sacar notas.
-  final List<int> notices;
+  ///
+  /// **Se puede cambiar sin volver a hacer el plano**, y tiene que poder.
+  /// Era `final`, y ahí estaba el fallo: el plano se guarda por hábito y por
+  /// cuenta de piezas, así que mover un papel —que no cambia ninguna de las
+  /// dos— devolvía el plano de antes con los huecos de antes, y el pueblo no
+  /// tenía manera de enterarse. Se veía al cerrar y abrir la app, que es
+  /// cuando el plano se hace de cero, y no antes.
+  ///
+  /// Mover un papel no mueve un vértice: lo único que cambia es esta lista y
+  /// las calcomanías que [renotice] vuelve a estampar sobre la plancha.
+  List<int> notices;
 
   /// Qué fue cada edificio, escrito el día que se empezó.
   ///
@@ -742,6 +823,7 @@ class TownLayout {
           y1: p.y1,
           seed: hash32(building.seed, pieces.length, 31),
           alongX: p.alongX,
+          motif: p.motif,
         ),
       );
       if (p.y1 > building.peakY) building.peakY = p.y1;
@@ -762,9 +844,16 @@ class TownLayout {
   final double cx, cz;
 
   /// What kind of place this is: how tall its houses stand, how tight its
-  /// streets run, and the order it meets the hundred and twelve.
+  /// streets run, and the order it meets the catalogue.
   final TownCharacter character;
   final TownPlan plan;
+
+  /// En qué pieza aparece el taller del maestro de obras: la de la primera
+  /// obra. Ver [TownPlan.firstWorkFrom].
+  late final int workshopAt = solo ? 1 << 30 : plan.firstWorkFrom(chronicle);
+
+  /// Si con [placed] piezas ya está el taller en la plaza.
+  bool hasWorkshop(int placed) => placed >= workshopAt;
 
   /// One extra piece is always laid out so the app can show a ghost of where
   /// the next one goes.
@@ -800,15 +889,8 @@ class TownLayout {
   TownPiece? pieceFor(int index) =>
       index >= 0 && index < pieces.length ? pieces[index] : null;
 
-  TownBuilding? buildingOf(int index) {
-    final p = pieceFor(index);
-    return p == null ? null : buildings[p.building];
-  }
-
   /// How close together the plots are laid here.
   final double plotPitch;
-
-  double get blockPitch => plotPitch * 3.6;
 
   /// El claro de la plaza: dentro de este radio no se levanta nada.
   ///
@@ -820,8 +902,81 @@ class TownLayout {
   /// Así que un pueblo se funda con su plaza, y ningún solar puede meter la
   /// huella dentro. En metros y no en anchos de parcela a propósito: una plaza
   /// es del tamaño de la gente que la cruza y del mueble que hay en medio, no
-  /// de lo apretado que esté el caserío. Las seis regiones tienen la misma.
+  /// de lo apretado que esté el caserío. Todas las regiones tienen la misma.
   static const double plazaReach = 2.55;
+
+  /// Los caminos de tierra: uno por obra empezada, de su puerta hacia la
+  /// plaza.
+  ///
+  /// No van todos derechos a la plaza, que sería una rueda de radios. Cada
+  /// obra busca lo más cerca que tenga entre la plaza y las obras de antes
+  /// que estén más adentro que ella, y tira su camino hasta ahí: si la vecina
+  /// de al lado ya tiene camino, se une al suyo. Así crecen como ramas, igual
+  /// que en un pueblo de verdad, donde nadie abre un camino nuevo si tiene
+  /// uno a veinte pasos. Todos acaban, de rama en rama, en la plaza.
+  ///
+  /// Se hacen en orden de obra y cada uno mira sólo a los de antes, así que
+  /// un camino trazado no cambia nunca porque llegue otra casa. Un poco
+  /// curvos, cada uno a su manera y siempre igual: un camino de tierra lo
+  /// pisa la gente, y la gente no camina con regla.
+  ///
+  /// En metros, medidos en el valle.
+  late final List<List<(double, double)>> paths = _trazarCaminos();
+
+  List<List<(double, double)>> _trazarCaminos() {
+    if (solo) return const [];
+    final out = <List<(double, double)>>[];
+    final hechos = <TownBuilding>[];
+    for (final b in buildings) {
+      if (b.placedPieces <= 0) continue;
+      final dx = b.cx - cx, dz = b.cz - cz;
+      final lejos = math.sqrt(dx * dx + dz * dz);
+      if (lejos < 1e-6) continue;
+      // Hasta la plaza, por derecho, y **de largo por debajo de ella**: la
+      // losa lo tapa. Terminaba justo en el borde, y como el borde es un
+      // octógono y el camino llega de cualquier lado, entre la punta y el
+      // bordillo quedaba un corte a la vista. Metido medio radio adentro, el
+      // camino se mete bajo la plaza como un camino de verdad.
+      var tx = cx + dx / lejos * plazaReach * 0.6;
+      var tz = cz + dz / lejos * plazaReach * 0.6;
+      var mejor = (lejos - plazaReach) * 0.85;
+      // O hasta una de antes que esté más adentro y más a mano.
+      for (final k in hechos) {
+        final kx = k.cx - cx, kz = k.cz - cz;
+        if (math.sqrt(kx * kx + kz * kz) > lejos - 1.0) continue;
+        final ex = k.cx - b.cx, ez = k.cz - b.cz;
+        final d = math.sqrt(ex * ex + ez * ez);
+        if (d < mejor) {
+          mejor = d;
+          tx = k.cx;
+          tz = k.cz;
+        }
+      }
+      hechos.add(b);
+      // La curva: el medio se aparta un poco hacia un lado.
+      final ax = b.cx, az = b.cz;
+      final lx = tx - ax, lz = tz - az;
+      final largo = math.sqrt(lx * lx + lz * lz);
+      if (largo < 0.3) continue;
+      final sesgo = hashRange(-0.22, 0.22, b.seed, 0xCA41) * largo;
+      final mx = (ax + tx) / 2 - lz / largo * sesgo;
+      final mz = (az + tz) / 2 + lx / largo * sesgo;
+      // Un punto cada treinta centímetros: es lo que deja que el pintor le
+      // muerda los bordes sin que se vean los tramos.
+      final tramos = math.max(4, (largo / 0.3).ceil());
+      out.add([
+        for (var i = 0; i <= tramos; i++)
+          () {
+            final t = i / tramos, u = 1 - t;
+            return (
+              u * u * ax + 2 * u * t * mx + t * t * tx,
+              u * u * az + 2 * u * t * mz + t * t * tz,
+            );
+          }(),
+      ]);
+    }
+    return out;
+  }
 
   void _build() {
     final want = placed + 1;
@@ -870,6 +1025,7 @@ class TownLayout {
             y1: p.y1,
             seed: hash32(seed, index, 31),
             alongX: p.alongX,
+            motif: p.motif,
           ),
         );
         if (p.y1 > building.peakY) building.peakY = p.y1;
@@ -892,87 +1048,142 @@ class TownLayout {
     }
   }
 
-  /// The plots, nearest the centre first.
+  /// Los solares, de la plaza hacia afuera.
   ///
-  /// A square grid of blocks with streets between them, taken in order of
-  /// distance from the middle with a little jitter so the edge of the town is
-  /// ragged rather than a circle drawn with a compass. Buildings claim them in
-  /// order and a landmark keeps its neighbours at arm's length, so a castle is
-  /// never wearing somebody's cottage. Because a plot is chosen looking only at
-  /// what is already standing, nothing built earlier ever has to move.
+  /// **Sueltos, y no en manzanas.** Eran una rejilla de manzanas de tres por
+  /// tres con calles entre ellas, y un pueblo de cien piezas se leía como un
+  /// barrio de ciudad: casas pegadas en fila, todas mirando igual, con el
+  /// prado reducido a pasillos. Un pueblo de campo no es eso. Ahora el suelo
+  /// se parte en casillas de un metro, cada una con un punto sorteado dentro,
+  /// y cada edificio se queda con el punto libre más cercano a la plaza —con
+  /// algo de azar en la cuenta, para que el borde no sea un círculo— que deje
+  /// aire de sobra con todos los demás. No hay filas porque no hay rejilla
+  /// que se vea: los puntos caen donde caen.
+  ///
+  /// El aire es la huella de cada uno más un hueco que depende de la comarca:
+  /// las de parcelas anchas dejan más prado entre casa y casa.
+  ///
+  /// Un solar se elige mirando sólo lo que ya está en pie, así que nada de lo
+  /// construido tiene que moverse cuando llega lo siguiente. Y las casillas no
+  /// dependen de cuántos edificios haya: el alcance sale de cuántos hay, pero
+  /// con margen de sobra, y lo que añade un alcance mayor son casillas de más
+  /// afuera, que nadie de antes llegó a mirar.
   List<(double, double)> _plots(List<Works> works) {
-    final rings = math.max(3, (math.sqrt(works.length) / 2).ceil() + 3);
-    final all = <(double, double, double)>[];
-    for (var bx = -rings; bx <= rings; bx++) {
-      for (var bz = -rings; bz <= rings; bz++) {
-        for (var px = 0; px < 3; px++) {
-          for (var pz = 0; pz < 3; pz++) {
-            final x = bx * blockPitch + px * plotPitch + plotPitch / 2;
-            final z = bz * blockPitch + pz * plotPitch + plotPitch / 2;
-            final key =
-                math.sqrt(x * x + z * z) +
-                hashRange(0, 2.2, hash32(bx + 991, bz + 991, px, pz), seed);
-            all.add((x, z, key));
-          }
+    const celda = 1.0;
+    final hueco = plotPitch * 0.6;
+    final alcance = 12 + math.sqrt(works.length) * (2.6 + hueco) * 1.3;
+    final n = (alcance / celda).ceil();
+    final lado = 2 * n + 1;
+    // Una casilla por punto: [donde] dice qué punto cayó en cada casilla, o
+    // -1, y es lo que deja descartar de una vez los que rodean a una casa.
+    final donde = List<int>.filled(lado * lado, -1);
+    final xs = <double>[], zs = <double>[], keys = <double>[];
+    for (var i = -n; i <= n; i++) {
+      for (var j = -n; j <= n; j++) {
+        final h = hash32(i + 4099, j + 4099, 0x501a, seed);
+        final x = (i + hash01(h, 1)) * celda;
+        final z = (j + hash01(h, 2)) * celda;
+        final d = math.sqrt(x * x + z * z);
+        if (d > alcance) continue;
+        final c = (i + n) * lado + (j + n);
+        donde[c] = xs.length;
+        xs.add(x);
+        zs.add(z);
+        keys.add(d + hashRange(0, 3.4, h, 3));
+      }
+    }
+    final orden = List<int>.generate(xs.length, (i) => i)
+      ..sort((a, b) {
+        final c = keys[a].compareTo(keys[b]);
+        if (c != 0) return c;
+        final d = xs[a].compareTo(xs[b]);
+        return d != 0 ? d : zs[a].compareTo(zs[b]);
+      });
+
+    final muerto = List<bool>.filled(xs.length, false);
+    // Lo más chico que puede pedir un edificio: con eso, un punto demasiado
+    // cerca de una casa para lo más chico lo está para todo, y se tira para
+    // siempre. Sin esto, cada casa nueva volvía a mirar —y a descartar— los
+    // mismos cientos de puntos: un pueblo de mil ochocientas piezas tardaba
+    // cuatro segundos en hacer su plano.
+    final chico = 1.3 * character.spread;
+    void descartar(double x, double z, double r) {
+      final radio = (chico + r) * 0.72 + hueco;
+      final ci = (x / celda).floor(), cj = (z / celda).floor();
+      final m = (radio / celda).ceil() + 1;
+      for (var i = ci - m; i <= ci + m; i++) {
+        if (i < -n || i > n) continue;
+        for (var j = cj - m; j <= cj + m; j++) {
+          if (j < -n || j > n) continue;
+          final k = donde[(i + n) * lado + (j + n)];
+          if (k < 0) continue;
+          final dx = xs[k] - x, dz = zs[k] - z;
+          if (dx * dx + dz * dz < radio * radio) muerto[k] = true;
         }
       }
     }
-    all.sort((a, b) {
-      final c = a.$3.compareTo(b.$3);
-      if (c != 0) return c;
-      final d = a.$1.compareTo(b.$1);
-      return d != 0 ? d : a.$2.compareTo(b.$2);
-    });
 
-    final used = List<bool>.filled(all.length, false);
     final out = <(double, double)>[];
     final reaches = <double>[];
+    // Los edificios puestos, por cajas del tamaño del aire más grande que
+    // puede pedir uno contra otro.
+    final caja = (6.4 * character.spread) * 2 * 0.72 + hueco;
+    final cajas = <int, List<int>>{};
     var from = 0;
     for (var b = 0; b < works.length; b++) {
       // Stretched wider on the ground, a building needs more ground. The
       // plot has to know what the mason is going to do to it.
       final r = (works[b].landmark?.room ?? 1.3) * character.spread;
       var placedIt = false;
-      for (var i = from; i < all.length; i++) {
-        if (used[i]) continue;
-        final x = all[i].$1, z = all[i].$2;
+      for (var o = from; o < orden.length; o++) {
+        final i = orden[o];
+        if (muerto[i]) continue;
+        final x = xs[i], z = zs[i];
         // Fuera de la plaza, y con la huella entera: lo que tiene que quedar
-        // despejado no es el punto del solar sino lo que se levanta encima.
+        // despejado no es el punto del solar sino lo que se levanta encima,
+        // y un poco de prado alrededor de la plaza para que se lea como plaza.
         // (x, z) van medidos desde el centro del pueblo, que es donde está
-        // la plaza: esta rejilla se monta en el origen y el pueblo entero se
+        // la plaza: esto se monta en el origen y el pueblo entero se
         // traslada después.
-        if (math.sqrt(x * x + z * z) - r * 0.72 < plazaReach) continue;
+        if (math.sqrt(x * x + z * z) - r * 0.72 < plazaReach + hueco * 0.6) {
+          continue;
+        }
+        // Sólo los vecinos de las nueve cajas de alrededor: nadie pide más
+        // aire que una caja.
         var ok = true;
-        for (var k = 0; k < out.length; k++) {
-          final dx = x - out[k].$1, dz = z - out[k].$2;
-          if (dx.abs() > 14 || dz.abs() > 14) continue;
-          final need = (r + reaches[k]) * 0.72;
-          if (dx * dx + dz * dz < need * need) {
-            ok = false;
-            break;
+        final bi = (x / caja).floor(), bj = (z / caja).floor();
+        for (var di = -1; di <= 1 && ok; di++) {
+          for (var dj = -1; dj <= 1 && ok; dj++) {
+            final hay = cajas[(bi + di) * 100003 + (bj + dj)];
+            if (hay == null) continue;
+            for (final k in hay) {
+              final dx = x - out[k].$1, dz = z - out[k].$2;
+              final need = (r + reaches[k]) * 0.72 + hueco;
+              if (dx * dx + dz * dz < need * need) {
+                ok = false;
+                break;
+              }
+            }
           }
         }
         if (!ok) continue;
-        used[i] = true;
+        muerto[i] = true;
+        cajas.putIfAbsent(bi * 100003 + bj, () => []).add(out.length);
         out.add((x, z));
         reaches.add(r);
+        descartar(x, z, r);
         placedIt = true;
-        while (from < all.length && used[from]) {
+        while (from < orden.length && muerto[orden[from]]) {
           from++;
         }
         break;
       }
-      // The grid ran out, which only happens for a town far larger than any
-      // that will ever be built. Better a crowded corner than no plot at all.
+      // No quedó sitio, que sólo pasa en un pueblo mucho más grande que
+      // cualquiera que se vaya a levantar. Mejor una esquina apretada que
+      // ningún solar.
       if (!placedIt) {
-        out.add(
-          all[out.length % all.length].$1 == 0
-              ? (0.0, 0.0)
-              : (
-                  all[out.length % all.length].$1,
-                  all[out.length % all.length].$2,
-                ),
-        );
+        final i = orden[(orden.length - 1 - b) % orden.length];
+        out.add((xs[i], zs[i]));
         reaches.add(r);
       }
     }
@@ -994,11 +1205,44 @@ class TownLayout {
   /// Done here rather than in every recipe: a mason lays a roof, and what
   /// region he is standing in decides what it is made of. Which is also how
   /// it worked.
+  ///
+  /// **Y lo que asoma del tejado sube con la paja.** La chimenea y la
+  /// buhardilla se colocan contra un tejado de tejas, y la paja no es eso: es
+  /// gruesa, con un alero que se levanta y una pendiente más alta en todo su
+  /// largo (ver `thatchFaces`). Puestas igual, la paja se las tragaba —de la
+  /// chimenea asomaba un dedo y de la buhardilla sólo el triángulo de arriba—
+  /// en todas las comarcas que techan con paja, no sólo en la más empinada.
+  /// Así que suben lo que la paja sube sobre su sitio.
   List<Spec> _straw(TownBuilding b, List<Spec> specs) {
     if (b.roof != RoofStuff.thatch) return specs;
+    final techos = [
+      for (final p in specs)
+        if (p.kind == PieceKind.roof) p,
+    ];
+    double sube(Spec p) {
+      var mas = 0.0;
+      for (final r in techos) {
+        mas = math.max(mas, _thatchOver(r, p.cx, p.cz));
+      }
+      return mas;
+    }
+
     return [
       for (final p in specs)
-        if (p.kind != PieceKind.roof)
+        if (p.kind == PieceKind.chimney || p.kind == PieceKind.dormer)
+          Spec(
+            kind: p.kind,
+            cx: p.cx,
+            cz: p.cz,
+            w: p.w,
+            d: p.d,
+            // La chimenea sigue saliendo de dentro de la casa; la buhardilla,
+            // que está apoyada en las tejas, sube entera.
+            y0: p.kind == PieceKind.dormer ? p.y0 + sube(p) : p.y0,
+            y1: p.y1 + sube(p),
+            alongX: p.alongX,
+          )
+        else if (p.kind != PieceKind.roof)
           p
         else
           Spec(
@@ -1068,18 +1312,29 @@ class TownLayout {
 
     // A tree wants far less than a garden: somewhere to stand its trunk. It
     // goes on the corner of the plot, which is both where the room is and
-    // where anybody would put one, and its crown is allowed out over the roof
-    // — that is what a tree beside a house does, and since geometry that runs
-    // through other geometry is cut where the two cross, it is drawn right
-    // when it does.
+    // where anybody would put one.
+    //
+    // **Con la copa fuera de la casa.** Se dejaba asomar por encima del
+    // tejado, y en el Robledal —casas altas, árboles en casi todas— las hojas
+    // atravesaban las paredes y se pisaban con las piezas. Ahora el tronco va
+    // lo bastante lejos de la esquina para que la copa entera quede fuera, y
+    // si no cabe en el solar, el árbol es más chico; si ni así, no hay árbol.
     if (wantTree) {
-      const corner = [(0.7, 0.7), (-0.7, 0.7), (-0.7, -0.7), (0.7, -0.7)];
+      const corner = [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)];
       final c = corner[(dir + (wantGarden ? 2 : 1)) % 4];
-      final off = half * 0.98 + 0.34;
+      // Lo que mide de medio ancho la copa más ancha de un árbol de [size]:
+      // ver [Yard.treeAt].
+      const copa = 0.41 * 1.14;
+      var size = math.min(plotPitch * 0.34, 1.05);
+      // Hasta dónde puede llegar sin meterse en lo del vecino.
+      final tope = plotPitch * 0.72;
+      if (half + 0.05 + 2 * copa * size > tope) {
+        size = (tope - half - 0.05) / (2 * copa);
+      }
+      final off = half + 0.05 + copa * size;
       final x = b.cx + c.$1 * off;
       final z = b.cz + c.$2 * off;
-      final size = math.min(plotPitch * 0.34, 1.05);
-      if (!_inPlaza(x, z, size * 0.6)) {
+      if (size >= 0.4 && !_inPlaza(x, z, size * 0.6)) {
         b.treeX = x;
         b.treeZ = z;
         b.treeSize = size;
@@ -1093,14 +1348,34 @@ class TownLayout {
     // never lines up into a barracks. A landmark sits square: it is the thing
     // the street is arranged around, not one more house on it.
     final jitter = b.isLandmark ? 0.0 : 0.22;
+    // Un monumento se levanta en sus propias proporciones: ver [Landmark.rigid].
+    // Y mirando de frente, además — una cruz que unas veces cae de canto y
+    // otras de perfil es la misma cruz torcida.
+    final propio = b.landmark?.rigid ?? false;
+    // Y toda obra se arma en el sentido en que está escrita.
+    //
+    // Las recetas se escriben con lo largo a lo ancho —una arcada de diez es
+    // diez a lo ancho salvo que diga lo contrario—, y el sentido al azar es
+    // cosa de las casas corrientes, para que una calle no salga en fila. A
+    // una obra el azar le giraba las arcadas, las escaleras y las ruedas que
+    // no dicen su sentido, pero no le movía nada de sitio: en la mitad de los
+    // pueblos el coso tenía dos lienzos de arcada cruzándole la arena por el
+    // medio, y el taller de obras —que la arma siempre derecha— no lo
+    // enseñaba.
+    final derecha = b.isLandmark;
+    // Y lo apretadas que van las grandes: ver [Landmark.scale].
+    final aprieto = b.landmark?.scale ?? 1.0;
     final m = Mason(
       b.cx + hashRange(-jitter, jitter, s, 3),
       b.cz + hashRange(-jitter, jitter, s, 4),
       s,
-      hash01(s, 5) < 0.5,
-      spread: character.spread,
-      storey: character.storey,
-      pitch: character.pitch,
+      derecha ? true : hash01(s, 5) < 0.5,
+      spread: (propio ? 1.0 : character.spread) * aprieto,
+      storey: (propio ? 1.0 : character.storey) * aprieto,
+      pitch: propio ? 1.0 : character.pitch,
+      size: aprieto,
+      objectSpread: propio ? 1.0 : TownCharacter.reference.spread,
+      objectStorey: propio ? 1.0 : TownCharacter.reference.storey,
     );
 
     final mark = b.landmark;
@@ -1181,4 +1456,24 @@ class TownLayout {
 
     return _straw(b, m.finish(b.cost));
   }
+}
+
+/// Lo que la paja de [roof] queda por encima de unas tejas del mismo tejado
+/// en el punto ([x], [z]): cero fuera de él. Las mismas cuentas que
+/// `thatchFaces` —el alero levantado y el lomo enrollado— contra las de un
+/// tejado a dos aguas.
+double _thatchOver(Spec roof, double x, double z) {
+  final dx = (x - roof.cx).abs(), dz = (z - roof.cz).abs();
+  if (dx > roof.w / 2 || dz > roof.d / 2) return 0;
+  final rise = roof.y1 - roof.y0;
+  final across = roof.alongX ? roof.d : roof.w;
+  final t = roof.alongX ? dz : dx;
+  final medio = across / 2;
+  final tejas = rise * (1 - t / medio);
+  final lip = math.min(rise * 0.30, across * 0.11);
+  final roll = across * 0.06;
+  final paja = t <= roll
+      ? rise
+      : lip + (rise - lip) * (1 - (t - roll) / (medio - roll));
+  return math.max(0.0, paja - tejas);
 }

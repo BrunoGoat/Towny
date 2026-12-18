@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:la_muralla/model/board_seen.dart';
-import 'package:la_muralla/model/notice.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:towny/model/board_seen.dart';
+import 'package:towny/model/notice.dart';
 
 Notice _n(NoticeKind k, String said) => Notice(k, said, 'porque sí');
 
@@ -36,15 +36,20 @@ void main() {
       expect(BoardSeen.instance.isUnread('p2', una), isTrue);
     });
 
-    test('los bandos del pueblo no avisan de nada', () {
-      // Son cuatrocientos treinta y seis rotando todos los días, y una cabra
-      // perdida no es información sobre vos. Si contaran, el punto estaría
-      // encendido siempre.
-      final bando = _n(NoticeKind.pueblo, 'Se perdió una cabra.');
-      expect(seenKey(bando), isEmpty);
-      expect(BoardSeen.instance.isUnread('p1', bando), isFalse);
-      expect(BoardSeen.instance.unread('p1', [bando]), 0);
-      expect(BoardSeen.instance.markRead('p1', bando), isFalse);
+    test('las tuyas no avisan nunca', () {
+      final mia = _n(NoticeKind.mine, 'Zapatillas en la puerta');
+      expect(BoardSeen.instance.isUnread('p1', mia), isFalse);
+      expect(BoardSeen.instance.unread('p1', [mia]), 0);
+    });
+
+    test('las hojas de la guía avisan cada una por su lado', () {
+      // Son varias de la misma clase: leer una no apaga las demás.
+      final una = _n(NoticeKind.guia, 'Tocá una hoja para leerla de cerca.');
+      final otra = _n(NoticeKind.guia, 'Lo nuevo lleva una marca.');
+      expect(BoardSeen.instance.isUnread('p1', una), isTrue);
+      BoardSeen.instance.markRead('p1', una);
+      expect(BoardSeen.instance.isUnread('p1', una), isFalse);
+      expect(BoardSeen.instance.isUnread('p1', otra), isTrue);
     });
 
     test('una nota que cambia lo que dice vuelve a ser nueva', () {
@@ -56,11 +61,11 @@ void main() {
       expect(BoardSeen.instance.isUnread('p1', ahora), isTrue);
     });
 
-    test('pero las tres que se mueven solas avisan una vez y se callan', () {
-      // La fecha de «queda en pie el trece» se corre con cada pieza, los días
-      // de tu vida suben cada mañana y la cuenta de lo que repetís cambia con
-      // cada leyenda. Si contaran por su texto, el punto no se apagaría nunca.
-      for (final k in [NoticeKind.ahead, NoticeKind.life, NoticeKind.chore]) {
+    test('pero las dos que se mueven solas avisan una vez y se callan', () {
+      // La fecha de «queda en pie el trece» se corre con cada pieza y los días
+      // de tu vida suben cada mañana. Si contaran por su texto, el punto no se
+      // apagaría nunca.
+      for (final k in [NoticeKind.ahead, NoticeKind.life]) {
         BoardSeen.instance.forget();
         final hoy = _n(k, 'algo de hoy');
         final manana = _n(k, 'algo de mañana');

@@ -3,14 +3,14 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:la_muralla/data/character.dart';
-import 'package:la_muralla/engine/camera.dart';
-import 'package:la_muralla/engine/palette.dart';
-import 'package:la_muralla/engine/renderer.dart';
-import 'package:la_muralla/engine/scene.dart';
-import 'package:la_muralla/engine/season.dart';
-import 'package:la_muralla/engine/town.dart';
-import 'package:la_muralla/fx/effects.dart';
+import 'package:towny/data/character.dart';
+import 'package:towny/engine/camera.dart';
+import 'package:towny/engine/palette.dart';
+import 'package:towny/engine/renderer.dart';
+import 'package:towny/engine/scene.dart';
+import 'package:towny/engine/season.dart';
+import 'package:towny/engine/town.dart';
+import 'package:towny/fx/effects.dart';
 
 /// Una foto del pueblo para el README.
 ///
@@ -41,27 +41,18 @@ void main() {
 
     final pal = Palette.forMoment(
       hora,
-      1.0,
       season: Season.on(DateTime(2026, 5, 20), Hemisphere.north),
     );
     final scene = TownScene(
       placed: piezas,
       palette: pal,
       camera: cam,
-      integrity: 1,
       time: 7.3,
       hourOfDay: hora,
       effects: EffectSystem(),
-      labelledBricks: const {},
       budget: 60000,
       towns: [
-        TownEntry(
-          layout: l,
-          name: 'Leer',
-          symbol: 'libro',
-          integrity: 1,
-          placed: piezas,
-        ),
+        TownEntry(layout: l, name: 'Leer', symbol: 'book', placed: piezas),
       ],
       active: 0,
       labels: false,

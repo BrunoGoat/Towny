@@ -40,7 +40,6 @@ class EffectSystem {
   final SeqRandom _rnd = SeqRandom(0x5eed);
 
   Iterable<Particle> get live => _pool.where((p) => p.alive);
-  bool get hasLive => _pool.any((p) => p.alive);
 
   Particle _take() {
     for (var i = 0; i < capacity; i++) {
@@ -161,53 +160,6 @@ class EffectSystem {
     }
   }
 
-  /// The burst when an epic is finally uncovered.
-  void reveal(V3 at, {int count = 90}) {
-    for (var i = 0; i < count; i++) {
-      final p = _take();
-      final a = _rnd.range(0, math.pi * 2);
-      final e = _rnd.range(-0.5, 1.2);
-      final speed = _rnd.range(1.6, 5.2);
-      p
-        ..alive = true
-        ..kind = ParticleKind.spark
-        ..x = at.x
-        ..y = at.y
-        ..z = at.z
-        ..vx = math.cos(a) * speed
-        ..vz = math.sin(a) * speed * 0.55
-        ..vy = e * speed * 0.8
-        ..drag = 2.6
-        ..gravity = -1.2
-        ..maxLife = _rnd.range(0.7, 1.8)
-        ..life = p.maxLife
-        ..size = _rnd.range(0.02, 0.07)
-        ..spin = _rnd.jitter(6.0)
-        ..angle = _rnd.range(0, 6.28);
-    }
-  }
-
-  /// Motes rising off the wall as it knits itself back together.
-  void repairMote(double x, double y, double z) {
-    final p = _take();
-    p
-      ..alive = true
-      ..kind = ParticleKind.moteRepair
-      ..x = x
-      ..y = y
-      ..z = z
-      ..vx = _rnd.jitter(0.35)
-      ..vz = _rnd.jitter(0.25)
-      ..vy = _rnd.range(0.5, 1.5)
-      ..drag = 1.0
-      ..gravity = 0.4
-      ..maxLife = _rnd.range(0.7, 1.5)
-      ..life = p.maxLife
-      ..size = _rnd.range(0.02, 0.05)
-      ..spin = 0
-      ..angle = 0;
-  }
-
   /// A puff from a chimney.
   ///
   /// Nothing else says "somebody lives here" as cheaply as smoke. It rises
@@ -284,6 +236,110 @@ class EffectSystem {
   }
 }
 
+/// El reloj de la fundación: cuándo sale cada cosa de la plaza.
+///
+/// Lo miran dos sitios que no se hablan —el pintor, que la dibuja, y la
+/// pantalla del pueblo, que tira el polvo y el golpe cuando algo toca el
+/// suelo— y tienen que estar de acuerdo al milisegundo o el polvo sale antes
+/// o después que el aterrizaje. Por eso los números viven acá y no en ninguno
+/// de los dos.
+///
+/// **Las dos caen del cielo**, una detrás de otra, con la caída y el rebote
+/// de cualquiera de las seiscientas piezas que vendrán después. Salían de
+/// debajo de la tierra, y era la única cosa de toda la app que no caía: en un
+/// pueblo donde cada logro es una piedra que cae, una plaza que emerge del
+/// suelo se lee como un error del dibujo y no como una plaza que se pone.
+/// El taller del maestro de obras cayendo en la plaza, con él dentro: el
+/// día de la primera obra. La misma caída que una pieza, desde más alto,
+/// para que se vea venir desde que la cámara llega.
+class WorkshopShow {
+  const WorkshopShow._();
+
+  /// Cuándo se suelta, en segundos desde que se pidió: lo que tarda la
+  /// cámara en llegar a la plaza.
+  static const double releaseAt = 1.1;
+
+  /// Desde qué altura cae.
+  static const double drop = 3.2;
+
+  /// Cuándo toca el suelo.
+  static double get lands => releaseAt + PlacementFx.fallDuration;
+
+  /// Cuándo ya está todo quieto y puede salir el maestro a preguntar.
+  static double get done => lands + PlacementFx.settleDuration + 0.9;
+
+  /// A qué altura sobre su sitio está a los [t] segundos; nulo mientras no
+  /// se soltó, que entonces no está.
+  static double? liftAt(double t) {
+    if (t < releaseAt) return null;
+    return PlacementFx.fallAt(t - releaseAt, height: drop);
+  }
+}
+
+class FoundingShow {
+  const FoundingShow._();
+
+  /// Lo que dura entera, en segundos.
+  ///
+  /// Una caída con su rebote dura casi un segundo, y el tablón se suelta
+  /// pasado el primer cuarto: lo que sobra al final es aire para que el golpe
+  /// se asiente antes de que el pueblo arranque.
+  static const double seconds = 2.6;
+
+  /// Cuándo se suelta cada una, en el reloj de 0 a 1.
+  ///
+  /// Primero el enlosado, que es lo que dice dónde está el centro; después el
+  /// tablón, que es lo que el pueblo va a decir de vos. Se solapan a propósito:
+  /// el tablón se suelta mientras el enlosado está acabando de asentarse, y así
+  /// son dos golpes seguidos y no dos cosas esperando turno. Y el último, por
+  /// separado, el banco con el consejero sentado: llega él, ya con la plaza
+  /// puesta.
+  static const double plazaAt = 0.0, boardAt = 0.23, benchAt = 0.46;
+
+  /// Desde qué altura caen. La misma que una pieza cualquiera.
+  static const double drop = 2.3;
+
+  /// Cuándo toca el suelo lo que se soltó en [at].
+  static double landing(double at) => at + PlacementFx.fallDuration / seconds;
+
+  /// Si ya está todo en el suelo y quieto —la plaza, el tablón y el banco,
+  /// con su rebote terminado—: desde ahí la plaza se pinta como la de
+  /// siempre, con lo que ya tiene guardado.
+  ///
+  /// Se seguía armando entera en cada cuadro hasta que terminaba la cuenta,
+  /// agua incluida, y ese último medio segundo, ya quieta, era el más caro de
+  /// toda la fundación: de doce milisegundos por cuadro a setenta.
+  ///
+  /// Y quieto es también apoyado del todo: cualquier instante del rebote en
+  /// que los tres tocan el suelo, que se pinta igual por un camino que por
+  /// el otro.
+  static bool settled(double t) {
+    if (t >=
+        benchAt +
+            (PlacementFx.fallDuration + PlacementFx.settleDuration) / seconds) {
+      return true;
+    }
+    if (t < benchLands) return false;
+    for (final at in const [plazaAt, boardAt, benchAt]) {
+      final y = liftAt(t, at);
+      if (y == null || y.abs() >= 1e-4) return false;
+    }
+    return true;
+  }
+
+  static double get plazaLands => landing(plazaAt);
+  static double get boardLands => landing(boardAt);
+  static double get benchLands => landing(benchAt);
+
+  /// A qué altura sobre su sitio está, en el momento [t] del reloj, lo que se
+  /// soltó en [at]. Nulo mientras todavía no se soltó: entonces no se dibuja,
+  /// igual que una pieza no existe hasta que la ponés.
+  static double? liftAt(double t, double at) {
+    if (t < at) return null;
+    return PlacementFx.fallAt((t - at) * seconds, height: drop);
+  }
+}
+
 /// The state of the stone currently in flight.
 class PlacementFx {
   PlacementFx(this.brickIndex, {this.dropHeight = 5.2});
@@ -304,22 +360,27 @@ class PlacementFx {
   bool get done => landed && sinceImpact > settleDuration + 0.4;
 
   /// Height above the final resting place.
-  double get yOffset {
-    if (landed) {
-      // A short squash-and-rebound instead of a dead stop.
-      final s = (sinceImpact / settleDuration).clamp(0.0, 1.0);
-      return -0.035 * math.exp(-s * 7) * math.cos(s * 26);
-    }
-    final e = t * t; // accelerating fall
-    return dropHeight * (1 - e);
-  }
+  double get yOffset => fallAt(
+    landed ? fallDuration + sinceImpact : t * fallDuration,
+    height: dropHeight,
+  );
 
-  double get rotation {
-    if (landed) {
-      final s = (sinceImpact / settleDuration).clamp(0.0, 1.0);
-      return 0.06 * math.exp(-s * 8) * math.sin(s * 30);
+  /// A qué altura sobre su sitio está algo que se soltó hace [seconds]
+  /// segundos: la caída que tiene todo lo que se pone en este pueblo.
+  ///
+  /// Está suelta y no dentro de [yOffset] porque **la plaza que se funda cae
+  /// con esta misma curva sin ser pieza de nadie**: el enlosado y el tablón
+  /// no tienen índice ni edificio, y antes salían de debajo de la tierra, que es
+  /// lo único de toda la app que no caía del cielo. Dos cuentas separadas para
+  /// la misma caída terminan con una de las dos vieja.
+  static double fallAt(double seconds, {double height = 5.2}) {
+    if (seconds < fallDuration) {
+      final t = (seconds / fallDuration).clamp(0.0, 1.0);
+      return height * (1 - t * t); // cae acelerando
     }
-    return lerpD(0.22, 0.0, t * t);
+    // Y al tocar, un rebote corto en vez de una parada en seco.
+    final s = ((seconds - fallDuration) / settleDuration).clamp(0.0, 1.0);
+    return -0.035 * math.exp(-s * 7) * math.cos(s * 26);
   }
 
   /// Squash on landing, in x and y.

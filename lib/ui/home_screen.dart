@@ -1,27 +1,40 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 
 import '../data/landmarks.dart';
 import '../engine/palette.dart';
+import '../fx/fiesta.dart';
 import '../fx/sensory.dart';
+import '../l10n/lang.dart';
+import '../model/advice_book.dart';
 import '../model/appearance.dart';
 import '../model/board.dart';
 import '../model/board_seen.dart';
+import '../model/cadence.dart';
+import '../model/census.dart';
+import '../model/cost_changes.dart';
 import '../model/habit.dart';
 import '../model/piece.dart';
+import '../model/sage_talk.dart';
 import '../model/store.dart';
+import '../model/works_log.dart';
 import 'adrift_sheet.dart';
 import 'board_glyph.dart';
-import 'choice_sheet.dart';
+import 'cadence_sheet.dart';
 import 'cloud_flight.dart';
+import 'cost_change_notice.dart';
+import 'fiesta_overlay.dart';
+import 'first_run.dart';
+import 'folk_gallery_screen.dart';
 import 'habits_sheet.dart';
 import 'home_chrome.dart';
-import 'lectern_glyph.dart';
-import 'legends_book.dart';
 import 'notice_board.dart';
 import 'overlays.dart';
 import 'rest_sheet.dart';
+import 'sage_glyph.dart';
+import 'sage_screen.dart';
 import 'settings_sheet.dart';
 import 'style.dart';
 import 'town_sign.dart';
@@ -39,7 +52,21 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
   final TownViewController _wall = TownViewController();
-  late UiTheme _theme = UiTheme(Palette.forMoment(12, 1));
+
+  /// El color de la interfaz, sacado de la luz que hay en el valle.
+  ///
+  /// Arranca en la hora de ahora y no en un mediodía de mentira. Con el
+  /// mediodía clavado, entrar de noche era entrar en pardo: el primer
+  /// fotograma iba con la tinta del mediodía, el pueblo avisaba de la luz de
+  /// verdad un fotograma después y los rótulos cambiaban de color en la cara
+  /// de quien acababa de abrir la app. Con la hora de verdad no hay nada que
+  /// corregir después.
+  late UiTheme _theme = UiTheme(
+    Palette.forMoment(
+      Appearance.instance.hourNow,
+      season: Appearance.instance.season,
+    ),
+  );
 
   /// A landmark of the town, and which number it is, waiting to be shown.
   (Landmark, int)? _revealTown;
@@ -78,39 +105,172 @@ class _HomeScreenState extends State<HomeScreen>
   static const Duration _signLife = Duration(milliseconds: 2600);
   Piece? _selected;
 
+  /// El vecino al que sigue la cámara, para contar quién es al costado.
+  FolkCard? _folk;
+
+  /// Lo que se le pidió probar a quien se sigue, dicho debajo de su ficha
+  /// unos segundos.
+  String? _tryNote;
+  Timer? _tryNoteGone;
+
   /// De qué pueblo es la pieza elegida.
   ///
   /// Una pieza se identifica por su número dentro de su pueblo, así que al
   /// cambiar de pueblo la número uno de allá pasaba a ser la elegida sin que
   /// nadie la tocara: uno se iba al pueblo de al lado y se encontraba abierta
-  /// la leyenda de su primera pieza.
+  /// la tarjeta de su primera pieza.
   String? _selectedTown;
 
   @override
   void initState() {
     super.initState();
+    // Se crea al empezar y no la primera vez que se usa. Perezoso, una pantalla
+    // que se cerraba sin haber volado lo creaba dentro de su propio `dispose`,
+    // que es justo cuando ya no puede pedir su reloj.
+    _flight = AnimationController(vsync: this, duration: CloudFlight.span);
     widget.store.addListener(_onStore);
     Appearance.instance.addListener(_onStore);
+    Fiesta.instance.addListener(_fotoDelValle);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _greet();
       _lookForNews();
       _askIfAdrift();
+      _askCadence();
+      _avisaCostes();
     });
+  }
+
+  /// Si alguna obra ya empezada pasó a costar otra cantidad de piezas desde
+  /// la última vez, se avisa. Ver `cost_changes.dart`.
+  Future<void> _avisaCostes() async {
+    final cambios = await CostMemory.check(widget.store.habits);
+    if (cambios.isEmpty || !mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierColor: sheetScrim(_theme.dark),
+      builder: (_) => CostChangeNotice(changes: cambios, theme: _theme),
+    );
   }
 
   @override
   void dispose() {
     widget.store.removeListener(_onStore);
     Appearance.instance.removeListener(_onStore);
+    Fiesta.instance.removeListener(_fotoDelValle);
     _whisperTimer?.cancel();
+    _abierta.dispose();
     _signTimer?.cancel();
+    _tryNoteGone?.cancel();
     _flight.dispose();
     super.dispose();
   }
 
+  /// El pueblo tal como se pinta, para poder sacarle una foto.
+  final GlobalKey _townShot = GlobalKey();
+
+  /// La fiesta a la que ya se le sacó la foto, para no sacarle dos.
+  FiestaShow? _fotografiada;
+
+  /// La fiesta de la foto: en el momento del flash, una foto del valle tal
+  /// como se ve —sin los botones, que no son del valle—, que la fiesta
+  /// después enseña como una copia en papel.
+  void _fotoDelValle() {
+    final show = Fiesta.instance.show;
+    if (show == null || show.kind != FiestaKind.foto) return;
+    if (identical(show, _fotografiada)) return;
+    _fotografiada = show;
+    Future.delayed(
+      Duration(milliseconds: (Fiesta.fotoFlash * 1000).round()),
+      () async {
+        final b = _townShot.currentContext?.findRenderObject();
+        if (b is! RenderRepaintBoundary || !mounted) return;
+        try {
+          final img = await b.toImage(pixelRatio: 1.0);
+          if (identical(Fiesta.instance.show, show)) {
+            Fiesta.instance.keepPhoto(img);
+          } else {
+            img.dispose();
+          }
+        } catch (_) {
+          // Sin foto, la fiesta se queda en el flash. No es para tanto.
+        }
+      },
+    );
+  }
+
+  /// Los ensayos de la llegada del maestro ya hechos. Ver
+  /// [Appearance.workshopRehearsals].
+  late int _ensayosTaller = Appearance.instance.workshopRehearsals;
+
+  /// Para mirar desde los ajustes de desarrollo: cae el taller en la plaza y
+  /// el maestro se presenta y pregunta, con dos obras cualquiera. No toca el
+  /// pueblo.
+  void _rehearseWorkshop() {
+    Future.delayed(const Duration(milliseconds: 400), () async {
+      if (!mounted) return;
+      await _wall.dropWorkshop();
+      if (!mounted) return;
+      _conBoton(
+        'constructor',
+        BuilderScreen.route(
+          store: widget.store,
+          theme: _theme,
+          trialOptions: twoWorksForTrial(),
+          trialFirst: true,
+        ),
+      );
+    });
+  }
+
+  /// Los ensayos del aviso de costos ya hechos. Ver
+  /// [Appearance.costNoticeRehearsals].
+  late int _ensayosCostes = Appearance.instance.costNoticeRehearsals;
+
+  /// Para mirar desde los ajustes de desarrollo: el aviso de que unas obras
+  /// cambiaron de costo, con dos cambios inventados en el pueblo que se
+  /// mira: uno que deja piezas a favor y otro que pide piezas de más. No toca
+  /// nada guardado.
+  void _rehearseCostNotice() {
+    Future.delayed(const Duration(milliseconds: 300), () async {
+      if (!mounted) return;
+      final pueblo = widget.store.habit.name;
+      final cerveceria = landmarks.firstWhere((l) => l.id == 'cerveceria');
+      final otra = landmarks.firstWhere((l) => l.id != 'cerveceria');
+      final cambios = [
+        CostChange(
+          town: pueblo,
+          id: cerveceria.id,
+          name: cerveceria.name,
+          before: cerveceria.cost + 3,
+          after: cerveceria.cost,
+        ),
+        CostChange(
+          town: pueblo,
+          id: otra.id,
+          name: otra.name,
+          before: otra.cost,
+          after: otra.cost + 2,
+        ),
+      ];
+      await showDialog<void>(
+        context: context,
+        barrierColor: sheetScrim(_theme.dark),
+        builder: (_) => CostChangeNotice(changes: cambios, theme: _theme),
+      );
+    });
+  }
+
   void _onStore() {
-    // Keep the open card in step with the store, so a note written now shows
-    // up on the card straight away.
+    if (Appearance.instance.workshopRehearsals != _ensayosTaller) {
+      _ensayosTaller = Appearance.instance.workshopRehearsals;
+      _rehearseWorkshop();
+    }
+    if (Appearance.instance.costNoticeRehearsals != _ensayosCostes) {
+      _ensayosCostes = Appearance.instance.costNoticeRehearsals;
+      _rehearseCostNotice();
+    }
+    // Keep the open card in step with the store, so a corrected hour shows up
+    // on the card straight away.
     if (_selected != null) {
       if (_selectedTown != widget.store.habit.id) {
         _selected = null;
@@ -120,7 +280,7 @@ class _HomeScreenState extends State<HomeScreen>
       }
     }
     setState(() {});
-    // Una pieza más, una leyenda escrita o un cambio de pueblo pueden haberle
+    // Una pieza más, una hora corregida o un cambio de pueblo pueden haberle
     // dado al tablón algo nuevo que decir.
     _lookForNews();
   }
@@ -137,40 +297,51 @@ class _HomeScreenState extends State<HomeScreen>
   /// Decía «17 días sin piezas. El pueblo se está quedando a oscuras.», que es
   /// recibir a alguien con la cuenta de su ausencia. El dato era cierto y no
   /// servía para nada: quien vuelve ya sabe que estuvo fuera. Lo único que
-  /// hacía falta decirle es que no tiene nada que justificar y que una sola
-  /// pieza lo arregla entero — que en esta app, además, es literalmente verdad.
+  /// hacía falta decirle es que no tiene nada que justificar, y que no perdió
+  /// nada — que en esta app, además, es literalmente verdad.
+  ///
+  /// Sale cuando el hueco pasó de lo tuyo ([Store.awayAfter]) y no a un número
+  /// de días fijo: a quien pone piezas los domingos no hay que darle la
+  /// bienvenida cada domingo.
   void _greet() {
     final s = widget.store;
     final h = s.habit;
-    if (s.total == 0) {
-      _showWhisper(
-        'Mantené el botón para poner tu primera piedra',
-        duration: const Duration(seconds: 6),
-      );
-      return;
-    }
+    // Un pueblo recién fundado no dice nada. La primera pieza se pone el día
+    // que se cumple, no en el minuto siguiente a fundar, y un cartel pidiendo
+    // apretar el botón empujaba justo a lo contrario.
+    if (s.total == 0) return;
     if (h.resting) {
       _showWhisper(
-        'Este pueblo está durmiendo. Podés poner una pieza igual.',
+        tr(
+          'Este pueblo está durmiendo. Podés poner una pieza igual.',
+          'This town is asleep. You can still place a piece.',
+        ),
         duration: const Duration(seconds: 4),
       );
       return;
     }
-    if (s.integrityAtLaunch >= 0.92) return;
+    if (!s.isAway) return;
     // Cuanto más tiempo estuvo fuera, más claro hay que decirle que no hay
     // nada que recuperar. El caso largo es el que se pierde si se calla.
     final largo = s.daysIdle >= 10;
     var vuelta = largo
-        ? 'El pueblo te estaba esperando. No perdiste nada: una pieza y '
-              'vuelven las luces.'
-        : 'Acá seguís. Una pieza y el pueblo vuelve a encenderse.';
+        ? tr(
+            'El pueblo te estaba esperando. No perdiste nada: está todo donde '
+                'lo dejaste.',
+            "The town was waiting for you. You didn't lose anything: "
+                'everything is where you left it.',
+          )
+        : tr(
+            'Acá seguís. El pueblo también.',
+            "You're still here. So is the town.",
+          );
     // Y en el hueco largo, lo que vos mismo escribiste el día que fundaste
     // esto — el motivo primero, y si no hay, lo mínimo que cuenta. Éste es
     // justo el momento para el que se guardaron: no hacen falta cuando hay
     // ganas, hacen falta cuando ya no las hay.
     if (largo) {
       final suyo = h.why ?? h.floor;
-      if (suyo != null) vuelta = '$vuelta\n«$suyo»';
+      if (suyo != null) vuelta = tr('$vuelta\n«$suyo»', '$vuelta\n"$suyo"');
     }
     _showWhisper(vuelta, duration: Duration(seconds: largo ? 7 : 5));
   }
@@ -216,6 +387,25 @@ class _HomeScreenState extends State<HomeScreen>
   /// dibujo y no se usa para nada, porque las ocho suenan igual.
   void _wishOn(String id) => Sensory.instance.star();
 
+  /// Qué pantalla de personaje está abierta encima del pueblo —'viejo' o
+  /// 'constructor'—, para encender su botón mientras dura, como el del
+  /// valle cuando se está arriba.
+  final ValueNotifier<String?> _abierta = ValueNotifier(null);
+
+  /// Abre [ruta] con el botón de [quien] encendido hasta que se cierre.
+  Future<void> _conBoton(String quien, Route<void> ruta) {
+    _abierta.value = quien;
+    return Navigator.of(context).push(ruta).whenComplete(() {
+      if (_abierta.value == quien) _abierta.value = null;
+    });
+  }
+
+  /// El consejero, desde el botón.
+  void _openSage() {
+    Sensory.instance.tick();
+    _conBoton('viejo', SageScreen.route(store: widget.store, theme: _theme));
+  }
+
   /// El tablón de este pueblo, desde el botón.
   void _readOwnBoard() {
     final store = widget.store;
@@ -239,7 +429,7 @@ class _HomeScreenState extends State<HomeScreen>
   /// del pueblo —eso es lo que hace el tablón— y esto se pinta en cada
   /// fotograma mientras la cámara se mueve. Se vuelve a mirar cuando puede
   /// haber cambiado: al arrancar, cuando el almacén se mueve —una pieza, una
-  /// leyenda, cambiar de pueblo— y al salir del tablón.
+  /// hora corregida, cambiar de pueblo— y al salir del tablón.
   bool _news = false;
 
   void _lookForNews() {
@@ -264,47 +454,70 @@ class _HomeScreenState extends State<HomeScreen>
       body: Stack(
         children: [
           Positioned.fill(
-            child: TownView(
-              store: store,
-              controller: _wall,
-              onTownLandmark: (mark, ordinal) {
-                if (Appearance.instance.rapid) return;
-                setState(() => _revealTown = (mark, ordinal));
-              },
-              onPlaced: (piece) {
-                // In the testing mode the pieces come far too fast for a card
-                // to be anything but in the way.
-                if (Appearance.instance.rapid) return;
-                setState(() {});
-                _askWhatToBuild();
-              },
-              onStoneTapped: (brick) => setState(() {
-                _selected = brick;
-                _selectedTown = widget.store.habit.id;
-              }),
-              onCameraMoved: _dismissSign,
-              onFlewOut: _flyToValley,
-              onNothingTapped: () {
-                if (_selected != null) setState(() => _selected = null);
-              },
-              onSkyTapped: _wishOn,
-              onTownTapped: (i) {
-                store.select(i);
-                _announceTown();
-              },
-              onBoardTapped: _readBoard,
-              onLecternTapped: _openBook,
-              onWhisper: _showWhisper,
-              onPaletteChanged: (p) {
-                final next = UiTheme(p);
-                if (next.dark != _theme.dark ||
-                    next.accent != _theme.accent ||
-                    next.palette.skyTop != _theme.palette.skyTop) {
-                  setState(() => _theme = next);
-                }
-              },
+            child: RepaintBoundary(
+              key: _townShot,
+              child: TownView(
+                store: store,
+                controller: _wall,
+                onTownLandmark: (mark, ordinal) {
+                  if (Appearance.instance.rapid) return;
+                  setState(() => _revealTown = (mark, ordinal));
+                },
+                onPlaced: (piece) {
+                  // In the testing mode the pieces come far too fast for a card
+                  // to be anything but in the way.
+                  if (Appearance.instance.rapid) return;
+                  setState(() {});
+                  _askWhatToBuild();
+                },
+                onFolkTapped: (card) => setState(() {
+                  _folk = card;
+                  _selected = null;
+                }),
+                onFolkLost: () {
+                  if (_folk != null) {
+                    setState(() {
+                      _folk = null;
+                      _tryNote = null;
+                    });
+                  }
+                },
+                onStoneTapped: (brick) => setState(() {
+                  _selected = brick;
+                  _selectedTown = widget.store.habit.id;
+                }),
+                onCameraMoved: _dismissSign,
+                onFlewOut: _flyToValley,
+                onNothingTapped: () {
+                  if (_selected != null) setState(() => _selected = null);
+                },
+                onSkyTapped: _wishOn,
+                onTownTapped: (i) {
+                  store.select(i);
+                  _announceTown();
+                },
+                onBoardTapped: _readBoard,
+                onSageTapped: _openSage,
+                // El del pueblo que se mira: el de otro pueblo, lejos, no.
+                onWorkshopTapped: (town) {
+                  if (town == widget.store.active) _openBuilder();
+                },
+                onWhisper: _showWhisper,
+                onPaletteChanged: (p) {
+                  final next = UiTheme(p);
+                  if (next.dark != _theme.dark ||
+                      next.accent != _theme.accent ||
+                      next.palette.skyTop != _theme.palette.skyTop) {
+                    setState(() => _theme = next);
+                  }
+                },
+              ),
             ),
           ),
+
+          // La fiesta del valle completo: lo que va sobre el pueblo y debajo
+          // de los botones (la luz, los pétalos).
+          const Positioned.fill(child: FiestaOverlay(back: true)),
 
           // --- top: the numbers, set straight on the scene
           Positioned(
@@ -349,21 +562,31 @@ class _HomeScreenState extends State<HomeScreen>
                 GhostButton(
                   icon: Icons.zoom_out_map,
                   theme: t,
-                  tooltip: 'Ver todo el pueblo',
+                  tooltip: tr('Ver todo el pueblo', 'See the whole town'),
                   onTap: _wall.frameAll,
                 ),
                 GhostButton(
                   icon: Icons.center_focus_strong,
                   theme: t,
-                  tooltip: 'Ir a donde cae la siguiente',
+                  tooltip: tr(
+                    'Ir a donde cae la siguiente',
+                    'Go to where the next one lands',
+                  ),
                   onTap: _wall.lookAtNext,
                 ),
+                // Encendido mientras se está en el valle, y desde que se toca:
+                // el vuelo dura un segundo largo y el botón tiene que decir
+                // enseguida que se le hizo caso.
                 if (store.habits.length > 1)
-                  GhostButton(
-                    icon: Icons.travel_explore,
-                    theme: t,
-                    tooltip: 'Ver todo el valle',
-                    onTap: _flyToValley,
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _wall.aloftNow,
+                    builder: (_, arriba, _) => GhostButton(
+                      icon: Icons.travel_explore,
+                      theme: t,
+                      tooltip: tr('Ver todo el valle', 'See the whole valley'),
+                      on: arriba || _flying,
+                      onTap: _flyToValley,
+                    ),
                   ),
                 Container(
                   width: 18,
@@ -377,21 +600,54 @@ class _HomeScreenState extends State<HomeScreen>
                   // parece a donde lleva.
                   glyph: (c) => BoardGlyph(color: c, shadows: t.halo),
                   theme: t,
-                  tooltip: 'El tablón del pueblo',
+                  tooltip: tr(
+                    'El tablón del pueblo',
+                    "The town's notice board",
+                  ),
                   // El punto: hay algo clavado que no leíste. Del color de la
                   // hora, como todo lo demás — a las tres de la mañana un
                   // naranja de mediodía es una mancha que no es de aquí.
                   dot: _news ? t.accent : null,
                   onTap: _readOwnBoard,
                 ),
-                // Y debajo el atril, que está al lado en la plaza y tiene que
-                // estar al lado aquí. El mueble mismo y no un libro genérico,
-                // por lo mismo que el tablón no es una chincheta.
-                GhostButton(
-                  glyph: (c) => LecternGlyph(color: c, shadows: t.halo),
-                  theme: t,
-                  tooltip: 'El libro de las leyendas',
-                  onTap: _openOwnBook,
+                // El consejero, debajo del tablón. El punto: tiene algo
+                // nuevo que decirte.
+                // También cuando tiene algo que hablar: un tropiezo, la
+                // identidad, la semana.
+                ListenableBuilder(
+                  listenable: Listenable.merge([
+                    AdviceBook.instance,
+                    store,
+                    _abierta,
+                  ]),
+                  builder: (_, _) => GhostButton(
+                    glyph: (c) => SageGlyph(color: c, shadows: t.halo),
+                    theme: t,
+                    tooltip: tr('El consejero', 'The advisor'),
+                    on: _abierta.value == 'viejo',
+                    dot:
+                        AdviceBook.instance.unseen() > 0 ||
+                            AdviceBook.instance.goalOf(store.habit.id) ==
+                                null ||
+                            talkDue(store, AdviceBook.instance)
+                        ? t.accent
+                        : null,
+                    onTap: _openSage,
+                  ),
+                ),
+                // Y el constructor, debajo del viejo, en cuanto tiene su
+                // taller en la plaza.
+                ListenableBuilder(
+                  listenable: Listenable.merge([store, _abierta]),
+                  builder: (_, _) => store.hasWorkshop
+                      ? GhostButton(
+                          glyph: (c) => BuilderGlyph(color: c, shadows: t.halo),
+                          theme: t,
+                          tooltip: tr('El constructor', 'The builder'),
+                          on: _abierta.value == 'constructor',
+                          onTap: _openBuilder,
+                        )
+                      : const SizedBox.shrink(),
                 ),
               ],
             ),
@@ -408,14 +664,45 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ),
 
-          // --- the tapped stone, and its optional note
+          // --- el vecino que sigue la cámara: quién es, debajo de él
+          //
+          // Colgado desde arriba y no desde abajo: la cámara lo tiene siempre
+          // en el centro de la pantalla, así que sus pies caen siempre a la
+          // misma altura, y el nombre empieza justo debajo. Colgado desde
+          // abajo, un nombre de dos renglones crecía hacia arriba y le tapaba
+          // las piernas.
+          if (_folk != null)
+            Positioned(
+              left: 26,
+              right: 26,
+              top: media.size.height * 0.58,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IgnorePointer(
+                    child: FolkPanel(
+                      key: ValueKey((_folk!.town, _folk!.home)),
+                      theme: t,
+                      card: _folk!,
+                      note: _tryNote,
+                    ),
+                  ),
+                  // Sólo con el código de desarrollo: es para revisar las
+                  // actividades, no para usar.
+                  if (Appearance.instance.devUnlocked) ...[
+                    const SizedBox(height: 12),
+                    _TryButton(onTap: _pickTryOut),
+                  ],
+                ],
+              ),
+            ),
+
+          // --- the tapped stone: which one, and when
           if (_selected != null)
             Positioned(
               left: 14,
               right: 14,
-              // Se queda donde está aunque salga el teclado. Se probó a
-              // subirla por encima y quedaba flotando en mitad de la pantalla;
-              // desde su sitio de siempre se lee bien igual.
               bottom: media.padding.bottom + 214,
               child: Center(
                 child: StoneCard(
@@ -423,14 +710,11 @@ class _HomeScreenState extends State<HomeScreen>
                   theme: t,
                   when: _selected!.placedAt,
                   number: _selected!.index + 1,
-                  label: _selected!.label,
-                  onWrite: (text) => setState(() {
-                    store.setLabel(_selected!.index, text);
-                    _selected = store.pieceAt(_selected!.index);
-                  }),
                   onWhen: (when) => setState(() {
-                    store.setPlacedAt(_selected!.index, when);
-                    _selected = store.pieceAt(_selected!.index);
+                    // Si el día nuevo salta por encima de otra pieza, esta
+                    // fecha queda en otro sitio de la fila; se sigue a ella.
+                    final donde = store.setPlacedAt(_selected!.index, when);
+                    _selected = store.pieceAt(donde);
                   }),
                 ),
               ),
@@ -477,7 +761,16 @@ class _HomeScreenState extends State<HomeScreen>
                 widget.store.select(i);
                 _announceTown();
               },
-              onManage: _openHabits,
+              // En el valle, tocar el propio pueblo lleva a él, como su
+              // cartel; abajo en el pueblo abre su hoja.
+              onManage: () {
+                if (_wall.aloft) {
+                  Sensory.instance.tick();
+                  _wall.frameTown();
+                } else {
+                  _openHabits();
+                }
+              },
               onAdd: _addHabit,
               wall: _wall,
               onPlace: () {
@@ -501,11 +794,16 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ),
 
+          // Y lo que va encima de todo: las cuentas, el sello, los banderines,
+          // las franjas de cine.
+          const Positioned.fill(child: FiestaOverlay(back: false)),
+
           if (_revealTown != null)
             Positioned.fill(
               child: TownLandmarkOverlay(
                 mark: _revealTown!.$1,
                 ordinal: _revealTown!.$2,
+                span: _cuandoSe(_revealTown!.$1),
                 theme: t,
                 onDismiss: () => setState(() => _revealTown = null),
               ),
@@ -515,14 +813,25 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  /// Cuándo se levantó este hito, para decirlo en la tarjeta del día que se
+  /// remata. La última vez que se construyó: un pueblo no repite hitos, pero
+  /// si algún día los repitiera, el que acaba de terminarse es el último.
+  WorkSpan? _cuandoSe(Landmark mark) {
+    for (final o in worksOf(widget.store.habit).reversed) {
+      if (o.id == mark.id) return o;
+    }
+    return null;
+  }
+
   /// El más de la barra. Dos puertas distintas detrás del mismo botón: la de
   /// fundar, y la de enterarse de cuánto falta para poder.
   void _addHabit() {
     if (widget.store.canAddHabit) {
-      _openHabits(startNew: true);
+      _foundNext();
       return;
     }
-    if (widget.store.unlocked) return; // el valle está lleno, y eso no se abre
+    // El valle está lleno, y eso no se abre.
+    if (widget.store.habits.length >= Habit.maxSlots) return;
     Sensory.instance.tick();
     showModalBottomSheet<void>(
       context: context,
@@ -533,15 +842,99 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  void _openHabits({bool startNew = false}) {
+  /// Fundar el pueblo siguiente, en su propia pantalla.
+  ///
+  /// La misma que la primera vez —el valle, las preguntas, la cámara bajando—
+  /// con una bienvenida que dice qué se ganó. Al terminar, el pueblo nuevo
+  /// queda elegido y marcado como recién fundado, y la vista vuela hasta él y
+  /// le hace caer la plaza: el relevo es el mismo que el de la primera vez.
+  void _foundNext() {
+    final store = widget.store;
     Sensory.instance.tick();
+    final next = NextTown(
+      towns: [
+        for (final h in store.habits)
+          (
+            name: h.name,
+            symbol: h.symbol,
+            pieces: h.total,
+            character: h.character,
+          ),
+      ],
+    );
+    Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 700),
+        reverseTransitionDuration: const Duration(milliseconds: 600),
+        pageBuilder: (ctx, _, _) => FirstRun(
+          next: next,
+          onCancel: () => Navigator.of(ctx).pop(),
+          onDone: (name, symbol, {required character, why, identity}) {
+            store.addHabit(
+              name,
+              symbol,
+              character: character,
+              why: why,
+              identity: identity,
+            );
+            store.justFounded = true;
+            Navigator.of(ctx).pop();
+          },
+        ),
+        transitionsBuilder: (_, a, _, child) => FadeTransition(
+          opacity: CurvedAnimation(parent: a, curve: Curves.easeInOut),
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  /// El botón de prueba de quien se sigue: elegir una actividad de todas y
+  /// que la haga, en el pueblo de verdad. Ver [TownViewController.tryOut].
+  Future<void> _pickTryOut() async {
+    Sensory.instance.tick();
+    final all = doingsByPlace();
+    final n = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: sheetScrim(_theme.dark),
+      builder: (_) => DoingIndexSheet(theme: _theme, all: all),
+    );
+    if (n == null || !mounted) return;
+    final d = all[n];
+    final found = _wall.tryOut(d);
+    if (found == null) return;
+    _tryNoteGone?.cancel();
+    setState(() {
+      _tryNote = found
+          ? tr('prueba: ${d.name}', 'trying: ${d.name}')
+          : tr(
+              'prueba: ${d.name}, aquí mismo — no hay sitio para eso en '
+                  'este pueblo',
+              'trying: ${d.name}, right here — there is no place for it '
+                  'in this town',
+            );
+    });
+    _tryNoteGone = Timer(const Duration(seconds: 8), () {
+      if (mounted) setState(() => _tryNote = null);
+    });
+  }
+
+  void _openHabits() {
+    Sensory.instance.tick();
+    // La ficha de la pieza que estaba tocada se va: quedaba asomando por
+    // encima de la hoja, justo a la altura del nombre del hábito, y lo tapaba.
+    if (_selected != null) {
+      _wall.clearSelection();
+      setState(() => _selected = null);
+    }
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: sheetScrim(_theme.dark),
-      builder: (_) =>
-          HabitsSheet(store: widget.store, theme: _theme, startNew: startNew),
+      builder: (_) => HabitsSheet(store: widget.store, theme: _theme),
     );
   }
 
@@ -562,36 +955,46 @@ class _HomeScreenState extends State<HomeScreen>
     final options = widget.store.pendingChoice;
     if (options == null) return;
     _asking = true;
-    Future.delayed(const Duration(milliseconds: 1100), () {
+    // La primera obra del pueblo trae al maestro: la cámara va a la plaza,
+    // cae su taller con él, y entonces sale a preguntar. Las demás, después
+    // de que la pieza termine de caer.
+    final primera = widget.store.firstWorkPending;
+    Future<void> espera = Future.delayed(const Duration(milliseconds: 1100));
+    if (primera) {
+      espera = espera.then((_) => _wall.dropWorkshop());
+    }
+    espera.then((_) {
       if (!mounted) {
         _asking = false;
         return;
       }
-      final ahora = widget.store.pendingChoice;
-      if (ahora == null) {
+      if (widget.store.pendingChoice == null) {
         _asking = false;
         return;
       }
       Sensory.instance.tick();
-      showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        barrierColor: sheetScrim(_theme.dark),
-        builder: (_) => ChoiceSheet(
-          options: ahora,
-          place: widget.store.habit.place,
+      _conBoton(
+        'constructor',
+        BuilderScreen.route(
+          store: widget.store,
           theme: _theme,
           onPick: (mark) => widget.store.chooseWork(mark.id),
-          onLeave: widget.store.letThemDecide,
         ),
       ).whenComplete(() {
         _asking = false;
-        // Arrastrar la hoja hacia abajo también es cerrarla sin contestar, y
-        // no pasa por ningún botón. Si sigue sin contestarse, deciden ellos.
+        // Cerrar sin elegir es dejar que decidan ellos.
         widget.store.letThemDecide();
       });
     });
+  }
+
+  /// El maestro de obras, desde su taller o tocándolo a él en la plaza: cómo
+  /// va la obra y lo que ya se levantó.
+  void _openBuilder() {
+    _conBoton(
+      'constructor',
+      BuilderScreen.route(store: widget.store, theme: _theme),
+    );
   }
 
   /// Para no abrir dos hojas si caen dos piezas seguidas muy rápido.
@@ -638,7 +1041,7 @@ class _HomeScreenState extends State<HomeScreen>
           habit: h,
           theme: _theme,
           days: days,
-          onKeep: () => _showWhisper('Acá seguimos.'),
+          onKeep: () => _showWhisper(tr('Acá seguimos.', 'We keep going.')),
           // Lo mínimo que cuenta se escribe donde se escribe todo lo del
           // hábito, y no en una copia del campo dentro de esta hoja: hay una
           // sola manera de cambiarlo y está en un solo sitio.
@@ -647,6 +1050,59 @@ class _HomeScreenState extends State<HomeScreen>
           onDrop: _openHabits,
         ),
       ).whenComplete(() => _asking = false);
+    });
+  }
+
+  /// La pregunta de la primera semana: cada cuánto va este hábito.
+  ///
+  /// Una vez en la vida de cada hábito, y nunca el mismo día que la pregunta de
+  /// si seguimos: si las dos tocan a la vez, gana ésa, y ésta espera a la
+  /// próxima vez que se abra la app. Dos hojas seguidas al abrir son un
+  /// formulario.
+  void _askCadence() {
+    if (_asking) return;
+    final store = widget.store;
+    final h = store.habit;
+    if (!cadenceDue(h)) return;
+    _asking = true;
+    // Detrás del saludo, igual que la otra pregunta.
+    Future.delayed(const Duration(milliseconds: 3200), () async {
+      if (!mounted || store.habit != h) {
+        _asking = false;
+        return;
+      }
+      // Primero el aviso, en el medio: se puede decir que ahora no, y
+      // entonces se vuelve a avisar mañana. Tocar fuera es lo mismo.
+      final seguir = await showDialog<bool>(
+        context: context,
+        barrierColor: sheetScrim(_theme.dark),
+        builder: (_) => CadenceIntro(habit: h, theme: _theme),
+      );
+      if (!mounted) return;
+      if (seguir != true) {
+        store.cadenceLater(h);
+        _asking = false;
+        return;
+      }
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        barrierColor: sheetScrim(_theme.dark),
+        builder: (_) => CadenceSheet(
+          habit: h,
+          theme: _theme,
+          onPick: (n) {
+            store.setCadence(h, n);
+            _showWhisper(
+              tr('Anotado: ${cadenceSaid(n)}.', 'Noted: ${cadenceSaid(n)}.'),
+            );
+          },
+        ),
+      );
+      // Cerrada sin contestar: como un «ahora no».
+      if (h.perWeek == null) store.cadenceLater(h);
+      _asking = false;
     });
   }
 
@@ -663,7 +1119,10 @@ class _HomeScreenState extends State<HomeScreen>
         onRest: (until) {
           widget.store.rest(h, until);
           _showWhisper(
-            'El pueblo duerme. Volvé cuando puedas: no cuenta ningún día.',
+            tr(
+              'El pueblo duerme. Volvé cuando puedas: no cuenta ningún día.',
+              'The town is asleep. Come back when you can: no day counts.',
+            ),
             duration: const Duration(seconds: 5),
           );
         },
@@ -684,24 +1143,9 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  /// El atril de este pueblo, desde el botón.
-  void _openOwnBook() => _openBook(widget.store.active);
-
-  /// El atril de un pueblo: su libro de leyendas.
-  void _openBook(int town) {
-    final store = widget.store;
-    if (town < 0 || town >= store.habits.length) return;
-    Navigator.of(
-      context,
-    ).push(LegendsBook.route(habit: store.habits[town], theme: _theme));
-  }
-
   // ------------------------------------------------------------- el vuelo
 
-  late final AnimationController _flight = AnimationController(
-    vsync: this,
-    duration: CloudFlight.span,
-  );
+  late final AnimationController _flight;
   bool _flying = false;
 
   /// Subir al valle: despegar, taparse con nubes, y aparecer arriba.
@@ -711,7 +1155,13 @@ class _HomeScreenState extends State<HomeScreen>
   /// asunto. Pedirlo de las dos maneras tiene que llevar al mismo sitio por el
   /// mismo camino.
   void _flyToValley() {
-    if (_flying || !_wall.hasValley || _wall.aloft) return;
+    // Ya arriba, el mismo botón baja al pueblo del que se salió.
+    if (!_flying && _wall.aloft) {
+      Sensory.instance.tick();
+      _wall.frameTown();
+      return;
+    }
+    if (_flying || !_wall.hasValley) return;
     // El cartel del pueblo se va con el pueblo.
     //
     // Aparece en mitad de la pantalla al llegar a uno y dura dos segundos y
@@ -747,6 +1197,48 @@ class _HomeScreenState extends State<HomeScreen>
       backgroundColor: Colors.transparent,
       barrierColor: sheetScrim(_theme.dark),
       builder: (_) => SettingsSheet(store: widget.store, theme: _theme),
+    );
+  }
+}
+
+/// El botón de probar una actividad, debajo de la ficha de quien se sigue.
+///
+/// Es para revisar las actividades en un pueblo de verdad —con sus calles,
+/// su agua y su luz— y no sólo en el expositor. Sin caja, como la ficha:
+/// un renglón con borde fino.
+class _TryButton extends StatelessWidget {
+  const _TryButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.7)),
+          color: const Color(0x33000000),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.play_arrow_rounded, size: 16, color: Colors.white),
+            const SizedBox(width: 4),
+            Text(
+              tr('Probar una actividad', 'Try an activity'),
+              style: const TextStyle(
+                fontFamily: 'Chronicle',
+                fontSize: 12,
+                color: Colors.white,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 
 import '../core/math3.dart';
@@ -11,6 +13,7 @@ import '../engine/tones.dart';
 import '../engine/town.dart';
 import '../fx/effects.dart';
 import '../fx/sensory.dart';
+import '../l10n/lang.dart';
 import 'style.dart';
 
 /// La única vez que esta app te pregunta algo.
@@ -22,158 +25,177 @@ import 'style.dart';
 /// app que se abandona.
 ///
 /// Pero cada varias semanas, cuando toca empezar una obra grande, el pueblo
-/// levanta la vista y pregunta. Dos obras que le tocaban igual de pronto; la
-/// que no salga no se pierde, encabeza la lista de la próxima vez. Así que no
-/// hay manera de elegir mal, que es lo que permite que la pregunta no dé
-/// pereza: no estás optimizando nada, estás decidiendo en qué orden quieres
-/// ver crecer tu propio valle.
+/// levanta la vista y pregunta. Dos obras sorteadas de entre las que le tocan
+/// pronto; la que dejás no se pierde del catálogo, pero tampoco es la de la
+/// próxima vez — puede volver a salir y puede que no. Eso es lo que hace que
+/// sea una pregunta y no un orden: con la regla vieja las dos se construían
+/// igual, una detrás de la otra, y elegir no decidía nada.
 ///
 /// Y se puede cerrar sin contestar. Entonces deciden ellos, que es lo que
 /// hacían antes de que se pudiera elegir.
-class ChoiceSheet extends StatefulWidget {
+class ChoiceSheet extends StatelessWidget {
   const ChoiceSheet({
     super.key,
     required this.options,
     required this.place,
     required this.theme,
     required this.onPick,
-    required this.onLeave,
   });
 
   final List<Landmark> options;
   final TownCharacter place;
   final UiTheme theme;
+
+  /// Contestar. Tocar una obra **es** elegirla: la tarjeta se cierra y se
+  /// empieza. No hay paso de confirmar, y no lo hay a propósito — señalar una
+  /// y luego decir que sí es decir dos veces lo mismo, y de las dos la
+  /// segunda no añade nada: lo que se elige es una de dos cosas dibujadas, no
+  /// un formulario.
   final void Function(Landmark) onPick;
 
-  /// Cerrar sin contestar. No es «luego lo pregunto otra vez»: es que deciden
-  /// ellos, ahora, lo que habrían decidido solos.
-  final VoidCallback onLeave;
-
-  @override
-  State<ChoiceSheet> createState() => _ChoiceSheetState();
-}
-
-class _ChoiceSheetState extends State<ChoiceSheet> {
-  /// Cuál está señalada. Ninguna hasta que se toca una: la hoja no llega con
-  /// una respuesta ya puesta, porque entonces la de al lado tendría que
-  /// ganarle a algo y no es lo que pasa — las dos empiezan iguales.
-  int? _at;
-
-  void _tap(int i) {
-    Sensory.instance.tick();
-    setState(() => _at = i);
-  }
-
+  /// Cerrar sin contestar se hace tocando fuera, que es como se cierra
+  /// cualquier cosa que aparece en medio de la pantalla. Entonces deciden
+  /// ellos, y de eso se encarga quien abrió la tarjeta: ella no tiene botón
+  /// de irse.
   @override
   Widget build(BuildContext context) {
-    final t = widget.theme;
-    return Frosted(
-      theme: t,
-      strong: true,
-      radius: 30,
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 22),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 38,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: t.fg.withValues(alpha: 0.22),
-                  borderRadius: BorderRadius.circular(2),
-                ),
+    final t = theme;
+    final velo = SheetInk.of(t);
+    final alto = MediaQuery.of(context).size.height;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: 440, maxHeight: alto * 0.84),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(26),
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(
+                sigmaX: velo.bruma,
+                sigmaY: velo.bruma,
               ),
-            ),
-            const SizedBox(height: 16),
-            Text('EL PUEBLO PREGUNTA', style: t.label),
-            const SizedBox(height: 10),
-            Text('¿Qué levantamos ahora?', style: t.title),
-            const SizedBox(height: 6),
-            Text(
-              'Las dos están listas para empezar. La que no elijas será la '
-              'primera la próxima vez.',
-              style: t.bodySoft.copyWith(fontSize: 12.5, height: 1.4),
-            ),
-            const SizedBox(height: 16),
-            for (var i = 0; i < widget.options.length; i++) ...[
-              if (i > 0) const SizedBox(height: 10),
-              _Option(
-                mark: widget.options[i],
-                place: widget.place,
-                theme: t,
-                chosen: _at == i,
-                onTap: () => _tap(i),
-              ),
-            ],
-            const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: _at == null
-                    ? null
-                    : () {
-                        widget.onPick(widget.options[_at!]);
-                        Navigator.of(context).pop();
-                      },
-                style: FilledButton.styleFrom(
-                  backgroundColor: t.accent.withValues(alpha: 0.85),
-                  foregroundColor: t.dark ? Colors.black : Colors.white,
-                  disabledBackgroundColor: t.fg.withValues(alpha: 0.10),
-                  disabledForegroundColor: t.fgFaint,
-                  padding: const EdgeInsets.symmetric(vertical: 15),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+              // **Material, aunque no se vea ninguno.** Un `showDialog` pone
+              // lo suyo en el pasillo de rutas, fuera del `Scaffold`, y ahí
+              // arriba no hay ningún `Material` del que heredar tipografía.
+              // Flutter entonces escribe con su letra de emergencia: negrita
+              // monoespaciada y subrayada en amarillo doble. Salía así en el
+              // teléfono —toda la tarjeta subrayada de amarillo— mientras que
+              // en el resto de la app no, porque el resto vive dentro de un
+              // `Scaffold`. Transparente: no pinta nada, sólo pone letra.
+              child: Material(
+                type: MaterialType.transparency,
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(14, 18, 14, 14),
+                  decoration: BoxDecoration(
+                    color: velo.tinte.withValues(alpha: velo.tapa),
+                    borderRadius: BorderRadius.circular(26),
+                    border: Border.all(color: velo.canto),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // La pregunta, y nada más que la pregunta. Tenía encima
+                      // un rótulo —«EL PUEBLO PREGUNTA»— y debajo un párrafo
+                      // explicando las reglas, y las dos cosas sobraban: lo
+                      // que hay que hacer se ve.
+                      //
+                      // Y corta: «¿Qué levantamos ahora?» partía en dos
+                      // renglones en un teléfono estrecho, y dos renglones de
+                      // título encima de dos dibujos ocupan el sitio de los
+                      // dibujos. Tres palabras caben siempre.
+                      //
+                      // Y encogida antes que partida: en un teléfono de 320
+                      // puntos con la letra ancha del sistema no hay sitio ni
+                      // para tres palabras, y un título medio punto más chico
+                      // se lee igual — uno cortado con puntos suspensivos, no.
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            tr('¿Qué construir?', 'What to build?'),
+                            maxLines: 1,
+                            softWrap: false,
+                            style: t.title.copyWith(
+                              color: velo.cuerpo,
+                              shadows: velo.aliento,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          // Las dos columnas, de la misma altura aunque una
+                          // tenga el doble de texto. Sin esto, la del hito de
+                          // nombre corto acaba a media tarjeta y la otra sigue
+                          // hasta abajo, y lo que se lee es que una de las dos
+                          // importa menos.
+                          child: IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (var i = 0; i < options.length; i++) ...[
+                                  if (i > 0) const SizedBox(width: 10),
+                                  Expanded(
+                                    child: _Option(
+                                      mark: options[i],
+                                      place: place,
+                                      theme: t,
+                                      ink: velo,
+                                      onTap: () {
+                                        Sensory.instance.tick();
+                                        onPick(options[i]);
+                                        Navigator.of(context).pop();
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                child: Text(
-                  _at == null
-                      ? 'Elegí una'
-                      : 'Que empiecen: ${widget.options[_at!].name}',
-                ),
               ),
             ),
-            const SizedBox(height: 8),
-            Center(
-              child: TextButton(
-                onPressed: () {
-                  widget.onLeave();
-                  Navigator.of(context).pop();
-                },
-                child: Text(
-                  'Que decidan ellos',
-                  style: t.bodySoft.copyWith(fontSize: 12.5),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// Una de las dos, con la obra dibujada.
+/// Una de las dos, con la obra dibujada **en grande y arriba**.
 ///
 /// Dibujada y no descrita: son ciento y pico obras y sus nombres no siempre
 /// dicen mucho —«atarazana», «lonja»— y lo que se está decidiendo es qué
 /// quiere uno ver en su valle, que es una cosa que se decide mirando. Sale del
 /// mismo render que el pueblo, con el mismo sol de ahora mismo.
+///
+/// En columna y no en fila: el retrato era una miniatura de ochenta y dos
+/// píxeles al lado de un párrafo, o sea un icono. Puesto arriba y del ancho de
+/// su columna mide el doble, y a ese tamaño ya se distingue una ermita de una
+/// atalaya, que es de lo que iba la pregunta.
 class _Option extends StatelessWidget {
   const _Option({
     required this.mark,
     required this.place,
     required this.theme,
-    required this.chosen,
+    required this.ink,
     required this.onTap,
   });
 
   final Landmark mark;
   final TownCharacter place;
   final UiTheme theme;
-  final bool chosen;
+  final SheetInk ink;
+
+  /// Tocar aquí es elegir esta obra. No hay estado de «señalada» porque no
+  /// hay nada después que confirmar.
   final VoidCallback onTap;
 
   @override
@@ -182,72 +204,71 @@ class _Option extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 170),
-        curve: Curves.easeOut,
+      child: Container(
         decoration: BoxDecoration(
-          color: t.fg.withValues(alpha: chosen ? 0.10 : 0.04),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: chosen ? t.accent.withValues(alpha: 0.85) : t.stroke,
-            width: chosen ? 1.6 : 1,
-          ),
+          color: ink.tinte.withValues(alpha: 0.38),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: ink.canto),
         ),
-        padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
-        child: Row(
+        padding: const EdgeInsets.all(6),
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: 82,
-              height: 82,
+            // Más alto que ancho: casi todo lo que se ofrece aquí es una
+            // torre, una nave o una tapia con algo dentro, y encuadrarlo en
+            // un cuadrado deja aire arriba y abajo en vez de obra.
+            AspectRatio(
+              aspectRatio: 0.92,
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(11),
                 child: CustomPaint(
                   painter: WorkPortrait(
                     mark: mark,
                     place: place,
                     palette: t.palette,
                   ),
-                  size: const Size(82, 82),
+                  size: Size.infinite,
                 ),
               ),
             ),
-            const SizedBox(width: 13),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          mark.name,
-                          style: t.body.copyWith(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        '${mark.cost}',
-                        style: t.body.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: chosen ? t.accent : t.fgSoft,
-                        ),
-                      ),
-                      const SizedBox(width: 3),
-                      Text(
-                        mark.cost == 1 ? 'pieza' : 'piezas',
-                        style: t.bodySoft.copyWith(fontSize: 11),
-                      ),
-                    ],
+            const SizedBox(height: 10),
+            Text(
+              mark.name,
+              style: t.body.copyWith(
+                fontWeight: FontWeight.w600,
+                fontSize: 15,
+                height: 1.2,
+                color: ink.cuerpo,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Row(
+              children: [
+                Text(
+                  '${mark.cost}',
+                  style: t.body.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: ink.suave,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    mark.blurb,
-                    style: t.bodySoft.copyWith(fontSize: 12, height: 1.35),
-                  ),
-                ],
+                ),
+                const SizedBox(width: 3),
+                Text(
+                  mark.cost == 1
+                      ? tr('pieza', 'piece')
+                      : tr('piezas', 'pieces'),
+                  style: t.bodySoft.copyWith(fontSize: 11, color: ink.tenue),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              mark.blurb,
+              style: t.bodySoft.copyWith(
+                fontSize: 11.5,
+                height: 1.35,
+                color: ink.suave,
               ),
             ),
           ],
@@ -267,11 +288,16 @@ class WorkPortrait extends CustomPainter {
     required this.mark,
     required this.place,
     required this.palette,
+    this.silhouette = false,
   });
 
   final Landmark mark;
   final TownCharacter place;
   final Palette palette;
+
+  /// En negro, como la figurita que falta: la silueta y nada más, sobre un
+  /// prado apagado. Para el álbum del constructor.
+  final bool silhouette;
 
   /// Desde dónde se mira una obra para que entre entera en un cuadrado de
   /// [size].
@@ -311,8 +337,35 @@ class WorkPortrait extends CustomPainter {
     return cam;
   }
 
+  /// Los retratos ya pintados, grabados: pintar uno es levantar la obra
+  /// entera y ordenar cada cara, y el álbum del constructor tiene una docena
+  /// en pantalla. Grabado, volver a ponerlo es copiarlo. Es lo que hacía que
+  /// entrar a ver al constructor se trabara.
+  static final Map<(String, int, double, bool, double, double), ui.Picture>
+  _grabados = {};
+
   @override
   void paint(Canvas canvas, Size size) {
+    final llave = (
+      mark.id,
+      place.order,
+      palette.hour,
+      silhouette,
+      size.width,
+      size.height,
+    );
+    var grabado = _grabados[llave];
+    if (grabado == null) {
+      final grabadora = ui.PictureRecorder();
+      _pinta(Canvas(grabadora), size);
+      grabado = grabadora.endRecording();
+      if (_grabados.length > 80) _grabados.remove(_grabados.keys.first);
+      _grabados[llave] = grabado;
+    }
+    canvas.drawPicture(grabado);
+  }
+
+  void _pinta(Canvas canvas, Size size) {
     final layout = TownLayout.showcase(
       place,
       landmark: mark,
@@ -320,38 +373,55 @@ class WorkPortrait extends CustomPainter {
     );
     final cam = frame(layout, size);
 
-    canvas.drawRect(Offset.zero & size, Paint()..color = meadowTone(palette));
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..color = silhouette
+            ? Color.lerp(meadowTone(palette), const Color(0xFF1E1A16), 0.72)!
+            : meadowTone(palette),
+    );
+    if (silhouette) {
+      // Lo que se pinte, todo en negro: sólo queda la forma.
+      canvas.saveLayer(
+        Offset.zero & size,
+        Paint()
+          ..colorFilter = const ColorFilter.mode(
+            Color(0xFF14110E),
+            BlendMode.srcIn,
+          ),
+      );
+    }
     TownPainter(
       TownScene(
         placed: mark.cost,
         palette: palette,
         camera: cam,
-        integrity: 1,
         time: 0,
         hourOfDay: palette.hour,
         effects: EffectSystem(),
-        labelledBricks: const {},
         budget: 4000,
         towns: [
           TownEntry(
             layout: layout,
             name: mark.name,
             symbol: place.symbol,
-            integrity: 1,
             placed: mark.cost,
           ),
         ],
         active: 0,
         labels: false,
+        backdrop: !silhouette,
       ),
       // Un retrato no se toca, así que el mapa que sale no lo lee nadie.
       TouchMap(),
     ).paint(canvas, size);
+    if (silhouette) canvas.restore();
   }
 
   @override
   bool shouldRepaint(WorkPortrait old) =>
       old.mark.id != mark.id ||
       old.place.order != place.order ||
-      old.palette.hour != palette.hour;
+      old.palette.hour != palette.hour ||
+      old.silhouette != silhouette;
 }

@@ -15,14 +15,27 @@ class OrbitCamera {
   static const double maxPitch = 1.50; // ~86 degrees: top-down, never below
   static const double minDistance = 2.2;
 
-  /// Far enough back to hold the whole valley in one frame: seis pueblos en un
-  /// anillo de ciento veinticuatro, cada uno con su radio.
+  /// Lo más lejos que se pone la cámara para mirar **un pueblo**.
   ///
-  /// Subió de seiscientos veinte cuando el anillo pasó de setenta y ocho a
-  /// ciento veinticuatro. Con el tope viejo el valle entero ya no entraba, y
-  /// lo que hacía la cámara era irse al tope y dejar dos pueblos fuera del
+  /// Es el tope con el que se encuadra uno al entrar (`radio × 1.9`, de nueve a
+  /// esto), así que es también la frontera entre las dos maneras de mirar que
+  /// tiene la app: más cerca estás en un pueblo, más lejos estás en el valle
+  /// mirando varios. Lo usan los dos lados —quien encuadra y quien decide si
+  /// los muebles de la plaza se pueden tocar— y por eso vive aquí: con el
+  /// número escrito dos veces, el día que uno cambie el otro se queda viejo y
+  /// nadie se entera.
+  static const double townFraming = 60.0;
+
+  /// Far enough back to hold the whole valley in one frame: quince pueblos,
+  /// el segundo anillo a doscientos treinta, cada uno con su radio, vistos
+  /// desde cualquier lado y desde el pueblo de más afuera.
+  ///
+  /// Subió de seiscientos veinte a novecientos ochenta cuando el anillo pasó
+  /// de setenta y ocho a ciento veinticuatro, y de ahí a esto cuando el valle
+  /// pasó de seis pueblos a quince. Con un tope corto el valle entero no
+  /// entra, y lo que hace la cámara es irse al tope y dejar pueblos fuera del
   /// cuadro sin decir nada.
-  static const double maxDistance = 980.0;
+  static const double maxDistance = 2600.0;
 
   /// Where the camera is looking, on the wall axis.
   double travel = 0;
@@ -115,7 +128,7 @@ class OrbitCamera {
     if (!animate) travel = travelTarget;
   }
 
-  /// Frames the whole wall, used by the "ver toda la muralla" button.
+  /// Encuadra el pueblo entero, de punta a punta.
   void frameAll() {
     travelTarget = wallLength / 2;
     distanceTarget = clampD(
@@ -134,8 +147,11 @@ class OrbitCamera {
   double _nearest(double current, double want) =>
       current + angleDelta(current, want);
 
-  void step(double dt) {
-    final k = 1 - math.exp(-dt * 7.5);
+  /// Acerca la cámara a sus objetivos. [rate] es lo rápido que llega: el de
+  /// siempre sigue al dedo casi al instante, y uno bajo es un planeo — el que
+  /// hace la cámara al bajar al pueblo recién fundado.
+  void step(double dt, {double rate = 7.5}) {
+    final k = 1 - math.exp(-dt * rate);
     travel += (travelTarget - travel) * k;
     focusY += (focusYTarget - focusY) * k;
     focusZ += (focusZTarget - focusZ) * k;
@@ -238,13 +254,36 @@ class OrbitCamera {
       cy: height / 2,
     );
   }
+}
 
-  /// How far along the wall stones are drawn one by one. Set each frame from
-  /// the stone density and the detail budget, so the budget is spent on a
-  /// continuous stretch of wall rather than being scattered thinly over one
-  /// that is far too long for it.
-  double detailRadius = 20;
+/// La toma en la que la primera vez le pasa el valle al pueblo.
+///
+/// La pantalla de las preguntas y el pueblo pintan el mismo valle con el mismo
+/// pintor, así que para que el paso de una a otra no se note basta con que la
+/// última toma de la primera sea la primera del segundo: las preguntas bajan
+/// hasta acá, y el pueblo arranca acá y sigue bajando mientras sube la plaza.
+class HandoffShot {
+  const HandoffShot._();
 
-  /// How far the stones carry on as plain blocks past the detailed band.
-  double coarseRadius = 60;
+  static const double yaw = 0.62;
+  static const double pitch = 0.24;
+  static const double distance = 27.0;
+  static const double focusY = 1.8;
+
+  /// Pone una cámara exactamente en la toma, sin planeo.
+  static void apply(OrbitCamera c) {
+    c
+      ..travel = 0
+      ..travelTarget = 0
+      ..focusZ = 0
+      ..focusZTarget = 0
+      ..yaw = yaw
+      ..yawTarget = yaw
+      ..pitch = pitch
+      ..pitchTarget = pitch
+      ..distance = distance
+      ..distanceTarget = distance
+      ..focusY = focusY
+      ..focusYTarget = focusY;
+  }
 }

@@ -11,9 +11,14 @@ import '../engine/camera.dart';
 import '../engine/palette.dart';
 import '../engine/shooting_star.dart';
 import '../engine/sigils.dart';
+import '../engine/solids.dart';
 import '../engine/star_draw.dart';
 import '../engine/tones.dart';
+import '../engine/town.dart';
+import '../fx/sensory.dart';
+import '../l10n/lang.dart';
 import '../model/board_seen.dart';
+import '../model/board_slots.dart';
 import '../model/habit.dart';
 import '../model/notice.dart';
 import 'paper_ink.dart';
@@ -47,6 +52,36 @@ class BoardMotion {
 
   /// Cuánta ayuda se está enseñando. Se apaga sola en cuanto alguien toca.
   double hint = 1;
+
+  /// Qué papel lleva la mano, o null.
+  ///
+  /// Mientras dura, ese papel no se dibuja donde está clavado sino donde lo
+  /// lleva el dedo, y nada de lo guardado se toca: el hueco nuevo se escribe
+  /// al soltarlo. Rehacer el plano en cada fotograma obligaría a volver a
+  /// maquetar el texto de las diez hojas sesenta veces por segundo.
+  int? grab;
+
+  /// Adónde va: el sitio del hueco sobre el que está ahora mismo.
+  double grabX = 0, grabY = 0;
+
+  /// Cuánto ha despegado de la madera, de 0 a 1. Es lo que hace que se note
+  /// que está en la mano y no clavado.
+  double grabK = 0;
+
+  /// Sobre qué hueco está, o -1.
+  ///
+  /// Aquí dentro y no en el estado de la pantalla, por la misma razón que todo
+  /// lo demás de esta clase: el pintor se construye una vez por `build` y se
+  /// pinta sesenta veces por segundo. Estuvo fuera media hora y el resultado
+  /// era exactamente lo que este comentario avisa — la tiza se quedaba
+  /// marcando el hueco del que salió el papel mientras el papel ya iba por
+  /// otro, porque uno lo leía en vivo y el otro copiado.
+  int over = -1;
+
+  /// Los huecos donde se puede clavar la nota que espera abajo, y sobre cuál
+  /// está ahora. Vacío cuando no hay ninguna esperando.
+  Set<int> place = const {};
+  int placeOver = -1;
 }
 
 /// El tablón de la plaza, de cerca y en tres dimensiones.
@@ -78,13 +113,67 @@ class BoardScene extends StatefulWidget {
     required this.hourOfDay,
     required this.onLeave,
     this.onUnpin,
+    this.onEdit,
+    this.onMove,
+    this.offer,
     this.letra = 0,
     this.motion,
+    this.pending,
+    this.placeable = const {},
+    this.onPlace,
+    this.onEditPending,
+    this.lookAt,
+    this.reading,
   });
+
+  /// Si hay una nota descolgada y abierta para leer. Lo escribe la escena en
+  /// cada fotograma; quien la usa —el botón de clavar una nota— se apaga
+  /// mientras se lee, que clavar otra encima de la que se está leyendo no
+  /// tiene sentido.
+  final ValueNotifier<bool>? reading;
+
+  /// Entrar mirando ese hueco, de frente y sin el paseo de llegada: es lo que
+  /// se ve al clavar una nota tuya, que rehace la escena. Sin esto, la nota
+  /// recién clavada se quedaba fuera del cuadro y el tablón volvía a llegar
+  /// desde un lado, como si acabaras de abrirlo.
+  final int? lookAt;
+
+  /// La nota tuya recién escrita que todavía no tiene sitio. Espera abajo del
+  /// tablón, temblando, hasta que se la lleva a uno de los huecos verdes.
+  final Notice? pending;
+
+  /// Dónde se puede clavar [pending].
+  final Set<int> placeable;
+
+  /// Clavarla en ese hueco.
+  final void Function(int slot)? onPlace;
+
+  /// Tocarla mientras espera: volver a escribirla.
+  final VoidCallback? onEditPending;
 
   /// Quitar del tablón una nota tuya, por lo que dice. Nulo cuando el tablón
   /// es de sólo lectura — el de mentira de los ajustes.
   final void Function(String said)? onUnpin;
+
+  /// Volver a escribir una nota tuya. Nulo en el tablón de sólo lectura.
+  final void Function(Notice said)? onEdit;
+
+  /// Lo que se puede hacer con la nota que está descolgada, si se puede hacer
+  /// algo: una palabra y lo que pasa al tocarla.
+  ///
+  /// Hay dos notas con las que se puede hacer algo, y las dos piden lo mismo:
+  /// que la decisión se tome donde se leyó. La del plan que falta ofrece
+  /// escribirlo; la que dice que dos hábitos van juntos ofrece firmarlo como
+  /// regla. Sin esto habría que salir del tablón, buscar la hoja del hábito y
+  /// acordarse de lo que decía el papel, que es la manera de que no se haga
+  /// nunca.
+  ///
+  /// Nulo —o devolviendo nulo— deja el papel como estaba: leerlo y ya.
+  final (String, VoidCallback)? Function(Notice said)? offer;
+
+  /// Llevar un papel a otro hueco. Nulo en el tablón de mentira de los
+  /// ajustes, que no tiene dónde guardar el sitio.
+  final void Function(int paper, int slot)? onMove;
 
   /// Para los tests: el objeto que se mueve, para poder mirarlo desde fuera.
   final BoardMotion? motion;
@@ -132,12 +221,21 @@ class _BoardSceneState extends State<BoardScene>
   @override
   void didUpdateWidget(BoardScene old) {
     super.didUpdateWidget(old);
+    // La nota que espera sitio tiembla, y una escena quieta tiene el reloj
+    // parado: sin despertarla, aparecía en el medio y ahí se quedaba.
+    if (!identical(old.pending, widget.pending)) _wake();
     if (!identical(old.plan, widget.plan) || old.letra != widget.letra) {
       _ink = _entintar();
       _m.open = null;
       _m.openK = 0;
-      _cam.distanceTarget = widget.plan.readDistance(_size);
-      _clampCam();
+      // La cámara sólo vuelve a su sitio cuando cambió **lo que hay**: una
+      // nota clavada o quitada es un tablón nuevo y conviene volver a verlo
+      // entero. Cambiar dos papeles de sitio no lo es, y devolver la cámara
+      // ahí sería llevarte al otro lado del tablón justo después de soltar.
+      if (old.plan.papers.length != widget.plan.papers.length) {
+        _cam.distanceTarget = widget.plan.readDistance(_size);
+        _clampCam();
+      }
       _wake();
     }
   }
@@ -159,8 +257,8 @@ class _BoardSceneState extends State<BoardScene>
       // Se llega de lado y la cámara se endereza sola: es lo único que hace
       // en tres dimensiones por su cuenta, y es lo que dice de una vez que
       // esto es un sitio y no una lámina. A partir de ahí no vuelve a girar.
-      ..yaw = 0.62
-      ..pitch = 0.26
+      ..yaw = widget.lookAt == null ? 0.62 : 0
+      ..pitch = widget.lookAt == null ? 0.26 : 0
       ..distance = 9.0
       ..yawTarget = 0
       ..pitchTarget = 0;
@@ -178,9 +276,15 @@ class _BoardSceneState extends State<BoardScene>
     final dt = ((now - _last).inMicroseconds / 1e6).clamp(0.0, 0.05);
     _last = now;
     if (dt <= 0) return;
+    _alBorde(dt);
     _cam.step(dt);
     final quiere = _m.held ? 1.0 : 0.0;
     _m.openK += (quiere - _m.openK) * (1 - math.exp(-dt * 9.0));
+    // Despegar de la madera y volver a ella. Más rápido que descolgar, que es
+    // un viaje: esto es levantar la mano.
+    final enMano = _m.grab != null ? 1.0 : 0.0;
+    _m.grabK += (enMano - _m.grabK) * (1 - math.exp(-dt * 14.0));
+    if (_m.grab == null && _m.grabK < 0.004) _m.grabK = 0;
     if (!_m.held && _m.openK < 0.004) {
       _m.openK = 0;
       _m.open = null;
@@ -210,6 +314,7 @@ class _BoardSceneState extends State<BoardScene>
     }
     _m.clock += dt;
     if (_m.hint > 0) _m.hint = math.max(0, _m.hint - dt * 0.32);
+    widget.reading?.value = _leyendo != null;
     _frame.value++;
     // Un tablón quieto no tiene por qué pintarse sesenta veces por segundo.
     // Se para solo cuando la cámara llega a donde iba, y lo despierta el
@@ -225,14 +330,62 @@ class _BoardSceneState extends State<BoardScene>
         (c.pitch - c.pitchTarget).abs() < 1e-4 &&
         (c.distance - c.distanceTarget).abs() < 1e-4 &&
         ((_m.held ? 1.0 : 0.0) - _m.openK).abs() < 1e-3 &&
+        ((_m.grab != null ? 1.0 : 0.0) - _m.grabK).abs() < 1e-3 &&
         _m.leaves <= 0 &&
-        _m.hint <= 0;
+        _m.hint <= 0 &&
+        // Con una nota en la mano puede tener que correrse solo hacia un filo.
+        _m.grab == null &&
+        // La nota que espera sitio tiembla: mientras está, no se para.
+        widget.pending == null;
   }
 
   void _wake() {
     if (!_ticker.isActive) {
       _last = Duration.zero;
       _ticker.start();
+    }
+  }
+
+  /// Dónde está el dedo que lleva una nota del tablón a otro hueco.
+  Offset? _dedo;
+
+  /// **Con una nota en la mano, cerca de un filo, el tablón se corre solo.**
+  ///
+  /// Si no, los huecos que quedan fuera del cuadro no se podrían alcanzar
+  /// sin soltar la nota. Se corre mientras el dedo esté ahí, aunque no se
+  /// mueva —antes sólo se corría con cada movimiento, y había que menear el
+  /// dedo contra el borde—, y más rápido cuanto más pegado al filo. Vale
+  /// igual para mover una nota clavada que para clavar una nueva.
+  void _alBorde(double dt) {
+    final enMano = _m.grab != null;
+    final dedo = enMano ? _dedo : _pendAt;
+    if (dedo == null || _size.width <= 0) return;
+    final borde = _size.width * 0.16;
+    var empuje = 0.0;
+    if (dedo.dx < borde) {
+      empuje = -(1 - dedo.dx / borde);
+    } else if (dedo.dx > _size.width - borde) {
+      empuje = (dedo.dx - (_size.width - borde)) / borde;
+    }
+    if (empuje == 0) return;
+    empuje = clampD(empuje, -1, 1);
+    final tope = widget.plan.panLimit(_size, _cam.distanceTarget);
+    final antes = _cam.travelTarget;
+    _cam.travelTarget = clampD(
+      _cam.travelTarget + empuje * empuje.abs() * _cam.distance * 0.9 * dt,
+      -tope,
+      tope,
+    );
+    if (_cam.travelTarget == antes) return;
+    // Y el hueco al que apunta cambia con lo que se corrió.
+    if (enMano) {
+      _hover(_nearestSlot(dedo));
+    } else {
+      final k = _huecoCerca(dedo);
+      if (k != _m.placeOver) {
+        _m.placeOver = k;
+        if (k >= 0) Sensory.instance.tick();
+      }
     }
   }
 
@@ -302,6 +455,17 @@ class _BoardSceneState extends State<BoardScene>
   void _tap(Offset at) {
     if (_m.leaves > 0) return;
     _wake();
+    // Con una nota esperando sitio, tocar un hueco verde la clava ahí: lo
+    // mismo que llevarla con el dedo, para quien no sabe que se arrastra o
+    // no quiere arrastrar.
+    if (widget.pending != null && !_m.held) {
+      final k = _huecoBajo(at);
+      if (k >= 0) {
+        Sensory.instance.press();
+        widget.onPlace?.call(k);
+        return;
+      }
+    }
     // Con una nota sujeta, lo único que hace un toque es devolverla. Aunque
     // caiga encima de otra: cambiar de una a otra sin pasar por el tablón se
     // saltaba las dos animaciones y parecía un corte de película.
@@ -331,6 +495,82 @@ class _BoardSceneState extends State<BoardScene>
     _irse();
   }
 
+  // ------------------------------------------------------ llevarlo a otro sitio
+
+  /// Sobre qué hueco está el dedo ahora mismo.
+  ///
+  /// El más cercano en pantalla, y no «el que esté debajo»: entre dos huecos
+  /// hay madera, y un arrastre que suelta el papel sólo cuando el dedo acierta
+  /// dentro de un rectángulo se siente roto justo en los bordes, que es donde
+  /// uno apunta cuando quiere meter algo entre dos.
+  int _nearestSlot(Offset at) {
+    final p = _projector();
+    var mejor = 0;
+    var cerca = double.infinity;
+    for (var k = 0; k < BoardPlan.capacity; k++) {
+      final (cx, cy) = BoardPlan.spotOf(k, 0);
+      final c = p.cameraOf(V3(cx, cy, BoardPlan.plankDepth));
+      if (c.z <= p.near) continue;
+      final d = (Offset(p.screenX(c.x, c.z), p.screenY(c.y, c.z)) - at)
+          .distanceSquared;
+      if (d < cerca) {
+        cerca = d;
+        mejor = k;
+      }
+    }
+    return mejor;
+  }
+
+  /// Poner el papel que lleva la mano sobre el hueco [slot].
+  void _hover(int slot) {
+    final i = _m.grab;
+    if (i == null) return;
+    final (cx, cy) = BoardPlan.spotOf(
+      slot,
+      stableHash(noticeId(widget.plan.papers[i].notice)),
+    );
+    if (_m.over != slot) {
+      _m.over = slot;
+      Sensory.instance.tick();
+    }
+    _m.grabX = cx;
+    _m.grabY = cy;
+    _wake();
+  }
+
+  void _levantar(Offset at) {
+    if (_m.leaves > 0 || _m.held || widget.onMove == null) return;
+    final p = _projector();
+    final plan = widget.plan;
+    for (var i = 0; i < plan.papers.length; i++) {
+      final q = projectQuad(p, plan.papers[i].cornersAt(0));
+      if (q == null || !insideQuad(q, at)) continue;
+      // De la última a la primera no: se prueba en orden y gana la primera que
+      // contiene el dedo, igual que al descolgar.
+      Sensory.instance.press();
+      _m.hint = 0;
+      setState(() {
+        _m.grab = i;
+        _m.over = -1;
+      });
+      _hover(_nearestSlot(at));
+      return;
+    }
+  }
+
+  void _soltar() {
+    _dedo = null;
+    final i = _m.grab;
+    if (i == null) return;
+    final slot = _m.over;
+    setState(() {
+      _m.grab = null;
+      _m.over = -1;
+    });
+    Sensory.instance.tick();
+    if (slot >= 0) widget.onMove?.call(i, slot);
+  }
+
   /// Empezar a irse. No hay vuelta atrás: la cámara se va y la pantalla se
   /// apaga hasta salir.
   void _irse() {
@@ -344,7 +584,7 @@ class _BoardSceneState extends State<BoardScene>
   bool _fuera = false;
 
   void _drag(ScaleUpdateDetails d) {
-    if (_m.leaves > 0) return;
+    if (_m.leaves > 0 || _m.grab != null) return;
     _m.hint = 0;
     _wake();
     if (d.pointerCount >= 2) {
@@ -385,26 +625,40 @@ class _BoardSceneState extends State<BoardScene>
               _cam.distanceTarget,
             );
             _cam.travel = _cam.travelTarget;
+            final mira = widget.lookAt;
+            if (mira != null) {
+              final tope = widget.plan.panLimit(size, _cam.distanceTarget);
+              _cam
+                ..distance = _cam.distanceTarget
+                ..travelTarget = clampD(
+                  BoardPlan.spotOf(mira, 0).$1,
+                  -tope,
+                  tope,
+                )
+                ..travel = _cam.travelTarget;
+            }
           }
         }
-        // Quitar la nota, sólo mientras hay una tuya descolgada.
-        //
-        // Aquí y no en el tablón: una nota se quita después de leerla, y para
-        // leerla hay que descolgarla. Un botón de quitar al lado de cada papel
-        // clavado sería un tablón con diez cruces encima.
-        final abierta = _m.open;
-        final quitar =
-            widget.onUnpin != null &&
-                abierta != null &&
-                _m.openK > 0.55 &&
-                abierta < widget.plan.papers.length &&
-                widget.plan.papers[abierta].notice.kind == NoticeKind.mine
-            ? widget.plan.papers[abierta].notice.said
-            : null;
-        return GestureDetector(
+        _m.place = widget.pending == null ? const {} : widget.placeable;
+        final escena = GestureDetector(
           behavior: HitTestBehavior.opaque,
           onScaleUpdate: _drag,
           onTapUp: (d) => _tap(d.localPosition),
+          // Mantener el dedo encima de un papel lo despega de la madera, y de
+          // ahí en adelante va donde va el dedo. Con mantener y no con
+          // arrastrar sin más: arrastrar ya es correr el tablón a los lados, y
+          // un tablón que se mueve o mueve un papel según dónde empezó el dedo
+          // es un tablón en el que no se puede confiar.
+          onLongPressStart: (d) {
+            _dedo = d.localPosition;
+            _levantar(d.localPosition);
+          },
+          onLongPressMoveUpdate: (d) {
+            _dedo = d.localPosition;
+            if (_m.grab != null) _hover(_nearestSlot(d.localPosition));
+          },
+          onLongPressEnd: (_) => _soltar(),
+          onLongPressCancel: _soltar,
           child: CustomPaint(
             size: Size.infinite,
             painter: BoardPainter(
@@ -427,39 +681,415 @@ class _BoardSceneState extends State<BoardScene>
               },
               repaint: _frame,
             ),
-            child: quitar == null
-                ? null
-                : SafeArea(
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 22),
-                        child: TextButton.icon(
-                          onPressed: () => widget.onUnpin!(quitar),
-                          icon: const Icon(Icons.delete_outline, size: 17),
-                          label: const Text('Quitarla del tablón'),
-                          style: TextButton.styleFrom(
-                            foregroundColor: Colors.white.withValues(
-                              alpha: 0.92,
-                            ),
-                            backgroundColor: Colors.black.withValues(
-                              alpha: 0.32,
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 10,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(24),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+            // Se mira en cada fotograma y no al construir: la escena sólo se
+            // reconstruye con un toque, y la hoja se descuelga sola después
+            // del toque. Mirado al construir, el botón aparecía recién con el
+            // toque siguiente —el de volver a colgarla—, que es justo cuando
+            // ya no hacía falta.
+            child: ValueListenableBuilder<int>(
+              valueListenable: _frame,
+              builder: (context, _, _) => _actions(),
+            ),
           ),
         );
+        if (widget.pending == null) return escena;
+        return Stack(
+          children: [
+            Positioned.fill(child: escena),
+            Positioned.fill(
+              child: ValueListenableBuilder<int>(
+                valueListenable: _frame,
+                builder: (context, _, _) => _esperando(size),
+              ),
+            ),
+          ],
+        );
       },
+    );
+  }
+
+  /// La nota que está descolgada y bastante abierta para poder leerla.
+  /// Todo lo que se ofrece sobre un papel sale de aquí, así que la condición
+  /// de «hay una hoja abierta» se escribe una vez.
+  Notice? get _leyendo {
+    final abierta = _m.open;
+    return abierta != null &&
+            _m.openK > 0.55 &&
+            abierta < widget.plan.papers.length
+        ? widget.plan.papers[abierta].notice
+        : null;
+  }
+
+  /// Lo que se puede hacer con la hoja que se está leyendo: quitarla, si es
+  /// tuya, o lo que ofrezca ella.
+  ///
+  /// Quitar va aquí y no en el tablón: una nota se quita después de leerla, y
+  /// para leerla hay que descolgarla. Un botón de quitar al lado de cada
+  /// papel clavado sería un tablón con diez cruces encima.
+  Widget _actions() {
+    final leyendo = _leyendo;
+    final quitar =
+        widget.onUnpin != null &&
+            leyendo != null &&
+            leyendo.kind == NoticeKind.mine
+        ? leyendo.said
+        : null;
+    // Y si no hay nada que quitar, lo que se pueda hacer con ella. Nunca las
+    // dos cosas a la vez: son la misma palabra en el mismo sitio.
+    final hacer = quitar != null || leyendo == null
+        ? null
+        : widget.offer?.call(leyendo);
+    if (quitar == null && hacer == null) return const SizedBox.shrink();
+    // Una tuya se puede, además, volver a escribir: las dos palabras juntas,
+    // del mismo estilo y separadas por un punto; editar a la derecha.
+    final editar = quitar != null && widget.onEdit != null ? leyendo : null;
+    return SafeArea(
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 26),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _Unpin(
+                word: quitar == null ? hacer!.$1 : tr('Quitarla', 'Remove it'),
+                onTap: quitar == null
+                    ? hacer!.$2
+                    : () => widget.onUnpin!(quitar),
+                k: _m.openK,
+              ),
+              if (editar != null) ...[
+                Opacity(
+                  opacity: ((_m.openK - 0.55) / 0.35).clamp(0.0, 1.0),
+                  child: Text(
+                    '·',
+                    style: TextStyle(
+                      color: const Color(0xFFF3EEE3).withValues(alpha: 0.7),
+                      fontSize: 14,
+                      shadows: const [
+                        Shadow(color: Color(0xCC000000), blurRadius: 12),
+                      ],
+                    ),
+                  ),
+                ),
+                _Unpin(
+                  word: tr('Editarla', 'Edit it'),
+                  onTap: () => widget.onEdit!(editar),
+                  k: _m.openK,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ------------------------------------------------- la nota que espera sitio
+
+  /// La tinta de la nota que espera, maquetada una vez.
+  PaperInk? _pendInk;
+  Notice? _pendDe;
+
+  /// Dónde está su centro mientras la lleva el dedo, y desde qué punto de ella
+  /// se agarró. Null es que está quieta, esperando abajo.
+  Offset? _pendAt;
+  Offset _pendAgarre = Offset.zero;
+
+  /// Cuándo apareció, en el reloj de la escena: llega desde donde se escribió,
+  /// grande y en el medio, y baja a su sitio.
+  double _pendDesde = 0;
+
+  /// El ancho en pantalla de un papel clavado, a la distancia de ahora.
+  double _anchoPapel() {
+    final p = _projector();
+    final c = p.cameraOf(
+      V3(_cam.travel, widget.plan.midY, BoardPlan.plankDepth),
+    );
+    if (c.z <= p.near) return 120;
+    return p.focal * BoardPlan.paperW * 2 / c.z;
+  }
+
+  /// Dónde espera: abajo y en el medio, encima de la madera del pie.
+  Offset _pendReposo(Size size, double h) {
+    final abajo = MediaQuery.of(context).padding.bottom;
+    return Offset(size.width / 2, size.height - abajo - 34 - h / 2);
+  }
+
+  /// El hueco verde más cercano a [at], si está lo bastante cerca como para
+  /// que soltar ahí quiera decir ese hueco; -1 si no.
+  int _huecoCerca(Offset at) {
+    final p = _projector();
+    final ancho = _anchoPapel();
+    var mejor = -1;
+    var cerca = double.infinity;
+    for (final k in widget.placeable) {
+      final (cx, cy) = BoardPlan.spotOf(k, 0);
+      final c = p.cameraOf(V3(cx, cy, BoardPlan.plankDepth));
+      if (c.z <= p.near) continue;
+      final d =
+          (Offset(p.screenX(c.x, c.z), p.screenY(c.y, c.z)) - at).distance;
+      if (d < cerca) {
+        cerca = d;
+        mejor = k;
+      }
+    }
+    return cerca < ancho * 0.9 ? mejor : -1;
+  }
+
+  /// El hueco verde que hay debajo de [at], o -1. El rectángulo entero, el
+  /// mismo que se pinta en verde: es lo que se ve y lo que se toca.
+  int _huecoBajo(Offset at) {
+    final p = _projector();
+    for (final k in widget.placeable) {
+      final (cx, cy) = BoardPlan.spotOf(k, 0);
+      const w = BoardPlan.paperW, h = BoardPlan.paperH;
+      const z = BoardPaper.rest + 0.003;
+      final quad = projectQuad(p, [
+        V3(cx - w, cy + h, z),
+        V3(cx + w, cy + h, z),
+        V3(cx + w, cy - h, z),
+        V3(cx - w, cy - h, z),
+      ]);
+      if (quad != null && insideQuad(quad, at)) return k;
+    }
+    return -1;
+  }
+
+  void _pendMueve(Offset centro) {
+    _pendAt = centro;
+    final k = _huecoCerca(centro);
+    if (k != _m.placeOver) {
+      _m.placeOver = k;
+      if (k >= 0) Sensory.instance.tick();
+    }
+    // Cerca de un filo el tablón se corre solo: ver [_alBorde].
+    _wake();
+  }
+
+  void _pendSuelta() {
+    final k = _m.placeOver;
+    _pendAt = null;
+    _m.placeOver = -1;
+    _wake();
+    if (k >= 0) {
+      Sensory.instance.press();
+      widget.onPlace?.call(k);
+    }
+  }
+
+  /// Si no se ve ningún hueco verde, correr el tablón hasta el más cercano.
+  ///
+  /// El primer día la guía ocupa la primera columna y la mitad de la
+  /// segunda, que es lo que se ve al entrar: la nota bajaba a esperar y no
+  /// había ningún verde a la vista, sólo una nota temblando y nada que hacer.
+  void _mostrarHueco(Size size) {
+    if (widget.placeable.isEmpty) return;
+    final p = _projector();
+    double? mas;
+    for (final k in widget.placeable) {
+      final (cx, cy) = BoardPlan.spotOf(k, 0);
+      final c = p.cameraOf(V3(cx, cy, BoardPlan.plankDepth));
+      if (c.z <= p.near) continue;
+      final x = p.screenX(c.x, c.z);
+      if (x > size.width * 0.08 && x < size.width * 0.92) return;
+      if (mas == null || (cx - _cam.travel).abs() < (mas - _cam.travel).abs()) {
+        mas = cx;
+      }
+    }
+    if (mas == null) return;
+    final tope = widget.plan.panLimit(_size, _cam.distanceTarget);
+    _cam.travelTarget = clampD(mas, -tope, tope);
+    _wake();
+  }
+
+  Widget _esperando(Size size) {
+    final n = widget.pending!;
+    if (!identical(n, _pendDe)) {
+      _pendDe = n;
+      _pendInk = PaperInk(n);
+      _pendDesde = _m.clock;
+      _pendAt = null;
+      _mostrarHueco(size);
+    }
+    final t = _m.clock;
+    // Un poco más grande que las clavadas: es la que hay que mirar.
+    final w = clampD(_anchoPapel() * 1.2, 150, size.width * 0.62);
+    final h = w * PaperInk.box.height / PaperInk.box.width;
+    final reposo = _pendReposo(size, h);
+    // Llega desde el medio de la pantalla, del tamaño al que se escribió, y
+    // baja a esperar.
+    final llega = Curves.easeOutBack.transform(
+      clampD((t - _pendDesde) / 0.55, 0, 1),
+    );
+    final grande = math.min(size.width - 16, 460.0);
+    final enMano = _pendAt != null;
+    final centro =
+        _pendAt ?? Offset.lerp(size.center(Offset.zero), reposo, llega)!;
+    final ancho = enMano ? w * 0.92 : grande + (w - grande) * llega;
+    // Quieta, tiembla: un vaivén que va y viene, y cada tanto un sacudón,
+    // como un papel que no sabe dónde ponerse. En la mano, quieta.
+    final sacude = math.max(0.0, math.sin(t * 1.9) - 0.82) * 5.5;
+    final giro = enMano
+        ? 0.0
+        : llega *
+              (0.035 * math.sin(t * 4.2) + 0.05 * sacude * math.sin(t * 31));
+    final sube = enMano ? 0.0 : llega * 3.0 * math.sin(t * 2.6);
+    final alto = ancho * PaperInk.box.height / PaperInk.box.width;
+    final aviso = enMano ? 0.0 : clampD((t - _pendDesde - 0.5) / 0.4, 0, 1);
+    return Stack(
+      children: [
+        // La palabra que dice qué hacer, encima de la nota.
+        Positioned(
+          left: 0,
+          right: 0,
+          top: centro.dy - alto / 2 - 34 + sube,
+          child: IgnorePointer(
+            child: Opacity(
+              opacity: aviso,
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    widget.placeable.isEmpty
+                        ? tr('NO QUEDA SITIO', 'NO ROOM LEFT')
+                        : tr(
+                            'LLEVALA A UN HUECO VERDE',
+                            'TAKE IT TO A GREEN SPOT',
+                          ),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: const Color(0xFFF3EEE3).withValues(alpha: 0.95),
+                      fontSize: 11.5,
+                      letterSpacing: 2.4,
+                      fontWeight: FontWeight.w600,
+                      shadows: const [
+                        Shadow(color: Color(0xCC000000), blurRadius: 12),
+                        Shadow(color: Color(0x99000000), blurRadius: 26),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          left: centro.dx - ancho / 2,
+          top: centro.dy - alto / 2 + sube,
+          width: ancho,
+          height: alto,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onEditPending,
+            onPanStart: (d) {
+              _m.hint = 0;
+              final aqui = centro;
+              _pendAgarre = d.globalPosition - aqui;
+              _pendMueve(aqui);
+            },
+            onPanUpdate: (d) => _pendMueve(d.globalPosition - _pendAgarre),
+            onPanEnd: (_) => _pendSuelta(),
+            onPanCancel: _pendSuelta,
+            child: Transform.rotate(
+              angle: giro,
+              child: CustomPaint(
+                painter: _PendingPainter(
+                  _pendInk!,
+                  lifted: enMano || llega < 1,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// La nota que espera sitio: papel tuyo, su tinta, y la sombra de algo que no
+/// está clavado a nada.
+class _PendingPainter extends CustomPainter {
+  _PendingPainter(this.ink, {required this.lifted});
+
+  final PaperInk ink;
+  final bool lifted;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Offset.zero & size;
+    canvas.drawRect(
+      r.shift(Offset(3, lifted ? 12 : 7)),
+      Paint()
+        ..color = Colors.black.withValues(alpha: lifted ? 0.34 : 0.28)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, lifted ? 10 : 6),
+    );
+    canvas.drawRect(r, Paint()..color = BoardPlan.minePaper);
+    canvas.save();
+    canvas.scale(size.width / PaperInk.box.width);
+    ink.paint(canvas, 1);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_PendingPainter old) =>
+      !identical(old.ink, ink) || old.lifted != lifted;
+}
+
+/// Lo que se puede hacer con la nota que se está leyendo: quitarla del tablón,
+/// escribir el plan que falta, firmar la regla.
+///
+/// Una palabra, y nada alrededor. Era una píldora negra con un icono de papelera
+/// y cuatro palabras —«Quitarla del tablón»—, en blanco sobre negro y en un
+/// idioma de color que no es el de ninguna otra pantalla de la app. Lo que hay
+/// detrás es un papel descolgado que ocupa media pantalla: lo único que la
+/// palabra tiene que hacer es dejarse leer encima de él, y para eso basta con
+/// aliento y espacio.
+///
+/// Entra con la hoja, no antes: aparecer de golpe mientras el papel todavía
+/// está volando hacia la cámara es lo que hacía que pareciera un aviso.
+class _Unpin extends StatelessWidget {
+  const _Unpin({required this.word, required this.onTap, required this.k});
+
+  /// La palabra, en una sola: acá no cabe una frase y no hace falta ninguna.
+  final String word;
+  final VoidCallback onTap;
+
+  /// Cuánto lleva descolgada la hoja, de 0 a 1.
+  final double k;
+
+  @override
+  Widget build(BuildContext context) {
+    final entra = ((k - 0.55) / 0.35).clamp(0.0, 1.0);
+    return Opacity(
+      opacity: entra,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+          child: Text(
+            word.toUpperCase(),
+            style: TextStyle(
+              color: const Color(0xFFF3EEE3).withValues(alpha: 0.92),
+              fontSize: 11.5,
+              letterSpacing: 2.4,
+              fontWeight: FontWeight.w600,
+              shadows: const [
+                Shadow(color: Color(0xCC000000), blurRadius: 12),
+                Shadow(color: Color(0x99000000), blurRadius: 26),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -519,11 +1149,11 @@ class BoardPainter extends CustomPainter {
       motion.clock,
       hourOfDay,
       SkyView.of(p, size.width, size.height),
-      chance: 0.55,
+      chance: ShootingStar.boardChance,
     );
     Offset? apunta(double az, double el) => skyPoint(p, az, el, minDen: 0.08);
     _sky(canvas, size, horizon);
-    _ground(canvas, size, horizon);
+    _ground(canvas, size, horizon, p);
     if (fugaz != null) {
       StarDraw.sky(canvas, size, apunta, horizon, fugaz, palette.starAlpha);
     }
@@ -532,6 +1162,7 @@ class BoardPainter extends CustomPainter {
     _plank(canvas, p);
     _roof(canvas, p);
     _papers(canvas, p, size);
+    _huecosVerdes(canvas, p);
     if (fugaz != null) {
       StarDraw.land(canvas, size, apunta, fugaz, palette.starAlpha);
     }
@@ -552,13 +1183,124 @@ class BoardPainter extends CustomPainter {
     );
   }
 
-  void _ground(Canvas canvas, Size size, double horizon) {
+  void _ground(Canvas canvas, Size size, double horizon, Projector p) {
     final hy = clampD(horizon, -size.height, size.height * 2);
     if (hy > size.height) return;
+    final prado = meadowTone(palette);
     canvas.drawRect(
       Rect.fromLTWH(0, hy, size.width, size.height - hy),
-      Paint()..color = meadowTone(palette),
+      Paint()..color = prado,
     );
+    _plaza(canvas, p, prado, size);
+  }
+
+  /// Lo que hay al pie del tablón: la plaza. Uno se acercó a él andando por
+  /// el césped, así que debajo y alrededor está la hierba de la plaza, y por
+  /// detrás del tablón, a unos pasos, el bordillo de piedra del octógono y el
+  /// prado de más allá. Era un llano verde sin nada, y no parecía que uno
+  /// estuviera de pie en el pueblo.
+  ///
+  /// En las medidas de esta escena, que tiene el tablón unas siete veces más
+  /// grande que el del pueblo: la plaza crece lo mismo, con su centro —la
+  /// fuente— detrás de la cámara, que es desde donde se mira el tablón.
+  void _plaza(Canvas canvas, Projector p, Color prado, Size size) {
+    const escala = 7.0;
+    const radio = TownLayout.plazaReach * escala;
+    // **El bordillo de detrás, a media pata.** Se ve tan cerca como haga
+    // falta para que, en pantalla, el pie de su cara de dentro quede a la
+    // mitad de las patas del tablón: más lejos asomaba por encima de ellas,
+    // a media tabla, y parecía un murete detrás del tablón.
+    final pie = _fondoAMediaPata(size);
+    final centro = pie + (radio - _ancho) * math.cos(math.pi / 8);
+    // Bajito: a la altura de un bordillo y no de un murete.
+    const alto = 0.15;
+    List<V3> octogono(double r, double y) => [
+      for (var k = 0; k < 8; k++)
+        () {
+          // Con un lado de cara al tablón, como en la plaza de verdad.
+          final a = -math.pi / 2 + math.pi / 8 + k * math.pi / 4;
+          return V3(math.cos(a) * r, y, centro + math.sin(a) * r);
+        }(),
+    ];
+    final canto = _lit(const Color(Plaza.edgeTint), 0.96);
+    final piedra = _lit(const Color(Plaza.kerbTint), 1.0);
+    final cara = _lit(const Color(Plaza.kerbTint), 0.78);
+    final cesped = Color.lerp(prado, const Color(0xFFB9C77A), 0.10)!;
+    _sueloPlano(canvas, p, octogono(radio, alto), canto);
+    _sueloPlano(canvas, p, octogono(radio - 0.05, alto), piedra);
+    _sueloPlano(canvas, p, octogono((radio - _ancho), 0), cesped);
+    // Y la cara de dentro del bordillo, que se ve de pie en la hierba.
+    final abajo = octogono((radio - _ancho), 0);
+    final arriba = octogono((radio - _ancho), alto);
+    for (var k = 0; k < 8; k++) {
+      final j = (k + 1) % 8;
+      _sueloPlano(canvas, p, [abajo[k], abajo[j], arriba[j], arriba[k]], cara);
+    }
+  }
+
+  /// Lo ancho del bordillo. Más angosto que en el pueblo agrandado: visto a
+  /// media pata queda cerca, y con aquel ancho era una franja de piedra de
+  /// un tercio de la pantalla.
+  static const double _ancho = 0.28;
+
+  /// Dónde, detrás del tablón (z negativa), cae en pantalla el suelo a la
+  /// altura de la mitad de sus patas, con la cámara quieta de frente. Con la
+  /// de cada fotograma el bordillo se corría al llegar y al acercarse.
+  double _fondoAMediaPata(Size size) {
+    final quieta = OrbitCamera()
+      ..focusY = plan.midY
+      ..focusZ = 0
+      ..travel = 0
+      ..yaw = 0
+      ..pitch = 0
+      ..distance = cam.distanceTarget;
+    final p = quieta.projector(size.width, size.height, 0);
+    const deSiempre =
+        (Plaza.boardOut - 0.9 * 0.924) * TownLayout.plazaReach * 7.0;
+    final meta = p.project(V3(0, plan.low / 2, 0));
+    if (meta == null) return deSiempre;
+    double yDe(double z) => p.project(V3(0, 0, z))?.y ?? double.infinity;
+    var cerca = -0.05, lejos = -60.0;
+    // Más lejos, más arriba en pantalla. Si ni lo más lejos sube hasta ahí,
+    // o ni lo más cerca baja, la de siempre.
+    if (yDe(lejos) > meta.y || yDe(cerca) < meta.y) return deSiempre;
+    for (var i = 0; i < 40; i++) {
+      final medio = (cerca + lejos) / 2;
+      if (yDe(medio) > meta.y) {
+        cerca = medio;
+      } else {
+        lejos = medio;
+      }
+    }
+    return (cerca + lejos) / 2;
+  }
+
+  /// Un polígono del suelo, recortado por delante del ojo: la plaza pasa por
+  /// debajo de la cámara, y lo que queda detrás no se proyecta.
+  void _sueloPlano(Canvas canvas, Projector p, List<V3> mundo, Color color) {
+    final cam = [for (final v in mundo) p.cameraOf(v)];
+    final cerca = p.near + 0.02;
+    final dentro = <V3>[];
+    for (var i = 0; i < cam.length; i++) {
+      final a = cam[i], b = cam[(i + 1) % cam.length];
+      final ain = a.z >= cerca, bin = b.z >= cerca;
+      if (ain) dentro.add(a);
+      if (ain != bin) {
+        final t = (cerca - a.z) / (b.z - a.z);
+        dentro.add(V3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, cerca));
+      }
+    }
+    if (dentro.length < 3) return;
+    final path = Path()
+      ..moveTo(
+        p.screenX(dentro[0].x, dentro[0].z),
+        p.screenY(dentro[0].y, dentro[0].z),
+      );
+    for (final q in dentro.skip(1)) {
+      path.lineTo(p.screenX(q.x, q.z), p.screenY(q.y, q.z));
+    }
+    path.close();
+    canvas.drawPath(path, Paint()..color = color);
   }
 
   /// La sombra que echa el tablón en la hierba. Sin ella el tablón flota.
@@ -770,11 +1512,28 @@ class BoardPainter extends CustomPainter {
 
   // --------------------------------------------------------------- el papel
 
+  /// El papel [i] tal como hay que dibujarlo ahora: en su sitio, o donde lo
+  /// lleve la mano.
+  BoardPaper _at(int i) {
+    if (i != motion.grab) return plan.papers[i];
+    return plan.papers[i].moveTo(motion.grabX, motion.grabY);
+  }
+
   void _papers(Canvas canvas, Projector p, Size size) {
     final orden = <(double, int, List<Offset>)>[];
     for (var i = 0; i < plan.papers.length; i++) {
-      final abierta = i == motion.open ? motion.openK : 0.0;
-      final esquinas = plan.papers[i].cornersAt(abierta);
+      // El que va en la mano se dibuja **en el hueco al que va**, un punto
+      // crecido, despegado de la madera y derecho: es el mismo gesto que el de
+      // descolgarlo, a un quinto.
+      //
+      // En el hueco y no bajo el dedo, que es lo que lo hace legible sin tener
+      // que marcar nada aparte: el propio papel enseña dónde va a quedar. Se
+      // llegó a dibujar un rectángulo de tiza en el hueco de destino y no se
+      // veía nunca — estaba justo debajo del papel.
+      final abierta = i == motion.grab
+          ? motion.grabK * 0.18
+          : (i == motion.open ? motion.openK : 0.0);
+      final esquinas = _at(i).cornersAt(abierta);
       final quad = projectQuad(p, esquinas);
       if (quad == null) continue;
       final centro = V3(
@@ -787,6 +1546,8 @@ class BoardPainter extends CustomPainter {
     // De lejos a cerca, y la descolgada siempre la última: se ha despegado del
     // tablón y tiene que tapar a las demás aunque su centro caiga detrás.
     orden.sort((a, b) {
+      if (a.$2 == motion.grab) return 1;
+      if (b.$2 == motion.grab) return -1;
       if (a.$2 == motion.open) return 1;
       if (b.$2 == motion.open) return -1;
       return b.$1.compareTo(a.$1);
@@ -834,6 +1595,45 @@ class BoardPainter extends CustomPainter {
       ink[i].paint(canvas, detail);
       canvas.restore();
       _unreadMark(canvas, i, quad);
+    }
+  }
+
+  /// Dónde se puede clavar la nota que espera abajo: cada hueco, en verde.
+  ///
+  /// Encima de los papeles y no debajo: cuando el tablón está lleno, los
+  /// huecos que se ofrecen son los de papeles que se pueden despegar, y un
+  /// verde por debajo de ellos no se vería. Late despacio, para que se lea
+  /// como «acá» y no como parte del tablón; el hueco sobre el que está la nota
+  /// se enciende entero.
+  void _huecosVerdes(Canvas canvas, Projector p) {
+    if (motion.place.isEmpty) return;
+    const verde = Color(0xFF5FCB6E);
+    final pulso = 0.5 + 0.5 * math.sin(motion.clock * 3.4);
+    for (final k in motion.place) {
+      final (cx, cy) = BoardPlan.spotOf(k, 0);
+      const w = BoardPlan.paperW, h = BoardPlan.paperH;
+      const z = BoardPaper.rest + 0.003;
+      final quad = projectQuad(p, [
+        V3(cx - w, cy + h, z),
+        V3(cx + w, cy + h, z),
+        V3(cx + w, cy - h, z),
+        V3(cx - w, cy - h, z),
+      ]);
+      if (quad == null) continue;
+      final path = _path(quad);
+      final aqui = k == motion.placeOver;
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = verde.withValues(alpha: aqui ? 0.55 : 0.16 + 0.12 * pulso),
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = aqui ? 3.5 : 2
+          ..color = verde.withValues(alpha: aqui ? 1 : 0.6 + 0.3 * pulso),
+      );
     }
   }
 

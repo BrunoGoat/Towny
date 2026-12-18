@@ -1,17 +1,18 @@
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:la_muralla/core/math3.dart';
-import 'package:la_muralla/data/character.dart';
-import 'package:la_muralla/data/doings.dart';
-import 'package:la_muralla/data/landmarks.dart';
-import 'package:la_muralla/engine/bsp.dart';
-import 'package:la_muralla/engine/folk.dart';
-import 'package:la_muralla/engine/folk_body.dart';
-import 'package:la_muralla/engine/solid.dart';
-import 'package:la_muralla/engine/solids.dart';
-import 'package:la_muralla/engine/town.dart';
-import 'package:la_muralla/engine/world.dart';
+import 'package:towny/core/math3.dart';
+import 'package:towny/data/character.dart';
+import 'package:towny/data/doings.dart';
+import 'package:towny/data/folknames.dart';
+import 'package:towny/data/landmarks.dart';
+import 'package:towny/engine/bsp.dart';
+import 'package:towny/engine/folk.dart';
+import 'package:towny/engine/folk_body.dart';
+import 'package:towny/engine/solid.dart';
+import 'package:towny/engine/solids.dart';
+import 'package:towny/engine/town.dart';
+import 'package:towny/engine/world.dart';
 
 /// Every structure the town can build: the seven houses and the hundred and
 /// twelve landmarks, the same list the exhibition hall shows.
@@ -240,21 +241,31 @@ void main() {
       // sin que nada estuviera roto. Peor: tapaba lo contrario, que un pueblo
       // se pusiera lento por un reparto desafortunado.
       //
-      // Hay además un precipicio conocido debajo de todo esto. Cuando ningún
-      // plano separa a un grupo de edificios hay que cortarlos en un solo
-      // árbol, y en un pueblo denso de casas anchas las cajas se tocan todas
-      // por el suelo: el pueblo entero es un nudo, y ese nudo se vuelve a
-      // cortar cada vez que crece. Por eso la mediana manda y el peor caso
-      // sólo tiene un techo: la mediana es lo que se arregló, y el peor caso
-      // es lo que queda por arreglar.
+      // Había además un precipicio debajo de todo esto. Cuando ningún plano
+      // separa a un grupo de edificios hay que cortarlos en un solo árbol, y
+      // un pueblo grande en molinete —cada casa tapando la calle de la de al
+      // lado— no tenía ninguno: el pueblo entero era un nudo de cuarenta mil
+      // caras, y cada pieza costaba dos segundos. Ahora se cortan sólo los
+      // edificios que pisa la mejor recta (`_wedge` en `world.dart`), y el
+      // peor caso es del orden de la mediana. El techo de abajo está para que
+      // el precipicio no vuelva sin que nadie se entere.
+      //
+      // Y de cada comarca, la más rápida de tres piezas seguidas. Lo que se
+      // mide es lo que cuesta el archivado, no lo ocupada que estaba la
+      // máquina: con la suite entera corriendo en paralelo, una sola medida
+      // salía a veces un diez por ciento más lenta sin que nada cambiara.
       final took = <int>[];
       for (final c in TownCharacter.all) {
         builtTown(TownLayout(1800, c), 1800);
-        final clock = Stopwatch()..start();
-        final after = builtTown(TownLayout(1801, c), 1801);
-        clock.stop();
-        expect(after.clusters, isNotEmpty, reason: c.region);
-        took.add(clock.elapsedMilliseconds);
+        var best = 1 << 30;
+        for (var n = 1801; n <= 1803; n++) {
+          final clock = Stopwatch()..start();
+          final after = builtTown(TownLayout(n, c), n);
+          clock.stop();
+          expect(after.clusters, isNotEmpty, reason: c.region);
+          best = math.min(best, clock.elapsedMilliseconds);
+        }
+        took.add(best);
       }
       took.sort();
       final middle = took[took.length ~/ 2];
@@ -265,7 +276,7 @@ void main() {
       );
       expect(
         took.last,
-        lessThan(1400),
+        lessThan(400),
         reason: 'el peor de los seis fue de ${took.last}ms: $took',
       );
     });
@@ -308,201 +319,6 @@ void main() {
       }
       expect(bad, isEmpty, reason: bad.join('\n'));
     });
-
-    test('ni en una estructura levantada pieza a pieza, que es como se '
-        'levanta', () {
-      // El barrido de arriba levanta cada estructura de una vez, entera, y el
-      // pueblo de verdad no se levanta así: crece de a una pieza, y cada
-      // pieza reaprovecha lo que ya estaba cortado. Ese reaprovechar tenía un
-      // agujero que de una vez no se ve nunca.
-      //
-      // Un enredo —dos grupos sin plano que los separe— se guardaba con el
-      // nombre de las piezas que lo forman, y dos enredos distintos pueden
-      // estar hechos de las mismas piezas: la empalizada del huerto de los
-      // monjes se enreda con un sembrado a cada lado de la puerta. A la pieza
-      // siguiente los dos recibían el árbol de uno solo: cinco estacas dos
-      // veces, las otras cinco ninguna, y pintadas en el turno equivocado.
-      //
-      // Dos preguntas en cada paso. La exacta: cada cara archivada está en una
-      // hoja del orden y sólo en una. Y la de siempre, desde un sitio que va
-      // girando: que nada se pinte encima de lo que tiene delante.
-      final bad = <String>[];
-      var pasos = 0;
-      for (final (name, mark, kind, cost) in _catalogue()) {
-        final layout = _show(mark, kind, cost);
-        var top = 1.0;
-        for (final p in layout.pieces) {
-          if (p.y1 > top) top = p.y1;
-        }
-        final dist = math.max(6.0, top * 2.6);
-        for (var q = 1; q <= cost && q <= layout.pieces.length; q++) {
-          pasos++;
-          final lost = _misfiled(builtTown(layout, q));
-          if (lost != null) {
-            bad.add('$name con $q piezas: $lost');
-            break;
-          }
-          final yaw = q * 3 * math.pi / 4 + 0.21;
-          final pitch = 0.10 + (q % 3) * 0.42;
-          final where = _fault(layout, q, yaw, pitch, dist, top * 0.5);
-          if (where != null) {
-            bad.add(
-              '$name con $q piezas: $where '
-              '(yaw ${(yaw * 57.3).round()}°, '
-              'pitch ${(pitch * 57.3).round()}°)',
-            );
-            break;
-          }
-        }
-      }
-      expect(pasos, greaterThan(1000), reason: 'casi no se midió nada');
-      expect(bad, isEmpty, reason: bad.join('\n'));
-    });
-
-    test('ni se pierde una cara por el camino en un pueblo que crece', () {
-      // Lo mismo en un pueblo entero, donde los enredos son entre casas
-      // vecinas y cada solar trae además su jardín y su árbol, que no son de
-      // ninguna pieza: un enredo que se traga uno crece sin cambiar de nombre.
-      for (final c in [TownCharacter.all.first, TownCharacter.all.last]) {
-        final layout = TownLayout(320, c);
-        for (var q = 1; q <= 320; q++) {
-          final lost = _misfiled(builtTown(layout, q));
-          expect(lost, isNull, reason: '${c.region} con $q piezas: $lost');
-        }
-      }
-    });
-  });
-
-  group('y la pieza que se está colocando tampoco', () {
-    // Lo que se veía: al poner una chimenea, el rectángulo entero a través del
-    // tejado durante la caída y el segundo largo que tarda en asentarse, y al
-    // terminar un salto a su sitio, con el faldón tapándole la mitad.
-    //
-    // Mientras se mueve, la pieza no puede estar archivada en ningún árbol, y
-    // se pintaba aparte: después de su edificio, o sea encima de todo él. El
-    // barrido de arriba no lo veía porque sólo mira pueblos quietos. Éste mira
-    // lo mismo —que nada se pinte encima de lo que tiene delante— con cada
-    // pieza de cada estructura en el aire, en seis momentos de la colocación.
-    test('ninguna pieza de ninguna estructura atraviesa lo que ya hay', () {
-      final bad = <String>[];
-      var medidas = 0;
-      for (final (name, mark, kind, cost) in _catalogue()) {
-        final layout = _show(mark, kind, cost);
-        for (var k = 0; k < cost && k < layout.pieces.length; k++) {
-          final piece = layout.pieces[k];
-          final dist = math.max(5.0, (piece.y1 - piece.y0 + piece.w) * 2.4);
-          for (var i = 0; i < _instants.length; i++) {
-            // Dos miradas por instante y no veinticuatro: lo que da cobertura
-            // aquí es que son miles de piezas, cada una desde un sitio
-            // distinto, no que cada una se mire desde todas partes.
-            for (var a = 0; a < 2; a++) {
-              final turn = k * 5 + i * 3 + a * 4;
-              final yaw = turn * math.pi / 4 + 0.21;
-              final pitch = 0.10 + ((k + i + a) % 3) * 0.42;
-              medidas++;
-              final where = _faultAdrift(
-                layout,
-                k + 1,
-                k,
-                _instants[i],
-                yaw,
-                pitch,
-                dist,
-              );
-              if (where != null && bad.length < 12) {
-                bad.add(
-                  '$name, pieza $k (${piece.kind.name}) a '
-                  '${_instants[i]}: $where '
-                  '(yaw ${(yaw * 57.3).round()}°, '
-                  'pitch ${(pitch * 57.3).round()}°)',
-                );
-              }
-            }
-          }
-        }
-      }
-      expect(medidas, greaterThan(10000), reason: 'casi no se midió nada');
-      expect(bad, isEmpty, reason: bad.join('\n'));
-    });
-
-    test('ni en un pueblo entero, con sus vecinos alrededor', () {
-      // En el expositor una estructura está sola. En un pueblo la pieza cae
-      // entre otras casas, y mientras está alta cruza los planos que separan a
-      // su edificio de los de al lado: ahí el orden no lo decide su árbol sino
-      // el del pueblo.
-      final bad = <String>[];
-      for (final c in [TownCharacter.all.first, TownCharacter.all.last]) {
-        final layout = TownLayout(300, c);
-        // De las últimas treinta, que es donde el pueblo ya está apretado.
-        for (var k = 270; k < 300; k++) {
-          final piece = layout.pieces[k];
-          final dist = math.max(6.0, (piece.y1 - piece.y0 + piece.w) * 3.0);
-          for (var i = 0; i < _instants.length; i++) {
-            final yaw = (k * 5 + i * 3) * math.pi / 4 + 0.21;
-            final pitch = 0.12 + ((k + i) % 3) * 0.40;
-            final where = _faultAdrift(
-              layout,
-              k + 1,
-              k,
-              _instants[i],
-              yaw,
-              pitch,
-              dist,
-            );
-            if (where != null && bad.length < 12) {
-              bad.add(
-                '${c.region}, pieza $k (${piece.kind.name}) a '
-                '${_instants[i]}: $where',
-              );
-            }
-          }
-        }
-      }
-      expect(bad, isEmpty, reason: bad.join('\n'));
-    });
-
-    test('quieta y sin aplastar, sale lo mismo que archivada', () {
-      // Los trozos que deja repartir una pieza por el árbol tienen que tapar
-      // exactamente lo que tapaba la pieza entera: ni una cara de más, ni una
-      // perdida en un corte. Se mide en superficie, que es lo que no cambia
-      // por cortar.
-      double area(Iterable<Facet> fs, int piece) {
-        var total = 0.0;
-        for (final f in fs) {
-          if (f.piece != piece) continue;
-          var x = 0.0, y = 0.0, z = 0.0;
-          for (var i = 1; i + 1 < f.v.length; i++) {
-            final c = (f.v[i] - f.v[0]).cross(f.v[i + 1] - f.v[0]);
-            x += c.x;
-            y += c.y;
-            z += c.z;
-          }
-          total += math.sqrt(x * x + y * y + z * z) / 2;
-        }
-        return total;
-      }
-
-      var medidas = 0;
-      for (final (name, mark, kind, cost) in _catalogue()) {
-        final layout = _show(mark, kind, cost);
-        final top = layout.pieces.fold(1.0, (t, p) => math.max(t, p.y1));
-        final eye = V3(top * 1.9, top * 1.3 + 2, top * 2.3);
-        for (var k = 0; k < cost && k < layout.pieces.length; k += 3) {
-          final quieta = area(paintSequence(layout, k + 1, eye), k);
-          final suelta = area(paintSequence(layout, k + 1, eye, flying: k), k);
-          medidas++;
-          expect(
-            suelta,
-            closeTo(quieta, 1e-6 + quieta * 1e-6),
-            reason:
-                '$name, pieza $k: en el aire se ven '
-                '${suelta.toStringAsFixed(4)} de superficie y archivada '
-                '${quieta.toStringAsFixed(4)}',
-          );
-        }
-      }
-      expect(medidas, greaterThan(500));
-    });
   });
 
   group('y la gente tampoco', () {
@@ -531,10 +347,19 @@ void main() {
 
         for (final cosa in creados.sublist(3)) {
           final suya = Aabb.of(cosa.faces)!;
-          // Sólo lo que queda limpiamente por delante del cuerpo. Una banqueta
-          // va debajo y no delante: ahí no es la cámara quien decide el orden y
-          // no hay nada que exigir.
+          // Sólo lo que queda limpiamente por delante del cuerpo **y a su
+          // altura de ancho**. Una banqueta va debajo y no delante: ahí no es
+          // la cámara quien decide el orden y no hay nada que exigir. Y un
+          // palo de la cuerda de tender va a medio metro hacia el costado, y
+          // la cuerda misma pasa por encima de la cabeza: están por delante,
+          // sí, pero el cuerpo no los puede tapar ni mirándolos de espaldas,
+          // porque no están detrás de él. Lo que esta prueba vigila es lo que
+          // se lleva **encima**: lo que cae dentro de la silueta del cuerpo
+          // mirándolo de frente, que es donde el orden lo decide de qué lado
+          // está la cámara y no la lista.
           if (suya.z0 <= caja.z1 + 0.004) continue;
+          if (suya.x0 > caja.x1 + 0.004 || suya.x1 < caja.x0 - 0.004) continue;
+          if (suya.y0 > caja.y1 + 0.004 || suya.y1 < caja.y0 - 0.004) continue;
           medidos++;
 
           for (final pitch in [0.0, 0.5, -0.3]) {
@@ -616,6 +441,226 @@ void main() {
       expect(bad, isEmpty, reason: bad.join('\n'));
     });
   });
+
+  // **La regla, en el pueblo de verdad.** Gente de verdad, en su ronda y
+  // haciendo lo que hace, con todo lo que lleva, en pueblos de verdad y desde
+  // la cámara que la sigue: que ninguna cara de una persona se pinte encima
+  // de algo que tiene delante, ni al revés.
+  //
+  // Lo que esto caza se vio en la web: alguien en la plaza con el bordillo
+  // pintado por encima del cuerpo, alguien sentado en su puerta con la pared
+  // encima, la comba por delante de la valla que tenía delante. Pasaba porque
+  // cada persona bajaba por el árbol como el punto de sus pies y salía entera
+  // por ahí; ahora baja cara a cara, partiéndose donde cruza un plano.
+  group('la gente en el pueblo de verdad', () {
+    test('nada de nadie se pinta por delante de lo que tiene delante', () {
+      final bad = <String>[];
+      var medidos = 0;
+      var partidas = 0;
+      for (final c in [TownCharacter.all[0], TownCharacter.all[3]]) {
+        // Un pueblo chico y uno mediano, y uno de cada ocho vecinos: cada uno
+        // se mira en todo lo que hace y desde doce sitios, y con eso ya sale
+        // cualquier pieza mal ordenada. Mirar a uno de cada tres tardaba un
+        // minuto y medio y no encontraba nada que éste no encuentre.
+        for (final placed in [24, 160]) {
+          final layout = TownLayout(placed, c, seed: 77);
+          final built = builtTown(layout, placed);
+          final root = built.root!;
+          final talla = folkTalla(c);
+          final gente = folkOf(layout, placed);
+          for (var i = 0; i < gente.length; i += 8) {
+            final who = gente[i];
+            // Cada parada de su ronda, haciendo lo que hace en ella, y un
+            // momento andando.
+            final momentos = <FolkAt>[];
+            String? antes;
+            var anduvo = false;
+            for (var t = 0.0; t < who.period; t += 0.9) {
+              final at = who.at(t);
+              if (at.moving) {
+                if (!anduvo) momentos.add(at);
+                anduvo = true;
+                antes = null;
+                continue;
+              }
+              final que = at.act?.id;
+              if (que != null && que != 'quieto' && que != antes) {
+                momentos.add(at);
+              }
+              antes = que;
+            }
+            for (final at in momentos) {
+              final y0 = Plaza.floorAt(
+                at.x,
+                at.z,
+                layout.cx,
+                layout.cz,
+                TownLayout.plazaReach,
+              );
+              for (var k = 0; k < 6; k++) {
+                final yaw = k * math.pi / 3 + 0.3;
+                for (final (pitch, dist) in [(0.75, 4.6), (0.32, 3.0)]) {
+                  final target = V3(at.x, talla * 0.6, at.z);
+                  final cp = math.cos(pitch);
+                  final eye =
+                      target +
+                      V3(
+                            math.sin(yaw) * cp,
+                            math.sin(pitch),
+                            math.cos(yaw) * cp,
+                          ) *
+                          dist;
+                  final forward = (target - eye).normalized;
+                  var right = forward.cross(const V3(0, 1, 0));
+                  right = right.normalized;
+                  final up = right.cross(forward).normalized;
+                  bool mira(Facet f) {
+                    final a = f.v.first;
+                    return (eye.x - a.x) * f.n.x +
+                            (eye.y - a.y) * f.n.y +
+                            (eye.z - a.z) * f.n.z >
+                        0;
+                  }
+
+                  final suyas = <Rider>[];
+                  for (final sol in folkInPaintOrder(
+                    folkSolids(who, at, talla, lift: y0),
+                    eye,
+                  )) {
+                    for (final f in sol.faces) {
+                      if (mira(f)) suyas.add(Rider(f, suyas.length, 1));
+                    }
+                  }
+                  final seq = <Facet>[];
+                  final deEl = <Facet>{};
+                  void suelta(List<Rider> rs) {
+                    final orden = [...rs]
+                      ..sort((a, b) => a.seq.compareTo(b.seq));
+                    for (final r in orden) {
+                      seq.add(r.f);
+                      deEl.add(r.f);
+                    }
+                  }
+
+                  walkOrderRiders(root, eye, suyas, (leaf, aqui) {
+                    final cl = leaf.cluster;
+                    if (cl == null) {
+                      suelta(aqui);
+                      return;
+                    }
+                    cl.tree.paintRiders(eye, aqui, (f) {
+                      if (!mira(f)) return;
+                      seq.add(f);
+                      final d = f.decals;
+                      if (d != null) seq.addAll(d);
+                    }, suelta);
+                  });
+                  medidos++;
+                  if (deEl.length > suyas.length) partidas++;
+                  final mal = _clashOf(
+                    seq,
+                    deEl,
+                    eye,
+                    right,
+                    up,
+                    forward,
+                    640.0,
+                    0.03,
+                  );
+                  if (mal != null) {
+                    bad.add(
+                      '${c.region} $placed, ${who.name} '
+                      '(${at.act?.id ?? 'andando'}) yaw ${(yaw * 57.3).round()} '
+                      'pitch $pitch: $mal',
+                    );
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      // ignore: avoid_print
+      print('medidos $medidos, con alguna cara partida $partidas');
+      expect(medidos, greaterThan(100));
+      expect(
+        bad,
+        isEmpty,
+        reason: '${bad.length} encuadres:\n${bad.take(6).join('\n')}',
+      );
+    });
+  });
+
+  // Y una persona contra sí misma, de cerca. Lo que se vio en la web: según
+  // el ángulo, trozos del pelo desaparecían o la cara salía por encima de él.
+  // Era que las cajas de una persona se ordenaban por su centro, que sólo vale
+  // si no se tocan, y el pelo estaba metido en la cabeza. De cerca, el orden
+  // lo da un árbol de planos como el de los edificios, y eso es lo que se mide.
+  group('una persona de cerca', () {
+    test('ninguna parte de nadie tapa a otra que tiene delante', () {
+      final bad = <String>[];
+      var medidos = 0;
+      for (final d in [Doing.idle, ...Doing.all]) {
+        for (final ella in [true, false]) {
+          var sd = 7;
+          while (folkIsWoman(Townsfolk.showcase(d, seed: sd).seed) != ella) {
+            sd++;
+          }
+          final who = Townsfolk.showcase(d, seed: sd, kid: d.who == Who.kid);
+          for (final t in [0.4, 1.7]) {
+            final at = who.at(t);
+            for (var k = 0; k < 12; k++) {
+              for (final pitch in [0.15, 0.7]) {
+                final yaw = k * math.pi / 6 + 0.1;
+                const target = V3(0, 0.6, 0);
+                final cp = math.cos(pitch);
+                final eye =
+                    target +
+                    V3(
+                          math.sin(yaw) * cp,
+                          math.sin(pitch),
+                          math.cos(yaw) * cp,
+                        ) *
+                        2.2;
+                final forward = (target - eye).normalized;
+                final right = forward.cross(const V3(0, 1, 0)).normalized;
+                final up = right.cross(forward).normalized;
+                bool mira(Facet f) {
+                  final a = f.v.first;
+                  return (eye.x - a.x) * f.n.x +
+                          (eye.y - a.y) * f.n.y +
+                          (eye.z - a.z) * f.n.z >
+                      0;
+                }
+
+                final caras = [
+                  for (final s in folkSolids(who, at, 1.0, eye: eye))
+                    for (final f in s.faces)
+                      if (mira(f)) f,
+                ];
+                final seq = <Facet>[];
+                BspTree.build(caras).paint(eye, (f) {
+                  if (mira(f)) seq.add(f);
+                });
+                medidos++;
+                final mal = _clash(seq, eye, right, up, forward, 640.0, 0.004);
+                if (mal != null) {
+                  bad.add(
+                    '${d.id} ${ella ? 'ella' : 'él'} yaw '
+                    '${(yaw * 57.3).round()} pitch $pitch: $mal',
+                  );
+                }
+              }
+            }
+          }
+        }
+      }
+      // Noventa y seis por actividad: ocho actividades desde que se sacaron
+      // las de las estructuras fijas.
+      expect(medidos, greaterThanOrEqualTo(96 * (Doing.all.length + 1)));
+      expect(bad, isEmpty, reason: '${bad.length}:\n${bad.take(4).join('\n')}');
+    });
+  });
 }
 
 String _k(V3 p) =>
@@ -652,108 +697,9 @@ String? _fault(
   );
 }
 
-/// Lo que hay mal archivado en un pueblo, o null si no hay nada.
-///
-/// Cada cara de cada sólido tiene que estar en una hoja del orden, y en una
-/// sola: la que está en dos se pinta dos veces, y la que no está en ninguna no
-/// se pinta. Se compara por identidad —son los mismos objetos que guardan los
-/// grupos del pueblo—, así que no hay tolerancia que afinar.
-String? _misfiled(BuiltTown built) {
-  final root = built.root;
-  if (root == null) return null;
-  final seen = Set<Facet>.identity();
-  var twice = 0;
-  void walk(Order o) {
-    switch (o) {
-      case OrderLeaf(:final cluster):
-        if (cluster == null) return;
-        for (final f in cluster.source) {
-          if (!seen.add(f)) twice++;
-        }
-      case OrderSplit(:final low, :final high):
-        walk(low);
-        walk(high);
-      case OrderBoth(:final first, :final then):
-        walk(first);
-        walk(then);
-    }
-  }
-
-  walk(root);
-  var all = 0;
-  for (final c in built.clusters) {
-    all += c.source.length;
-  }
-  if (twice == 0 && seen.length == all) return null;
-  return 'de $all caras, $twice están archivadas dos veces y '
-      '${all - seen.length} no están en ninguna hoja';
-}
-
-/// Un instante de la colocación: cuánto le falta por bajar y cuánto está
-/// aplastada. Es todo lo que la animación le hace a una pieza.
-typedef _Instant = (double lift, double squash);
-
-/// Los momentos por los que pasa una pieza al colocarse, de arriba abajo.
-///
-/// Bien alta, que es donde cruza los planos que separan a su edificio de lo
-/// que tiene alrededor. A media caída y casi llegando, que es donde atraviesa
-/// lo que ya hay puesto. Hundida y aplastada, estirada, y quieta: el rebote.
-/// La última es la que se veía mal un segundo entero.
-const List<_Instant> _instants = [
-  (3.1, 1.0),
-  (1.3, 1.0),
-  (0.27, 1.0),
-  (-0.03, 0.84),
-  (0.011, 1.13),
-  (0.0, 1.0),
-];
-
-/// Lo mismo que [_fault], con la pieza [flying] en el aire y mirándola a ella.
-///
-/// Sólo se miran los pares en los que entra: contra todo lo demás del pueblo,
-/// y sus propias caras entre sí.
-String? _faultAdrift(
-  TownLayout layout,
-  int placed,
-  int flying,
-  _Instant when,
-  double yaw,
-  double pitch,
-  double dist,
-) {
-  final piece = layout.pieces[flying];
-  final target = V3(piece.cx, (piece.y0 + piece.y1) / 2, piece.cz);
-  final cp = math.cos(pitch);
-  final eye =
-      target +
-      V3(math.sin(yaw) * cp, math.sin(pitch), math.cos(yaw) * cp) * dist;
-  final forward = (target - eye).normalized;
-  var right = forward.cross(const V3(0, 1, 0));
-  right = right.length < 1e-4 ? const V3(1, 0, 0) : right.normalized;
-  final up = right.cross(forward).normalized;
-
-  return _clash(
-    paintSequence(
-      layout,
-      placed,
-      eye,
-      flying: flying,
-      lift: when.$1,
-      squash: when.$2,
-    ),
-    eye,
-    right,
-    up,
-    forward,
-    640.0,
-    0.012,
-    flying,
-  );
-}
-
 /// La misma comprobación sobre una secuencia de caras ya ordenada, venga de
 /// donde venga: la mampostería la saca de [paintSequence] y la gente contra los
-/// edificios de [BspTree.paintWith]. Es el mismo fallo en los dos sitios.
+/// edificios de [BspTree.paintRiders]. Es el mismo fallo en los dos sitios.
 String? _clash(
   Iterable<Facet> seq,
   V3 eye,
@@ -762,7 +708,6 @@ String? _clash(
   V3 forward,
   double focal, [
   double tol = 0.012,
-  int only = -1,
 ]) {
   final polys = <_Poly>[];
   for (final f in seq) {
@@ -774,10 +719,6 @@ String? _clash(
     final later = polys[j];
     for (var i = 0; i < j; i++) {
       final under = polys[i];
-      // Con [only], sólo los pares en los que entra esa pieza: lo demás ya lo
-      // mira el barrido de la mampostería quieta, y mirarlo otra vez por cada
-      // pieza de cada estructura es pagar cien veces la misma respuesta.
-      if (only >= 0 && later.piece != only && under.piece != only) continue;
       if (!later.touches(under)) continue;
       // Sample inside the polygon painted second: if any of those points falls
       // inside the one painted first, the later one is covering it there, and
@@ -792,6 +733,47 @@ String? _clash(
               'standing ${(a - b).toStringAsFixed(2)} in front of it'
               '\n  painted second: ${later.world}'
               '\n  painted first:  ${under.world}';
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/// Lo mismo que [_clash], pero mirando sólo los pares en los que una de las
+/// dos caras es de [these]: la gente contra el pueblo, sin volver a medir el
+/// pueblo contra sí mismo, que ya lo mide su propio barrido.
+String? _clashOf(
+  List<Facet> seq,
+  Set<Facet> these,
+  V3 eye,
+  V3 right,
+  V3 up,
+  V3 forward,
+  double focal,
+  double tol,
+) {
+  final polys = <(_Poly, bool)>[];
+  for (final f in seq) {
+    final p = _Poly.of(f, eye, right, up, forward, focal);
+    if (p != null) polys.add((p, these.contains(f)));
+  }
+  for (var j = 1; j < polys.length; j++) {
+    final (later, lf) = polys[j];
+    for (var i = 0; i < j; i++) {
+      final (under, uf) = polys[i];
+      if (lf == uf) continue;
+      if (!later.touches(under)) continue;
+      for (final s in later.samples) {
+        if (!under.holds(s)) continue;
+        final a = later.depthAt(s, focal);
+        final b = under.depthAt(s, focal);
+        if (a == null || b == null) continue;
+        if (a > b + tol) {
+          return '${lf ? 'la persona' : 'el pueblo'} (${later.what}) se pinta '
+              'sobre ${uf ? 'la persona' : 'el pueblo'} (${under.what}) '
+              'estando ${(a - b).toStringAsFixed(2)} detrás'
+              '\n  encima: ${later.world}\n  debajo: ${under.world}';
         }
       }
     }
@@ -814,7 +796,6 @@ class _Poly {
     this.x1,
     this.y1,
     this.world,
-    this.piece,
   );
 
   static _Poly? of(Facet f, V3 eye, V3 right, V3 up, V3 forward, double focal) {
@@ -864,7 +845,6 @@ class _Poly {
       x1,
       y1,
       'piece=${f.piece} n=${f.n} ${f.v.map((q) => '(${q.x.toStringAsFixed(2)},${q.y.toStringAsFixed(2)},${q.z.toStringAsFixed(2)})').join(' ')}',
-      f.piece,
     );
   }
 
@@ -875,7 +855,6 @@ class _Poly {
   final List<(double, double)> samples;
   final double x0, y0, x1, y1;
   final String world;
-  final int piece;
 
   bool touches(_Poly o) => x0 < o.x1 && o.x0 < x1 && y0 < o.y1 && o.y0 < y1;
 
@@ -943,25 +922,24 @@ String? _folkVsWall(BspTree arbol, Aabb caja, double ancho, double yaw) {
   final seq = <Facet>[];
   var caras = 0;
   final drops = <int>[];
-  arbol.paintWith<FolkAt>(
+  // De cerca, como en el render: el orden de sus propias caras lo da un
+  // árbol de planos.
+  final suyas = <Rider>[];
+  BspTree.build([
+    for (final s in folkSolids(who, at, talla, eye: eye)) ...visibles(s.faces),
+  ]).paint(eye, (f) => suyas.add(Rider(f, suyas.length, 0)));
+  arbol.paintRiders(
     eye,
-    [at],
-    (r, n, d) {
-      // El mismo criterio que usa el render: por donde pisa.
-      final base = n.x * r.x + n.z * r.z - d;
-      return (base, base);
-    },
+    suyas,
     (f) {
       seq.add(f);
       caras++;
     },
     (gente) {
       drops.add(caras);
-      for (final _ in gente) {
-        for (final s in folkInPaintOrder(folkSolids(who, at, talla), eye)) {
-          seq.addAll(visibles(s.faces));
-        }
-      }
+      seq.addAll([
+        for (final r in [...gente]..sort((a, b) => a.seq.compareTo(b.seq))) r.f,
+      ]);
     },
   );
   // Un cuarto de unidad de margen, y está medido, no puesto a ojo.

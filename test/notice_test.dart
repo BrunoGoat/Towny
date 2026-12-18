@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:la_muralla/model/findings.dart';
-import 'package:la_muralla/model/habit.dart';
-import 'package:la_muralla/model/piece.dart';
+import 'package:towny/model/board.dart';
+import 'package:towny/model/findings.dart';
+import 'package:towny/model/habit.dart';
+import 'package:towny/model/notice.dart';
+import 'package:towny/model/piece.dart';
 
 final _now = DateTime(2026, 3, 1, 20, 0);
 
@@ -10,7 +12,7 @@ Habit _habit(String name, Iterable<DateTime> when) {
   return Habit(
     id: name,
     name: name,
-    symbol: 'libro',
+    symbol: 'book',
     slot: 0,
     createdAt: list.isEmpty ? _now : list.first,
     pieces: [
@@ -27,14 +29,31 @@ Habit _daily(String name, int days, {int hour = 8, int minute = 0}) =>
     ]);
 
 void main() {
+  group('la hoja de bienvenida del tablón', () {
+    bool tiene(List<dynamic> notas) =>
+        notas.any((n) => n.said == 'Este es el tablón de anuncios de Leer.');
+
+    test('está el primer día, aunque hayas clavado notas tuyas', () {
+      final nuevo = _habit('Leer', const []);
+      expect(tiene(boardNotices(nuevo, at: _now)), isTrue);
+      nuevo.notes.add('${_now.millisecondsSinceEpoch}|comprar libros');
+      expect(tiene(boardNotices(nuevo, at: _now)), isTrue);
+    });
+  });
+
   group('the board says nothing it cannot back up', () {
     // The rule the whole thing stands on. A town that tells you something
     // about yourself on four days of evidence is a town that will tell you
     // anything, and then none of it is worth reading.
     test('a habit with almost no history is left alone', () {
+      // Lo único que se dice con tan poco es lo que pasó —cuántas piezas y
+      // qué días—, sin sacar de ahí ninguna conclusión ni ninguna fecha.
       for (final n in [0, 1, 3, 8]) {
         final said = noticesFor(_daily('Leer', n), at: _now);
-        expect(said, isEmpty, reason: '$n días ya decían algo');
+        for (final x in said) {
+          expect(x.kind, NoticeKind.ahead, reason: '$n días ya decían algo');
+          expect(x.said, isNot(contains('queda en pie')));
+        }
       }
     });
 
@@ -201,38 +220,6 @@ void main() {
     });
   });
 
-  group('the crown of the valley', () {
-    test('whoever has laid the most wears it, and the rest are told by how '
-        'much', () {
-      final big = _daily('Leer', 120);
-      final small = _daily('Correr', 90, hour: 19);
-      final mine = crownOf(big, [big, small]);
-      expect(mine, isNotNull);
-      expect(mine!.said, contains('Leer lleva la corona'));
-      expect(mine.because, contains('30 más que Correr'));
-
-      final theirs = crownOf(small, [big, small]);
-      expect(theirs, isNotNull);
-      expect(theirs!.said, contains('La corona la tiene Leer'));
-      expect(theirs.because, contains('30'));
-      // Both notices carry the same bars: the valley seen from either town.
-      expect(mine.bars.length, 2);
-      expect(theirs.bars.length, 2);
-      expect(theirs.bars.first, 1.0);
-    });
-
-    test('one town is not a valley', () {
-      final only = _daily('Leer', 90);
-      expect(crownOf(only, [only]), isNull);
-    });
-
-    test('a town nobody has begun is not in the running', () {
-      final live = _daily('Leer', 90);
-      final empty = _habit('Correr', const []);
-      expect(crownOf(live, [live, empty]), isNull);
-    });
-  });
-
   group('every notice can show its work', () {
     // The board lets you take a notice down and look at it up close, and what
     // it shows there is the evidence the sentence was read off. A notice with
@@ -268,101 +255,6 @@ void main() {
     });
   });
 
-  group('lo que escribís una y otra vez', () {
-    Habit conLeyendas(Map<String, int> cuantas) {
-      final piezas = <Piece>[];
-      var i = 0;
-      cuantas.forEach((texto, n) {
-        for (var k = 0; k < n; k++) {
-          piezas.add(
-            Piece(
-              index: i,
-              placedAt: _now.subtract(Duration(days: i ~/ 2, hours: i % 5)),
-              label: texto,
-            ),
-          );
-          i++;
-        }
-      });
-      return Habit(
-        id: 'h',
-        name: 'Higiene',
-        symbol: 'libro',
-        slot: 0,
-        createdAt: _now.subtract(const Duration(days: 200)),
-        pieces: piezas,
-      );
-    }
-
-    test('junta las leyendas por lo que tienen en común', () {
-      // El encargo, con sus números: un hábito de higiene con las mismas tres
-      // cosas escritas de tres maneras. Lo que hay que decir no es que hay
-      // tres leyendas distintas, es que hay una sola cosa hecha de tres
-      // maneras — y cuántas veces cada una.
-      final dice = chore(
-        conLeyendas({
-          'Lavarse los dientes al despertar': 60,
-          'Lavarse los dientes después de comer': 50,
-          'Lavarse los dientes por la noche': 30,
-        }),
-      );
-      expect(dice, isNotNull);
-      expect(dice!.said, contains('Lavarse los dientes'));
-      expect(dice.said, contains('140'));
-      // Y el reparto, que es lo que no se ve leyendo las leyendas una por una.
-      expect(dice.because, contains('tres maneras'));
-      expect(dice.because, contains('al despertar (60)'));
-      expect(dice.because, contains('después de comer (50)'));
-      expect(dice.because, contains('por la noche (30)'));
-      expect(dice.bars.length, 3);
-      expect(dice.ticks.length, 3);
-    });
-
-    test('el trozo común no empieza ni acaba en relleno', () {
-      // «corrí por la mañana» y «corrí por la tarde» daban «corrí por la»,
-      // que abarca exactamente lo mismo que «corrí» y se lee como una frase
-      // cortada por la mitad.
-      final dice = chore(
-        conLeyendas({
-          'Corrí por la mañana': 20,
-          'Corrí por la tarde': 18,
-          'Fui al gimnasio': 12,
-        }),
-      );
-      expect(dice, isNotNull);
-      expect(dice!.said, contains('«Corrí»'));
-      expect(dice.because, contains('por la mañana (20)'));
-    });
-
-    test('una sola cosa repetida se dice como lo que es', () {
-      final dice = chore(
-        conLeyendas({'Leí': 80, 'Leí en el tren': 3, 'Nada': 2}),
-      );
-      expect(dice, isNotNull);
-      expect(dice!.said, contains('«Leí»'));
-      expect(dice.said, contains('80'));
-    });
-
-    test('y donde no hay costumbre no se inventa una', () {
-      // Veinte leyendas distintas que se parecen no son una costumbre: son
-      // veinte leyendas distintas. Sin esto salía «de veinte maneras», con
-      // veinte barras de una pieza cada una.
-      expect(
-        chore(
-          conLeyendas({
-            for (var i = 0; i < 20; i++) 'cosa distinta número $i': 1,
-          }),
-        ),
-        isNull,
-      );
-      // Y con poco escrito tampoco: dos leyendas repetidas cuatro veces no
-      // dicen nada de nadie.
-      expect(chore(conLeyendas({'Corrí': 4, 'Corrí lento': 3})), isNull);
-      // Ni sin leyendas ningunas.
-      expect(chore(_daily('Leer', 90)), isNull);
-    });
-  });
-
   group('what the town will have finished', () {
     test('a rate becomes a date', () {
       final said = ahead(_daily('Leer', 90), 'la Catedral', 20, _now);
@@ -380,7 +272,58 @@ void main() {
     });
 
     test('a town with nothing under way promises nothing', () {
-      expect(ahead(_daily('Leer', 90), null, 0, _now), isNull);
+      // Cuenta lo que pasó, pero no promete ninguna fecha.
+      final dice = ahead(_daily('Leer', 90), null, 0, _now);
+      expect(dice?.said ?? '', isNot(contains('queda en pie')));
+    });
+
+    test('con menos de ocho piezas cuenta lo que pasó y no predice', () {
+      final cuando = <DateTime>[
+        for (final (atras, cuantas) in [(3, 1), (1, 2)])
+          for (var k = 0; k < cuantas; k++)
+            DateTime(_now.year, _now.month, _now.day - atras, 8 + k),
+      ];
+      final dice = ahead(_habit('Casa', cuando), 'Casa', 10, _now)!;
+      expect(dice.said, contains('Llevás 3 piezas en 4 días'));
+      expect(dice.said, isNot(contains('queda en pie')));
+      expect(dice.because, contains('2 días distintos'));
+      // Una barra por día, y debajo de cada una, qué día fue.
+      expect(dice.bars.length, 4);
+      expect(dice.ticks.length, 4);
+      expect(dice.ticks.every((t) => t.isNotEmpty), isTrue);
+      // Ni antes del tercer día del pueblo, aunque haya dos piezas.
+      expect(
+        ahead(
+          _habit('Casa', [
+            for (var k = 0; k < 3; k++)
+              DateTime(_now.year, _now.month, _now.day - 1, 9 + k),
+          ]),
+          'Casa',
+          10,
+          _now,
+        ),
+        isNull,
+      );
+      // Y con una sola pieza todavía no dice nada.
+      expect(
+        ahead(
+          _habit('Casa', [DateTime(_now.year, _now.month, _now.day, 9)]),
+          'Casa',
+          10,
+          _now,
+        ),
+        isNull,
+      );
+    });
+
+    test('desde la octava, encima, la fecha', () {
+      final cuando = <DateTime>[
+        for (var d = 0; d < 8; d++)
+          DateTime(_now.year, _now.month, _now.day - d, 9),
+      ];
+      final dice = ahead(_habit('Casa', cuando), 'Casa', 10, _now)!;
+      expect(dice.said, contains('queda en pie'));
+      expect(dice.ticks.length, dice.bars.length);
     });
 
     test('el ritmo se mide desde que hay pueblo, no sobre treinta días', () {

@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/rng.dart';
+import 'changes.dart';
 import 'notice.dart';
 
 /// Dónde quedó clavado cada papel, para siempre.
@@ -18,7 +20,11 @@ import 'notice.dart';
 /// Así que el hueco se sortea **una sola vez**, cuando el papel aparece, y
 /// desde entonces se guarda. Al volver a abrir el tablón —o al reinstalar la
 /// app y recuperar el valle— cada papel sigue donde estaba.
-class BoardSlots {
+/// **Y avisa cuando alguien mueve uno.** El tablón que se toca con el dedo y
+/// el que se ve desde el valle son el mismo tablón: si el papel se cambia de
+/// hueco en uno, en el otro tiene que estar en el nuevo. El pueblo no se
+/// entera solo —su plano está hecho y guardado— así que hay que decírselo.
+class BoardSlots extends ChangeNotifier {
   BoardSlots._();
   static final BoardSlots instance = BoardSlots._();
 
@@ -30,8 +36,8 @@ class BoardSlots {
 
   /// Cuántas filas se guardan como mucho.
   ///
-  /// Con ocho notas posibles y treinta y seis bandos, un valle de seis pueblos
-  /// no llega ni de lejos. El tope está para que un fallo que invente claves
+  /// Con una docena de notas posibles por pueblo, un valle de seis no llega
+  /// ni de lejos. El tope está para que un fallo que invente claves
   /// no crezca sin fin, no porque se espere alcanzarlo.
   static const int _cap = 400;
 
@@ -69,39 +75,103 @@ class BoardSlots {
     var nuevo = false;
     for (var i = 0; i < said.length && i < slots; i++) {
       if (out[i] >= 0) continue;
-      final hueco = _free(ids[i], taken, slots);
+      // Todas en el primer hueco libre, lo más a la izquierda posible: los
+      // huecos ya van así —de arriba abajo y de izquierda a derecha—, así que
+      // lo nuevo se encuentra siempre en el mismo lado. Antes, menos las
+      // hojas de la guía, se sorteaban: tenía sentido cuando el tablón
+      // estaba lleno de lo que decían los vecinos, y sin eso sólo
+      // desordenaba.
+      final hueco = _first(taken, slots);
       out[i] = hueco;
       taken.add(hueco);
       _where[ids[i]] = hueco;
       nuevo = true;
     }
-    if (nuevo) _keep();
+    // Repartir un papel nuevo no es algo que hizo nadie: se guarda, pero no
+    // cuenta como un cambio para la nube. Viaja con el próximo que sí.
+    if (nuevo) _keep(touch: false);
     return out;
   }
 
-  /// El hueco que le toca a un papel que se clava hoy por primera vez.
+  /// Lleva el papel [which] de [ids] al hueco [slot], a mano.
   ///
-  /// Se sortea de su propio nombre, y desde ahí se va probando a saltos de un
-  /// paso que no divide al número de huecos: así se recorren todos y no se
-  /// amontonan a la derecha del primer intento, que es lo que pasa cuando se
-  /// prueba de uno en uno.
-  static int _free(String id, Set<int> taken, int slots) {
-    final semilla = stableHash(id);
-    final paso = _steps[hashInt(_steps.length, semilla, 1)];
-    var at = hashInt(slots, semilla, 2);
-    for (var k = 0; k < slots; k++) {
+  /// **Cambiándolo de sitio con el que estuviera allí, no tapándolo.** Un
+  /// tablón en el que soltar un papel encima de otro lo hace desaparecer no es
+  /// un tablón: es una papelera con aspecto de tablón. Y el que se va se
+  /// queda con el hueco que dejó éste, que es lo que uno hace con la mano
+  /// cuando cambia dos papeles de sitio.
+  ///
+  /// Pide la lista entera de lo que hay clavado ahora mismo, y no sólo el
+  /// papel que se mueve, por una razón concreta: la tabla guarda también
+  /// huecos de notas que ya no están —el horario de hace tres meses, un bando
+  /// que dejó de ser verdad— y cambiar de sitio con una de ésas dejaría dos
+  /// papeles vivos en el mismo agujero.
+  void place(String townId, List<String> ids, int which, int slot) {
+    if (which < 0 || which >= ids.length || slot < 0) return;
+    final key = '$townId/${ids[which]}';
+    final mio = _where[key];
+    if (mio == null || mio == slot) return;
+    for (var i = 0; i < ids.length; i++) {
+      if (i == which) continue;
+      final otro = '$townId/${ids[i]}';
+      if (_where[otro] == slot) {
+        _where[otro] = mio;
+        break;
+      }
+    }
+    _where[key] = slot;
+    _keep();
+    // Que el pueblo vuelva a mirar dónde está cada papel. **Sólo aquí**: el
+    // reparto de un papel nuevo pasa dentro de `assign`, que es justo lo que
+    // llama el pueblo mientras arma su plano, y avisar desde ahí sería pedirle
+    // que lo arme otra vez en mitad de armarlo.
+    notifyListeners();
+  }
+
+  /// Clavar el papel [id] en el hueco [slot], elegido a mano: el de una nota
+  /// tuya recién escrita, que se pone donde la soltaste.
+  ///
+  /// Lo que hubiera en ese hueco se despega de él y se vuelve a sortear la
+  /// próxima vez que se reparta el tablón, o se queda fuera si ya no cabe.
+  void put(String townId, String id, int slot) {
+    final pre = '$townId/';
+    _where.removeWhere((k, v) => v == slot && k.startsWith(pre));
+    _where['$pre$id'] = slot;
+    _keep();
+    notifyListeners();
+  }
+
+  /// Despegar los papeles [ids] del tablón de [townId]: los de una nota
+  /// tuya que se quitó.
+  ///
+  /// Avisa aunque no hubiera nada que despegar. Lo que importa es que el
+  /// pueblo vuelva a mirar qué papeles hay: el quitado deja de estar en la
+  /// lista, y su tablón de la plaza tiene que dejar de dibujarlo.
+  void take(String townId, Iterable<String> ids) {
+    var hubo = false;
+    for (final id in ids) {
+      hubo = _where.remove('$townId/$id') != null || hubo;
+    }
+    if (hubo) _keep();
+    notifyListeners();
+  }
+
+  /// En qué hueco está ahora mismo ese papel, si es que está en alguno.
+  int? slotOf(String townId, String id) => _where['$townId/$id'];
+
+  /// El hueco que le toca a un papel que se clava hoy por primera vez: el
+  /// primero libre.
+  static int _first(Set<int> taken, int slots) {
+    for (var at = 0; at < slots; at++) {
       if (!taken.contains(at)) return at;
-      at = (at + paso) % slots;
     }
     return 0;
   }
 
-  /// Pasos primos con diez, que es el número de huecos del tablón.
-  static const List<int> _steps = [1, 3, 7, 9];
-
   Timer? _soon;
 
-  void _keep() {
+  void _keep({bool touch = true}) {
+    if (touch) LocalChanges.instance.touch();
     _soon?.cancel();
     _soon = Timer(const Duration(milliseconds: 300), flush);
   }
@@ -118,6 +188,19 @@ class BoardSlots {
     } catch (_) {}
   }
 
+  /// Todo lo que recuerda, `pueblo/papel` → hueco. Para la copia en la nube:
+  /// ver `lib/sync/`.
+  Map<String, int> get all => Map.unmodifiable(_where);
+
+  /// Cambia todo lo que recuerda por [rows] y lo guarda.
+  Future<void> replaceAll(Map<String, int> rows) async {
+    _where
+      ..clear()
+      ..addAll(rows);
+    notifyListeners();
+    await flush();
+  }
+
   /// Para los tests: empezar con el tablón en blanco.
   void forget() => _where.clear();
 }
@@ -126,11 +209,18 @@ class BoardSlots {
 ///
 /// Las notas de verdad se llaman por su clase, porque hay como mucho una de
 /// cada: la del horario es *la* del horario, diga hoy las siete y mañana las
-/// ocho, y mueve su texto sin moverse de la pared. Los bandos del pueblo no
-/// tienen clase propia —son treinta y seis— así que se llaman por lo que
-/// dicen, y por eso el bando de la cabra vuelve siempre al mismo sitio.
-String noticeId(Notice n) =>
-    n.kind == NoticeKind.pueblo ? 'v${stableHash(n.said)}' : n.kind.name;
+/// ocho, y mueve su texto sin moverse de la pared. Las hojas que explican el
+/// tablón son varias de la misma clase, así que se llaman por lo que dicen.
+/// Con `g2` y no `g`: la guía cambió de orden, y quien ya la había visto
+/// tenía guardados los huecos del orden viejo.
+///
+/// Las tuyas también: son hasta cuatro de la misma clase, y cada una va en el
+/// hueco donde la pusiste.
+String noticeId(Notice n) => switch (n.kind) {
+  NoticeKind.guia => 'g2${stableHash(n.said)}',
+  NoticeKind.mine => 'm${stableHash(n.said)}',
+  _ => n.kind.name,
+};
 
 /// Un número a partir de un texto, igual en cualquier aparato y en cualquier
 /// arranque. `String.hashCode` no sirve: no promete ser el mismo dos veces, y

@@ -4,11 +4,11 @@ import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:la_muralla/data/tunes.dart';
-import 'package:la_muralla/fx/sensory.dart';
-import 'package:la_muralla/model/habit.dart';
-import 'package:la_muralla/model/piece.dart';
-import 'package:la_muralla/model/reel.dart';
+import 'package:towny/data/tunes.dart';
+import 'package:towny/fx/sensory.dart';
+import 'package:towny/model/habit.dart';
+import 'package:towny/model/piece.dart';
+import 'package:towny/model/reel.dart';
 
 /// Los quince archivos se generan en `tool/make_music.py`, y todo el diseño se
 /// apoya en dos propiedades que ningún otro test miraría:
@@ -453,13 +453,119 @@ void main() {
       );
     });
   });
+  group('la música de lo que llegó del widget', () {
+    ({int rate, int channels, int bits, List<int> pcm}) leer() =>
+        _wav('assets/sfx/${Sensory.arrivalTrack}');
+
+    test('está, y es del mismo tipo de archivo que todo lo demás', () {
+      expect(File('assets/sfx/${Sensory.arrivalTrack}').existsSync(), isTrue);
+      final w = leer();
+      expect(w.channels, 1);
+      expect(w.bits, 16);
+      expect(w.rate, 16000);
+    });
+
+    test('no es la crónica', () {
+      // Se llegó a probar reproduciendo la crónica y cortándola a los once
+      // segundos: son los once segundos en que la crónica todavía no ha
+      // llegado a ninguna parte, así que lo que se oía era una introducción
+      // interrumpida. Son dos piezas porque son dos cosas.
+      expect(Sensory.arrivalTrack, isNot(Sensory.reelTrack));
+    });
+
+    test('dura más que la más larga de las cinemáticas que acompaña', () {
+      // La corta ya no dura siempre lo mismo: dura lo que haya que durar,
+      // entre cuatro segundos con una pieza y diez con seis. Lo que la música
+      // tiene que cubrir es el caso largo, y lo que tiene que aguantar que le
+      // corten es el corto — de eso se ocupa el test de abajo.
+      final w = leer();
+      final dura = w.pcm.length / w.rate;
+      final masLarga = Reel.secondsFor(40);
+      expect(
+        dura,
+        greaterThanOrEqualTo(masLarga),
+        reason: 'la música se acaba antes que la cinemática',
+      );
+    });
+
+    test('y llega a casa pronto, porque puede cortarse en cualquier sitio', () {
+      // Con una sola pieza la cinemática dura cuatro segundos y pico. Una
+      // pieza escrita para resolver a los nueve se corta a la mitad justo en
+      // el caso normal, y lo que se oiría sería una introducción interrumpida.
+      // Así que el acorde de casa —lo más fuerte que suena— tiene que caer
+      // dentro de la cinemática más corta.
+      final w = leer();
+      final paso = w.rate ~/ 2;
+      var techo = 0.0, donde = 0.0;
+      for (var s = 0; (s + 1) * paso <= w.pcm.length; s++) {
+        var suma = 0.0;
+        for (var i = s * paso; i < (s + 1) * paso; i++) {
+          suma += w.pcm[i] * w.pcm[i].toDouble();
+        }
+        final r = math.sqrt(suma / paso);
+        if (r > techo) {
+          techo = r;
+          donde = s * 0.5;
+        }
+      }
+      expect(
+        donde,
+        lessThanOrEqualTo(Reel.secondsFor(1)),
+        reason: 'lo más alto cae a los $donde s y la corta acaba antes',
+      );
+    });
+
+    test('y no dura tanto como para que estorbe', () {
+      // El otro lado del mismo acoplamiento, y aquí importa más que en la
+      // crónica: esto no se pide, sale solo al abrir la app. Una fanfarria de
+      // medio minuto cada vez que volvés de tocar el widget deja de ser un
+      // premio a la tercera.
+      final w = leer();
+      expect(w.pcm.length / w.rate, lessThan(20.0));
+    });
+
+    test('no recorta', () {
+      final pcm = leer().pcm;
+      final tope = pcm.map((v) => v.abs()).reduce(math.max);
+      expect(tope, lessThan(32700), reason: 'pico pegado al techo');
+      expect(
+        tope,
+        greaterThan(9000),
+        reason: 'se escribió tan floja que se pierde',
+      );
+    });
+
+    test('crece, que es lo único que la hace sonar a llegada', () {
+      // El mismo fallo que ya se cometió una vez con la crónica, medido de la
+      // misma manera. Ver el test de allí.
+      final w = leer();
+      final porMedioSegundo = <double>[];
+      final paso = w.rate ~/ 2;
+      for (var s = 0; (s + 1) * paso <= w.pcm.length; s++) {
+        var suma = 0.0;
+        for (var i = s * paso; i < (s + 1) * paso; i++) {
+          suma += w.pcm[i] * w.pcm[i].toDouble();
+        }
+        porMedioSegundo.add(math.sqrt(suma / paso));
+      }
+      expect(porMedioSegundo.length, greaterThan(16));
+      final techo = porMedioSegundo.reduce(math.max);
+      expect(
+        techo / math.max(1.0, porMedioSegundo.first),
+        greaterThan(3.0),
+        reason: 'de la entrada al acorde de casa no hay arco',
+      );
+      final donde = porMedioSegundo.indexOf(techo) / porMedioSegundo.length;
+      expect(donde, greaterThan(0.35), reason: 'lo más alto llega muy pronto');
+    });
+  });
 }
 
 /// Un pueblo con crónica de sobra, sólo para preguntarle al reloj cuánto dura.
 Habit _unPuebloLargo() => Habit(
   id: 'h',
   name: 'Prueba',
-  symbol: 'rueda',
+  symbol: 'wheel',
   slot: 0,
   createdAt: DateTime(2026, 1, 1),
   character: 0,

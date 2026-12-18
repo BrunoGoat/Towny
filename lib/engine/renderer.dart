@@ -7,11 +7,21 @@ import 'package:flutter/material.dart';
 import '../core/math3.dart';
 import '../core/rng.dart';
 import '../data/character.dart';
+import '../data/doings.dart';
 import '../fx/effects.dart';
+import '../model/perf_guard.dart';
 import 'backdrop.dart';
+import 'bsp.dart';
+import 'camera.dart';
+import 'cinema.dart';
+import 'fiesta_painter.dart';
 import 'folk.dart';
 import 'folk_body.dart';
+import 'fountain.dart';
+import 'fountain_birds.dart';
 import 'palette.dart';
+import 'pigeons.dart';
+import 'render_debug.dart';
 import 'scene.dart';
 import 'sigils.dart';
 import 'solid.dart';
@@ -19,7 +29,6 @@ import 'solids.dart';
 import 'tones.dart';
 import 'town.dart';
 import 'world.dart';
-import 'world_text.dart';
 
 int _ch(double v) {
   final i = (v * 255.0).round();
@@ -30,12 +39,41 @@ class _Face {
   final Float32List pts = Float32List(56);
   int n = 0;
   int color = 0;
+
+  /// De quién es, para el dedo: ver [TouchMap.faceOwner] y
+  /// [TouchMap.regionData].
+  int owner = TouchMap.nobody;
+  int data = 0;
+
+  /// La altura de cada vértice en el mundo, y si la cara es una pared. Sólo
+  /// en calidad máxima: es lo que oscurece el pie de los muros.
+  final Float32List ys = Float32List(28);
+  bool wall = false;
 }
 
 /// The three colours a house is painted in.
 class _Tone {
   const _Tone(this.wall, this.stone, this.tile);
   final Color wall, stone, tile;
+}
+
+/// Un edificio y lo que pide para pintarse: cuánta pantalla ocupa, cuántas
+/// caras cuesta y si es del pueblo que se está mirando.
+class _Gasto {
+  const _Gasto(this.cluster, this.layout, this.area, this.faces, this.mine);
+  final BuiltCluster cluster;
+  final TownLayout layout;
+  final double area;
+  final int faces;
+  final bool mine;
+}
+
+/// Un bulto de la versión simple de un edificio: un cuerpo con su tejado, o
+/// un árbol. Se ordenan entre ellos por distancia al ojo, de lejos a cerca.
+class _Bulto {
+  const _Bulto(this.x, this.y, this.z, this.faces);
+  final double x, y, z;
+  final List<Facet> faces;
 }
 
 /// Draws the whole world: sky, ground, the wall in full detail nearby, and its
@@ -48,26 +86,12 @@ class TownPainter extends CustomPainter {
   /// Lo que el fotograma deja marcado para que se pueda tocar.
   final TouchMap hits;
 
-  List<PickTarget> get picks => hits.pieces;
-  List<SignHit> get signs => hits.signs;
   List<BoardHit> get boards => hits.boards;
-  List<LecternHit> get lecterns => hits.lecterns;
   List<SkyHit> get skies => hits.skies;
-  List<DomeHit> get domes => hits.domes;
-
-  /// Lo escrito sobre la escena en este fotograma, cada nombre con el punto
-  /// del mundo en el que está clavado. No se toca, así que no va en el mapa
-  /// de toques: está para poder comprobar que nada de ello sigue a la cámara.
-  WorldTexts? _texts;
-
-  @visibleForTesting
-  List<WorldText> get written => _texts?.written ?? const [];
 
   /// Filled every frame: where each town's sign is, for the gesture layer.
 
   /// And where each town's notice board is.
-
-  /// Y dónde quedó su atril.
 
   /// Se rellena al pintar: dónde cayó la constelación de esta noche.
 
@@ -83,9 +107,55 @@ class TownPainter extends CustomPainter {
 
   int _faceCount = 0;
 
+  /// El lienzo de este fotograma, para saber qué cae fuera.
+  double _canvasW = 0, _canvasH = 0;
+
+  /// Lo que se le perdona al borde: la costura que cierra cada cara es un
+  /// trazo de un píxel de ancho, o sea medio a cada lado.
+  static const double _borde = 1.5;
+
+  /// Cuántas caras se tiraron por caer fuera del lienzo. No lo lee la app;
+  /// lo lee el banco de pruebas.
+  int culled = 0;
+
+  /// Y cuántos edificios se quedaron sin pintar, separando los dos motivos:
+  /// los que no tocan la pantalla —que no cuestan nada y no se ven— y los que
+  /// no cupieron en el presupuesto, que son los únicos que alguien podría
+  /// echar de menos.
+  int offScreenWorks = 0, unaffordableWorks = 0;
+
+  /// Y cuántos se pintaron en su versión simple porque enteros no cabían.
+  int simplifiedWorks = 0;
+
+  /// La llave para apagar las versiones simples, que existe para que un test
+  /// pueda comparar con lo de antes: sin ellas, lo que no cabe no se pinta.
+  static bool simplifying = true;
+
+  /// Los edificios que este fotograma pinta en su versión simple.
+  final Set<Object> _lod = {};
+
+  /// La llave para apagar el recorte, que existe **para poder demostrar que no
+  /// se nota**: la prueba pinta la misma escena con él y sin él y exige que no
+  /// cambie ni un píxel. Fuera de esa prueba no la toca nadie.
+  static bool clipping = true;
+
+  /// Esta cara lleva una lámpara apuntada y no se puede tirar aunque caiga
+  /// fuera: el halo de una ventana mide hasta cien píxeles de radio, así que
+  /// una ventana que se sale por el canto sigue alumbrando dentro.
+  bool _lampHeld = false;
+
+  /// Los edificios que este fotograma no pinta: los que no tocan la pantalla y
+  /// los que no entraron en el presupuesto. Por identidad del grupo, que es lo
+  /// que el recorrido tiene a mano.
+  final Set<Object> _skip = {};
+
   /// Where the lit windows landed on screen this frame, so their light can be
   /// laid over the town after the masonry is down. x, y, radius, strength.
   final List<double> _lamps = [];
+
+  /// Cuántos números lleva cada lámpara: dónde cae, cómo de grande, cuánto
+  /// alumbra y a qué cara pertenece.
+  static const int _lampStride = 5;
 
   /// True while the town being painted is the one being built, so a tap is
   /// only ever resolved against a piece of that town.
@@ -101,14 +171,13 @@ class TownPainter extends CustomPainter {
   double _sweepFade = 0;
 
   /// The piece in the air, built fresh every frame because it is the one thing
-  /// in the town that moves: its faces, in the order they have to go down in
-  /// seen from this frame's eye.
-  List<Facet> _adrift = const [];
+  /// in the town that moves.
+  BspTree? _falling;
   int _fallingPiece = -1;
 
-  /// Whether the piece in the air has been handed to its town's walk yet this
-  /// frame, so it goes down exactly once — filed through the town like
-  /// everything else, or on its own at the end if that town was never walked.
+  /// Whether the piece in the air has gone down yet this frame, so it goes
+  /// down exactly once — with its own building if that building was drawn, and
+  /// at the end if it never was.
   bool _fallingPainted = false;
 
   _Face? _nextFace() {
@@ -118,26 +187,81 @@ class TownPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final reloj = Stopwatch()..start();
+    _paintTimed(canvas, size);
+    RenderDebug.instance.painted(reloj.elapsedMicroseconds, _faceCount);
+  }
+
+  void _paintTimed(Canvas canvas, Size size) {
+    if (!scene.cinematic || size.isEmpty) {
+      _paintWorld(canvas, size, overlays: true);
+      return;
+    }
+    // En calidad máxima el mundo se graba en vez de pintarse, pasa por la
+    // cámara y después van encima los rótulos, que son interfaz y no tienen
+    // por qué brillar ni cambiar de color con la hora.
+    final rec = ui.PictureRecorder();
+    final p = _paintWorld(
+      Canvas(rec, Offset.zero & size),
+      size,
+      overlays: false,
+    );
+    final world = rec.endRecording();
+    Cinema(scene.palette, p, size).compose(canvas, world);
+    world.dispose();
+    final town = scene.town;
+    _drawTownGhost(canvas, p, size, town);
+    _drawTownLabels(canvas, p, size, town);
+    _drawTownSigns(canvas, p, size);
+  }
+
+  Projector _paintWorld(Canvas canvas, Size size, {required bool overlays}) {
     hits.clear();
-    _pickAt.clear();
     _faceCount = 0;
     _lamps.clear();
+    _lampOwner.clear();
+    _litWindows.clear();
+    _lastFaceOf.clear();
+    _canvasW = size.width;
+    _canvasH = size.height;
 
     final p = scene.camera.projector(size.width, size.height, scene.time);
-    final texts = _texts = WorldTexts(p, size);
-    final fondo = Backdrop(scene, skies);
+    final fondo = Backdrop(scene, hits);
     final horizonY = horizonOf(p, size);
     final town = scene.town;
 
-    fondo.drawSky(canvas, size, p, horizonY);
-    fondo.drawGround(canvas, size, horizonY);
-    fondo.drawRanges(canvas, p, size, horizonY);
-    // La fugaz va aquí y no dentro del cielo. Dentro del cielo la pintaban
-    // encima las tres cordilleras, que con el encuadre de siempre ocupan todo
-    // lo que hay por encima del horizonte menos una franja de cuarenta
-    // píxeles: aunque saliera donde se está mirando, se veía la mitad de una
-    // y a veces ninguna. Delante de los montes, además, su luz les cae encima.
-    fondo.drawShootingStar(canvas, size, p, horizonY);
+    if (scene.backdrop) {
+      fondo.drawSky(canvas, size, p, horizonY);
+      fondo.drawGround(canvas, size, horizonY);
+      fondo.drawTufts(canvas, p, size, horizonY);
+    }
+    // La fugaz va antes que las cordilleras: si alguna vez su recorrido
+    // tocara una, pasa por detrás, que es donde está de verdad. El recorrido
+    // ya se calcula para que no toque ninguna (ver `ShootingStar`); esto es
+    // por si la cuenta falla, o si no hay cielo libre donde quepa.
+    if (scene.backdrop) {
+      fondo.drawShootingStar(canvas, size, p, horizonY);
+      fondo.drawRanges(canvas, p, size, horizonY);
+    }
+    // Los rayos de sol, en calidad máxima: detrás del pueblo, que los tapa
+    // él solo. Salen del cielo y los montes, no del cuadro entero: ver
+    // [Cinema.raysBehind].
+    if (!overlays && scene.cinematic && RenderDebug.instance.rays) {
+      final cine = Cinema(scene.palette, p, size);
+      if (cine.raysWanted) {
+        final rec = ui.PictureRecorder();
+        final cielo = Canvas(rec, Offset.zero & size);
+        final solo = Backdrop(scene, TouchMap());
+        solo.drawSky(cielo, size, p, horizonY);
+        // El prado también, aunque no eche rayos: sin él, el cielo llega
+        // hasta abajo y lo claro de las copias le cae encima al pasto.
+        solo.drawGround(cielo, size, horizonY);
+        solo.drawRanges(cielo, p, size, horizonY);
+        final skyline = rec.endRecording();
+        cine.raysBehind(canvas, skyline);
+        skyline.dispose();
+      }
+    }
     // La gente se resuelve una vez por fotograma y se usa dos: para su sombra
     // en el suelo, que va debajo de todo, y para pintarla en su sitio del
     // orden, que va entre los edificios. Resolverla dos veces sería que la
@@ -156,6 +280,9 @@ class TownPainter extends CustomPainter {
             talla,
             p.focal / math.max(screen.depth, 0.01) * talla,
             screen.depth,
+            // Un vecino solo, posando para el retrato de los ajustes: ahí no
+            // hay pueblo ni plaza, así que pisa el prado.
+            0,
           ),
         ];
       }
@@ -163,10 +290,72 @@ class TownPainter extends CustomPainter {
       for (var i = 0; i < scene.towns.length; i++) {
         final e = scene.towns[i];
         final take = math.min(e.placed, e.layout.pieces.length);
-        if (take > 0) {
-          _folkNow[i] = _folkOut(p, e, scene.palette, take, size);
+        // Con cero piezas también, si ya se fundó: el consejero está en la
+        // plaza desde el primer día.
+        final fundado =
+            take > 0 || (e.founded && FoundingShow.settled(scene.founding));
+        if (fundado && RenderDebug.instance.folk) {
+          _folkNow[i] = _folkOut(
+            p,
+            e,
+            scene.palette,
+            take,
+            size,
+            mine: i == scene.active,
+          );
         }
       }
+    }
+    // Lo que se mueve, resuelto una vez: se usa para su sombra, que va
+    // debajo de todo, y después para pintarlo en su sitio del orden.
+    _gentePintada.clear();
+    _aguaPintada.clear();
+    _sombraMovil.clear();
+    if (solo == null) {
+      for (var i = 0; i < scene.towns.length; i++) {
+        final e = scene.towns[i];
+        final take = math.min(e.placed, e.layout.pieces.length);
+        if (take <= 0 && !e.founded) continue;
+        _gentePintada[i] = _folkRiders(
+          p,
+          e,
+          _folkNow[i] ?? const <_Walker>[],
+          i,
+        );
+        _aguaPintada[i] = _plazaRiders(p, e, scene.palette, shadows: false);
+        _sombraMovil[i] = [
+          ..._casterDe(_gentePintada[i]!),
+          ..._sombraAgua(e.layout, scene.palette, _aguaPintada[i]!),
+        ];
+      }
+    }
+    // Los caminos de tierra, lo primero sobre la hierba: las sombras caen
+    // encima de ellos y las casas los tapan donde llegan a su puerta.
+    for (final e in scene.towns) {
+      if (e.placed > 0) _drawTownPaths(canvas, p, e.layout);
+    }
+    if (scene.cinematic && RenderDebug.instance.shadows) {
+      drawCastShadows(canvas, p, scene.palette, [
+        for (var i = 0; i < scene.towns.length; i++)
+          // Con la plaza ya en el suelo, aunque no haya nada más: la fuente
+          // echa sombra desde el día que se funda.
+          if (scene.towns[i].placed > 0 ||
+              (scene.towns[i].founded && FoundingShow.settled(scene.founding)))
+            (
+              scene.towns[i].layout,
+              scene.towns[i].placed,
+              [
+                ...builtTown(
+                  scene.towns[i].layout,
+                  math.min(
+                    scene.towns[i].placed,
+                    scene.towns[i].layout.pieces.length,
+                  ),
+                ).casters,
+                ..._sombraMovil[i] ?? const [],
+              ],
+            ),
+      ]);
     }
     for (var i = 0; i < scene.towns.length; i++) {
       _drawTownGround(
@@ -178,18 +367,25 @@ class TownPainter extends CustomPainter {
     }
     _drawRings(canvas, p, town, overlay: false);
     _collectTown(p, size);
-    _flush(canvas);
-    _drawLamps(canvas, size);
+    _lampsAfterBuildings();
+    _flush(canvas, size);
+    _keepFaces();
     _drawBirds(canvas, p, size, town);
     _drawRings(canvas, p, town, overlay: true);
-    _drawTownGhost(canvas, p, size, town);
-    _drawTownLabels(canvas, texts, town);
-    _drawTownSigns(canvas, texts);
+    if (overlays) {
+      _drawTownGhost(canvas, p, size, town);
+      _drawTownLabels(canvas, p, size, town);
+      _drawTownSigns(canvas, p, size);
+    }
     _findBoards(p, size);
-    _findDomes(p, size);
     _drawParticles(canvas, p);
     fondo.drawAtmosphere(canvas, size, horizonY);
     fondo.drawStarLight(canvas, size, p);
+    final fiesta = scene.fiesta;
+    if (fiesta != null) {
+      paintFiesta(canvas, p, size, scene.palette, fiesta, fiesta.t);
+    }
+    return p;
   }
 
   // ------------------------------------------------------------- far wall
@@ -214,55 +410,182 @@ class TownPainter extends CustomPainter {
   /// depth is in front — there is no such number, which is why every bug this
   /// renderer ever had came back at a different angle.
   void _emit(Projector p, Float64List cam, int count, int color) {
+    final conLampara = _lampHeld;
+    _lampHeld = false;
     final m = clipNear(cam, count, _clipB, p.near);
     if (m < 3) return;
     final f = _nextFace();
     if (f == null) return;
+    var x0 = double.infinity, y0 = double.infinity;
+    var x1 = -double.infinity, y1 = -double.infinity;
     for (var i = 0; i < m; i++) {
       final z = _clipB[i * 3 + 2];
-      f.pts[i * 2] = p.screenX(_clipB[i * 3], z);
-      f.pts[i * 2 + 1] = p.screenY(_clipB[i * 3 + 1], z);
+      final x = p.screenX(_clipB[i * 3], z);
+      final y = p.screenY(_clipB[i * 3 + 1], z);
+      f.pts[i * 2] = x;
+      f.pts[i * 2 + 1] = y;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    // **Lo que cae entero fuera del lienzo no se guarda.**
+    //
+    // Se pintaba igual: se proyectaba, se sombreaba, se le armaba el trazado y
+    // se mandaban dos llamadas de dibujo para que la tarjeta gráfica la
+    // descartara. Medido con la cámara donde la pone la app, **la mitad de las
+    // caras de un fotograma no tocan ni un píxel**: 1 741 de 3 378 con
+    // doscientas piezas.
+    //
+    // Y no puede cambiar lo que se ve, que es lo que hay que exigirle a algo
+    // así. El recorte contra el plano cercano ya pasó, así que todos los
+    // vértices están delante de la cámara y su proyección es finita; un
+    // polígono convexo cabe entero dentro del rectángulo de sus vértices, de
+    // modo que si ese rectángulo no toca el lienzo, el polígono tampoco. El
+    // margen es por la costura, que sobresale medio píxel.
+    //
+    // Esto **no toca el orden**: quita de la lista caras que no pintan nada,
+    // y el orden lo siguen decidiendo los planos del árbol como siempre.
+    if (clipping &&
+        !conLampara &&
+        (x1 < -_borde ||
+            y1 < -_borde ||
+            x0 > _canvasW + _borde ||
+            y0 > _canvasH + _borde)) {
+      _faceCount--;
+      culled++;
+      return;
     }
     f.n = m;
     f.color = color;
+    f.owner = TouchMap.nobody;
+    f.data = 0;
+    if (scene.cinematic) _heights(p, f, m);
+  }
+
+  /// Para la oclusión: a qué altura del mundo está cada vértice de la cara y
+  /// si la cara es una pared. Sale de las coordenadas de cámara que acaban de
+  /// recortarse, deshaciendo la cámara, así que no hay que pasar nada más.
+  void _heights(Projector p, _Face f, int m) {
+    final ey = p.eye.y, ry = p.right.y, uy = p.up.y, fy = p.forward.y;
+    var nx = 0.0, ny = 0.0, nz = 0.0;
+    for (var i = 0; i < m; i++) {
+      final x = _clipB[i * 3], y = _clipB[i * 3 + 1], z = _clipB[i * 3 + 2];
+      f.ys[i] = ey + ry * x + uy * y + fy * z;
+      final j = (i + 1) % m;
+      final x2 = _clipB[j * 3], y2 = _clipB[j * 3 + 1], z2 = _clipB[j * 3 + 2];
+      nx += (y - y2) * (z + z2);
+      ny += (z - z2) * (x + x2);
+      nz += (x - x2) * (y + y2);
+    }
+    final l = math.sqrt(nx * nx + ny * ny + nz * nz);
+    if (l < 1e-9) {
+      f.wall = false;
+      return;
+    }
+    // La componente vertical de la normal, llevada de la cámara al mundo.
+    final wy = (ry * nx + uy * ny + fy * nz) / l;
+    f.wall = wy.abs() < 0.35;
+  }
+
+  /// Cuánto se oscurece un vértice de pared a esta altura: el pie del muro
+  /// recoge menos cielo que la cornisa, y eso es lo que lo asienta en el
+  /// suelo.
+  static double _occlusion(double y) {
+    if (y >= 1.4) return 1.0;
+    final t = clampD(y / 1.4, 0, 1);
+    return 0.70 + 0.30 * t * t * (3 - 2 * t);
+  }
+
+  static int _darken(int c, double k) {
+    if (k >= 0.999) return c;
+    final r = ((c >> 16) & 0xFF) * k, g = ((c >> 8) & 0xFF) * k;
+    final b = (c & 0xFF) * k;
+    return (c & 0xFF000000) | (r.round() << 16) | (g.round() << 8) | b.round();
   }
 
   // --------------------------------------------------------------- stones
 
-  /// Dónde en qué índice de `picks` está cada pieza de este fotograma.
-  final Map<int, int> _pickAt = {};
-
-  void _registerPick(_Face f, int brickIndex, Size size, double near) {
-    var minX = double.infinity, minY = double.infinity;
-    var maxX = -double.infinity, maxY = -double.infinity;
-    for (var i = 0; i < f.n; i++) {
-      final x = f.pts[i * 2], y = f.pts[i * 2 + 1];
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
+  /// The lanes between the blocks, and the shadow each building sits in.
+  /// Los caminos de tierra de [TownLayout.paths], pintados sobre la hierba.
+  ///
+  /// Cada uno es una cinta en el suelo y no una raya en la pantalla: así se
+  /// estrecha con la distancia como se estrecha todo, y de lejos se pierde en
+  /// vez de quedarse del mismo grosor que de cerca.
+  void _drawTownPaths(Canvas canvas, Projector p, TownLayout town) {
+    final rutas = town.paths;
+    if (rutas.isEmpty) return;
+    final pal = scene.palette;
+    // Color miel, pastel: el de los caminos de tierra apisonada de una aldea
+    // de juguete, más claro y cálido que el prado. Algo de la luz del prado
+    // le llega igual, para que de noche no brille.
+    final tierra = Color.lerp(
+      const Color(0xFFD9B678),
+      pal.ground,
+      0.18 + 0.5 * (1 - pal.daylight),
+    )!;
+    final ancho = 0.2 * town.character.spread;
+    // Sin contorno: la orilla más oscura lo recortaba del prado como una
+    // pegatina, y un camino de tierra se funde con la hierba.
+    final relleno = Paint()..color = tierra;
+    for (final ruta in rutas) {
+      // De lejos no: una cinta de medio píxel es ruido.
+      final c = p.project(V3(ruta.first.$1, 0, ruta.first.$2));
+      if (c == null || p.focal / c.depth * ancho * 2 < 0.7) continue;
+      final izq = <Offset>[], der = <Offset>[];
+      var roto = false;
+      // **Con los bordes comidos.** Una cinta de ancho fijo es una línea
+      // dibujada con regla, y un camino de tierra no lo dibuja nadie: lo
+      // pisa la gente, y se ensancha donde se paran, se angosta donde el
+      // pasto le gana, y cada orilla tiene sus mordidas. Tres cosas, todas
+      // sacadas de la posición de cada punto, así que el camino es siempre
+      // el mismo y no titila:
+      //  - el ancho respira despacio a lo largo del camino;
+      //  - cada orilla tiene su propio diente, punto a punto;
+      //  - y el medio serpentea un poco de lado a lado.
+      final semilla = hash32(
+        (ruta.first.$1 * 97).round(),
+        (ruta.first.$2 * 97).round(),
+        0xCA41,
+      );
+      final fase = hash01(semilla, 1) * 6.28;
+      for (var i = 0; i < ruta.length; i++) {
+        final a = ruta[i == 0 ? 0 : i - 1],
+            b = ruta[i == ruta.length - 1 ? i : i + 1];
+        var nx = -(b.$2 - a.$2), nz = b.$1 - a.$1;
+        final l = math.sqrt(nx * nx + nz * nz);
+        if (l < 1e-9) continue;
+        nx /= l;
+        nz /= l;
+        // Más ancho donde arranca, que es la puerta, y apenas más fino al
+        // llegar: afinado del todo, la punta asomaba en el bordillo de la
+        // plaza como un lápiz.
+        final w =
+            ancho *
+            (1.15 - 0.12 * i / (ruta.length - 1)) *
+            (1 + 0.22 * math.sin(i * 0.55 + fase));
+        final (x0, z0) = ruta[i];
+        final punta = i == 0 || i == ruta.length - 1;
+        final lado = punta ? 0.0 : ancho * 0.35 * math.sin(i * 0.37 + fase * 2);
+        final x = x0 + nx * lado, z = z0 + nz * lado;
+        final h = hash32((x0 * 211).round(), (z0 * 211).round(), semilla);
+        final wi = w * (punta ? 1 : hashRange(0.72, 1.18, h, 1));
+        final wd = w * (punta ? 1 : hashRange(0.72, 1.18, h, 2));
+        final pi = p.project(V3(x + nx * wi, 0.004, z + nz * wi));
+        final pd = p.project(V3(x - nx * wd, 0.004, z - nz * wd));
+        if (pi == null || pd == null) {
+          roto = true;
+          break;
+        }
+        izq.add(Offset(pi.x, pi.y));
+        der.add(Offset(pd.x, pd.y));
+      }
+      if (roto || izq.length < 2) continue;
+      final cinta = Path()..addPolygon([...izq, ...der.reversed], true);
+      canvas.drawPath(cinta, relleno);
     }
-    if (maxX < 0 || minX > size.width || maxY < 0 || minY > size.height) return;
-    final had = _pickAt[brickIndex];
-    if (had != null) {
-      picks[had].grow(minX, minY, maxX, maxY, near);
-      return;
-    }
-    _pickAt[brickIndex] = picks.length;
-    picks.add(
-      PickTarget(
-        brickIndex,
-        minX,
-        minY,
-        maxX,
-        maxY,
-        near,
-        scene.labelledBricks.contains(brickIndex),
-      ),
-    );
   }
 
-  /// The lanes between the blocks, and the shadow each building sits in.
   void _drawTownGround(
     Canvas canvas,
     Projector p,
@@ -301,7 +624,7 @@ class TownPainter extends CustomPainter {
         r,
         Paint()
           ..shader = ui.Gradient.radial(Offset(at.x, at.y), r, [
-            pal.ink.withValues(alpha: 0.20 * scene.integrity.clamp(0.5, 1.0)),
+            pal.ink.withValues(alpha: 0.20),
             pal.ink.withValues(alpha: 0),
           ]),
       );
@@ -313,6 +636,31 @@ class TownPainter extends CustomPainter {
     // después: una sombra pintada al final es una mancha encima de la hierba
     // y de todo lo que haya en medio. Pintada aquí la tapa cualquier cosa que
     // esté delante, que es lo que hace una sombra.
+    // Y debajo de cada oveja, por lo mismo.
+    final tOvejas = pal.isDaylight ? scene.time : 0.0;
+    for (final b in town.buildings) {
+      for (var k = 0; k < b.placedPieces; k++) {
+        final j = b.firstPiece + k;
+        if (j >= town.pieces.length) break;
+        final piece = town.pieces[j];
+        if (piece.kind != PieceKind.sheep) continue;
+        for (final (x, z, _, tam) in rebano(piece, tOvejas)) {
+          final at = p.project(V3(x, 0.007, z));
+          if (at == null) continue;
+          final r = p.focal / at.depth * 0.32 * tam;
+          if (r < 1.1) continue;
+          canvas.drawCircle(
+            Offset(at.x, at.y),
+            r,
+            Paint()
+              ..shader = ui.Gradient.radial(Offset(at.x, at.y), r, [
+                pal.ink.withValues(alpha: 0.26 * pal.daylight),
+                pal.ink.withValues(alpha: 0),
+              ]),
+          );
+        }
+      }
+    }
     for (final v in folk) {
       final at = p.project(V3(v.at.x, 0.007, v.at.z));
       if (at == null) continue;
@@ -337,6 +685,7 @@ class TownPainter extends CustomPainter {
   /// the button is held. It is the difference between pressing a button and
   /// finishing something you can already see.
   void _drawTownGhost(Canvas canvas, Projector p, Size size, TownLayout town) {
+    if (!scene.ghost) return;
     if (scene.fx != null) return; // one is already in flight
     final piece = town.pieceFor(scene.placed);
     if (piece == null) return;
@@ -523,31 +872,34 @@ class TownPainter extends CustomPainter {
     }
   }
 
-  /// The light the lit windows throw, laid over the town once its walls are
-  /// down. Half of what a town at night is, is the glow around the windows
-  /// rather than the windows themselves.
-  void _drawLamps(Canvas canvas, Size size) {
-    if (_lamps.isEmpty) return;
+  /// La luz que echa una ventana encendida. La mitad de lo que es un pueblo de
+  /// noche es el halo alrededor de las ventanas, no las ventanas.
+  ///
+  /// **Se pinta en su sitio del orden, no al final.** Se pintaba al final,
+  /// sobre el pueblo ya levantado, y eso en un rasterizador sin búfer de
+  /// profundidad quiere decir exactamente lo que parece: el resplandor de una
+  /// ventana de la fila de atrás salía **a través** de la casa de delante, y
+  /// desde lejos el pueblo entero se veía con manchas cálidas encima de los
+  /// tejados que las tapan. El halo es geometría como todo lo demás y tiene
+  /// que ir donde le toca — detrás de lo que está delante.
+  void _lampAt(Canvas canvas, Size size, Paint paint, int i) {
+    final x = _lamps[i], y = _lamps[i + 1];
+    // En calidad máxima la luz de una ventana llega más lejos.
+    final mas = scene.cinematic ? 1.2 : 1.0;
+    final r = _lamps[i + 2] * 3.0 * mas, k = _lamps[i + 3] * mas;
+    if (x < -r || x > size.width + r || y < -r || y > size.height + r) return;
     const warm = Color(0xFFFFC978);
-    final paint = Paint()..blendMode = BlendMode.plus;
-    for (var i = 0; i < _lamps.length; i += 4) {
-      final x = _lamps[i], y = _lamps[i + 1];
-      final r = _lamps[i + 2] * 3.0, k = _lamps[i + 3];
-      if (x < -r || x > size.width + r || y < -r || y > size.height + r) {
-        continue;
-      }
-      paint.shader = ui.Gradient.radial(
-        Offset(x, y),
-        r,
-        [
-          warm.withValues(alpha: 0.16 * k),
-          warm.withValues(alpha: 0.055 * k),
-          const Color(0x00000000),
-        ],
-        [0.0, 0.38, 1.0],
-      );
-      canvas.drawCircle(Offset(x, y), r, paint);
-    }
+    paint.shader = ui.Gradient.radial(
+      Offset(x, y),
+      r,
+      [
+        warm.withValues(alpha: 0.16 * k),
+        warm.withValues(alpha: 0.055 * k),
+        const Color(0x00000000),
+      ],
+      [0.0, 0.38, 1.0],
+    );
+    canvas.drawCircle(Offset(x, y), r, paint);
   }
 
   /// The sign over each town: its symbol, its name and how much of it is
@@ -574,23 +926,66 @@ class TownPainter extends CustomPainter {
   void _findBoards(Projector p, Size size) {
     for (var i = 0; i < scene.towns.length; i++) {
       final e = scene.towns[i];
-      if (e.placed <= 0) continue;
+      // Aunque no tenga ninguna pieza: un pueblo recién fundado ya tiene su
+      // plaza y su tablón. Se saltaban los de cero piezas, de cuando un
+      // pueblo sin piezas no tenía plaza, y el tablón de un segundo pueblo
+      // recién fundado se veía pero no se abría al tocarlo. Si no se pintó,
+      // no hay cara del tablón que tocar, así que esto no abre nada fantasma.
       final l = e.layout;
-      final board = _screenBox(p, size, NoticeBoard.faceAt(l.cx, l.cz));
+      // Desde el valle no se tocan los muebles de una plaza.
+      //
+      // Y esto **no se puede decidir por el tamaño**, que es lo que se intentó
+      // primero: en el pueblo más grande que encuadra la app un mueble chico
+      // de la plaza ocupa catorce píxeles de alto, y desde el valle el tablón
+      // ocupa trece. Se
+      // solapan, así que cualquier umbral de píxeles o deja sin blanco a un
+      // pueblo crecido o reparte blancos de dedo sobre un valle entero.
+      //
+      // Lo que sí los separa es de qué se está mirando: a qué distancia tenés
+      // el ojo de **esa** plaza. Dentro de un pueblo, de nueve a sesenta;
+      // mirando el valle, más de cien. Sesenta es el tope con el que la app
+      // encuadra un pueblo, así que la frontera es la misma línea y no un
+      // número nuevo: mientras la cámara esté donde estaría mirando este
+      // pueblo, sus muebles se tocan.
+      // Un cuarto de holgura sobre ese tope: el encuadre deja la cámara justo
+      // ahí, así que sin margen el pueblo más grande se queda sin blanco por
+      // dos centésimas, y apartarse un dedo de más lo quitaría de golpe.
+      const alcance = OrbitCamera.townFraming * 1.25;
+      final dx = l.cx - p.eye.x, dz = l.cz - p.eye.z, dy = p.eye.y;
+      if (dx * dx + dy * dy + dz * dz > alcance * alcance) continue;
+      final board = _screenBox(p, size, NoticeBoard.boxAt(l.cx, l.cz));
       if (board != null) boards.add(BoardHit(i, board));
-      final desk = _screenBox(p, size, Lectern.faceAt(l.cx, l.cz));
-      if (desk != null) lecterns.add(LecternHit(i, desk));
     }
   }
 
   /// El rectángulo que ocupa en pantalla una cara del mundo, o nulo si no hay
   /// nada ahí a lo que apuntar.
   ///
-  /// Lo comparten el tablón y el atril, que son la misma clase de cosa: un
-  /// mueble pequeño en la plaza cuyas cuatro esquinas se conocen. Fuera del
+  /// Es para el tablón: un mueble pequeño en la plaza cuyas cuatro esquinas se
+  /// conocen. Fuera del
   /// encuadre no hay blanco, y más pequeño que la yema de un dedo tampoco:
   /// nadie apuntaba a algo de ocho píxeles, y de canto un tablero no tiene
   /// ancho ninguno.
+  ///
+  /// **Y nunca más chico que un dedo**, que es lo que no se había pensado.
+  ///
+  /// La plancha del tablón mira a la fuente, o sea al sudeste; la cámara se
+  /// planta en `yaw = 0.62`, que es por donde se entra a un pueblo. Entre las
+  /// dos cosas hay cien grados: con el encuadre de siempre —el que te deja la
+  /// app sola, sin que toques nada— **el tablón se ve de canto**. Medido en un
+  /// pueblo de cuarenta piezas: la plancha ocupa tres píxeles de ancho por
+  /// veintiuno de alto.
+  ///
+  /// Así que el blanco era un pelo vertical en medio de una plaza, y apuntarle
+  /// con un pulgar no es que fuera difícil: no era posible. Lo que llegaba al
+  /// dedo era la casa de detrás, o el suelo.
+  ///
+  /// No se arregla midiendo mejor —de canto una tabla mide lo que mide— sino
+  /// admitiendo que el blanco de un dedo y la silueta de una cosa no son la
+  /// misma cosa. Cuarenta y cuatro píxeles de lado como mínimo, centrados en
+  /// lo que se ve. Alrededor del tablón hay plaza vacía, y tocar la plaza no
+  /// hace nada, así que lo que se come el blanco es sitio que no valía nada —
+  /// y cerca del tablón, lo que uno quería era el tablón.
   Rect? _screenBox(Projector p, Size size, List<V3> face) {
     var x0 = double.infinity, y0 = double.infinity;
     var x1 = -double.infinity, y1 = -double.infinity;
@@ -602,66 +997,49 @@ class TownPainter extends CustomPainter {
       if (at.y < y0) y0 = at.y;
       if (at.y > y1) y1 = at.y;
     }
+    // El mínimo se mide sobre lo que de verdad ocupa, antes de agrandarlo:
+    // así un tablón que desde el otro lado del valle es una mota sigue sin
+    // tener blanco, en vez de ganar uno de cuarenta y cuatro píxeles en medio
+    // de un pueblo que se ve entero del tamaño de un pulgar.
     if (x1 - x0 < 12 && y1 - y0 < 12) return null;
     if (x1 < 0 || x0 > size.width || y1 < 0 || y0 > size.height) return null;
-    return Rect.fromLTRB(x0, y0, x1, y1).inflate(9);
+    return _forFinger(Rect.fromLTRB(x0, y0, x1, y1).inflate(9));
   }
 
-  /// Dónde está cada cúpula, para poder tocarla.
+  /// Lo que mide de lado, como poco, algo a lo que se apunta con el dedo.
   ///
-  /// Se mide del propio edificio y no de un punto colgado encima: lo que se
-  /// toca es lo que se ve, y desde lejos, cuando la cúpula es una mancha de
-  /// cuatro píxeles, no hay nada que tocar — que es lo correcto.
-  void _findDomes(Projector p, Size size) {
-    for (var i = 0; i < scene.towns.length; i++) {
-      final b = scene.towns[i].layout.standing('observatorio');
-      if (b == null) continue;
-      var x0 = double.infinity, y0 = double.infinity;
-      var x1 = -double.infinity, y1 = -double.infinity;
-      var whole = true;
-      // Las cuatro esquinas de la cúpula y su cima: con el centro solo, una
-      // cúpula cerca ocuparía media pantalla y su blanco sería un punto.
-      const r = 1.5;
-      for (final v in [
-        V3(b.cx - r, b.peakY - 1.6, b.cz - r),
-        V3(b.cx + r, b.peakY - 1.6, b.cz - r),
-        V3(b.cx - r, b.peakY - 1.6, b.cz + r),
-        V3(b.cx + r, b.peakY - 1.6, b.cz + r),
-        V3(b.cx, b.peakY, b.cz),
-      ]) {
-        final at = p.project(v);
-        if (at == null) {
-          whole = false;
-          break;
-        }
-        if (at.x < x0) x0 = at.x;
-        if (at.x > x1) x1 = at.x;
-        if (at.y < y0) y0 = at.y;
-        if (at.y > y1) y1 = at.y;
-      }
-      if (!whole) continue;
-      if (x1 - x0 < 14 && y1 - y0 < 14) continue;
-      if (x1 < 0 || x0 > size.width || y1 < 0 || y0 > size.height) continue;
-      domes.add(DomeHit(i, Rect.fromLTRB(x0, y0, x1, y1).inflate(8)));
-    }
+  /// Cuarenta y cuatro, que es el mínimo que pide Apple y está cerca del de
+  /// Material. No es un número de diseño gráfico: es el ancho de la yema de un
+  /// pulgar, y por debajo de eso lo que se toca no lo decide quien toca.
+  static const double _finger = 44;
+
+  /// El mismo rectángulo, crecido hasta donde lo pueda encontrar un pulgar.
+  ///
+  /// Centrado, porque lo que se vio sigue estando en el medio: lo que crece es
+  /// el margen de error, no la mentira sobre dónde está la cosa.
+  static Rect _forFinger(Rect r) {
+    final dx = math.max(0.0, (_finger - r.width) / 2);
+    final dy = math.max(0.0, (_finger - r.height) / 2);
+    if (dx == 0 && dy == 0) return r;
+    return Rect.fromLTRB(r.left - dx, r.top - dy, r.right + dx, r.bottom + dy);
   }
 
-  void _drawTownSigns(Canvas canvas, WorldTexts texts) {
+  void _drawTownSigns(Canvas canvas, Projector p, Size size) {
     if (scene.towns.length < 2) return;
     final pal = scene.palette;
     final dark = darkSky(scene.palette);
-    final eye = texts.projector.eye;
 
-    // Nearest first, so a sign never covers one in front of it.
+    // De lejos a cerca: cuando dos carteles se pisan, el del pueblo de
+    // delante queda encima —y es el que se toca, que lo último pintado es lo
+    // que está debajo del dedo—.
     final rows = <(double, int)>[];
     for (var i = 0; i < scene.towns.length; i++) {
       final l = scene.towns[i].layout;
-      final dx = l.cx - eye.x, dz = l.cz - eye.z;
+      final dx = l.cx - p.eye.x, dz = l.cz - p.eye.z;
       rows.add((dx * dx + dz * dz, i));
     }
-    rows.sort((a, b) => a.$1.compareTo(b.$1));
+    rows.sort((a, b) => b.$1.compareTo(a.$1));
 
-    final taken = <Rect>[];
     for (final (_, i) in rows) {
       final e = scene.towns[i];
       final l = e.layout;
@@ -673,30 +1051,21 @@ class TownPainter extends CustomPainter {
       // the tallest thing standing is, and then lifts a fixed distance further
       // up the screen, which holds at any angle and any distance: the valley
       // view is for looking at the towns, so nothing in it may sit on one.
-      //
-      // Clavado ahí y en ningún otro sitio. Estuvo recortado contra los dos
-      // bordes de la pantalla, así que un pueblo que se iba de cuadro dejaba
-      // su nombre pegado al canto: girar la cámara se sentía como que el
-      // cartel te seguía. Un cartel está clavado en su pueblo; si el pueblo se
-      // sale, el cartel se sale con él y se corta como se cortaría un cartel
-      // de verdad. De eso se encarga [WorldTexts], que es quien no deja que
-      // vuelva a pasar.
       final top = math.max(l.tallest, 2.0) + 0.8;
-      final pin = texts.pin(V3(l.cx, top, l.cz), rise: 27.5);
-      if (pin == null) continue;
+      final at = p.project(V3(l.cx, top, l.cz));
+      if (at == null) continue;
+      final y = at.y - 30;
+      if (at.x < -140 || at.x > size.width + 140) continue;
+      if (y < -60 || y > size.height + 60) continue;
 
       // Signs matter most from far away; up close the town speaks for itself.
-      final near = clampD((pin.depth - 26) / 30, 0, 1);
+      final d = at.depth;
+      final near = clampD((d - 26) / 30, 0, 1);
       if (near <= 0.02) continue;
       final on = i == scene.active;
 
       final ink = on ? pal.accent : (dark ? Colors.white : pal.ink);
       final fade = (on ? 0.95 : 0.62) * near;
-      // The habit's own drawn mark, painted rather than typed: it is the same
-      // hand that drew the landmarks, and it looks the same on every phone.
-      const glyph = 15.0;
-      const crown = 12.0;
-      final wears = e.crowned;
       // No plate and no frame any more: a soft halo, the same one every other
       // piece of type in this app sits on when it stands straight on the
       // scene. A card behind a name is a card in front of a town.
@@ -706,52 +1075,47 @@ class TownPainter extends CustomPainter {
         ),
         blurRadius: 10,
       );
-      final name = pin.write(
-        e.name.toUpperCase(),
-        TextStyle(
-          color: ink.withValues(alpha: fade),
-          fontSize: 11,
-          letterSpacing: 2.2,
-          fontWeight: FontWeight.w700,
-          shadows: [shadow],
+      final tp = TextPainter(
+        text: TextSpan(
+          text: e.name.toUpperCase(),
+          style: TextStyle(
+            color: ink.withValues(alpha: fade),
+            fontSize: 11,
+            letterSpacing: 2.2,
+            fontWeight: FontWeight.w700,
+            shadows: [shadow],
+          ),
         ),
-        before: glyph + 8,
-        after: wears ? crown + 5 : 0,
-      );
-      if (name == null) continue;
+        textDirection: TextDirection.ltr,
+      )..layout();
 
-      final line = name.textAt.dy, tall = name.textSize.height;
-      final box = Rect.fromLTWH(
-        name.box.left - 8,
-        line - 6,
-        name.box.width + 16,
-        32,
-      );
-      if (taken.any(box.overlaps)) continue;
-      taken.add(box);
+      // The habit's own drawn mark, painted rather than typed: it is the same
+      // hand that drew the landmarks, and it looks the same on every phone.
+      const glyph = 15.0;
+      final content = glyph + 8 + tp.width;
+      // Donde cae, y no donde quepa. Estaba recortado contra los dos bordes de
+      // la pantalla, así que un pueblo que se iba de cuadro dejaba su nombre
+      // pegado al canto: girar la cámara se sentía como que el cartel te
+      // seguía. Un cartel está clavado en su pueblo; si el pueblo se sale, el
+      // cartel se sale con él y se corta como se cortaría un cartel de verdad.
+      final cx = at.x;
+      // Si pisa a otro, se pisan: cada cartel está clavado en su pueblo y
+      // no se mueve ni se esconde. Se escondía el de más lejos, y con dos
+      // pueblos casi en fila uno se quedaba sin nombre según el giro; correrlo
+      // un renglón lo despegaba de su pueblo.
+      final box = Rect.fromLTWH(cx - content / 2 - 8, y - 10, content + 16, 32);
       // Generous: a sign is small and a thumb is not.
-      signs.add(SignHit(i, box.inflate(10)));
+      hits.addRect(box.inflate(10), TouchMap.sign, data: i);
 
+      final left = cx - content / 2;
       HabitSigils.draw(
         canvas,
-        Rect.fromLTWH(name.box.left, line + (tall - glyph) / 2, glyph, glyph),
+        Rect.fromLTWH(left, y - 4 + (tp.height - glyph) / 2, glyph, glyph),
         e.symbol,
         ink.withValues(alpha: fade),
       );
-      name.paint(canvas);
-      // The valley's crown, on whichever town has laid the most.
-      if (wears) {
-        HabitSigils.crown(
-          canvas,
-          Rect.fromLTWH(
-            name.textAt.dx + name.textSize.width + 5,
-            line + (tall - crown) / 2 + 1,
-            crown,
-            crown * 0.82,
-          ),
-          const Color(0xFFF2C25B).withValues(alpha: fade),
-        );
-      }
+      final after = left + glyph + 8;
+      tp.paint(canvas, Offset(after, y - 4));
 
       // Y nada debajo del nombre. Había una regla que se llenaba según lo que
       // el pueblo llevara puesto, y es la clase de cosa que parece informativa
@@ -891,58 +1255,143 @@ class TownPainter extends CustomPainter {
     // it is above the building it is coming down into. It is — but it is not
     // above the houses standing between it and the eye, and painting it last
     // put a chimney straight through the roof in front of it every time one
-    // was laid. So it went in at the place its own building goes in: anything
-    // nearer than its building is painted after it and covers it.
-    //
-    // Y eso era la mitad. Detrás de su edificio quiere decir encima de **todo**
-    // su edificio, también de lo que tiene delante: la chimenea se veía de
-    // cuerpo entero a través del faldón del que sale, la caída y el segundo
-    // largo que tarda en asentarse, y al terminar daba un salto a su sitio.
-    //
-    // Ahora no se pinta en ningún momento aparte. Sus caras bajan por el
-    // mismo recorrido que la mampostería —los planos que separan los edificios
-    // primero, los del propio edificio después— y donde cruzan uno se cortan
-    // en él. Es el mismo orden exacto que tiene una pieza quieta, calculado al
-    // vuelo para la única que se mueve.
-    _adrift = const [];
+    // was laid. So it goes in at the place its own building goes in: the
+    // clusters are already in a correct far-to-near order, so anything nearer
+    // than its building is painted after it and covers it, which is what
+    // being behind something means.
+    _falling = null;
     _fallingPiece = -1;
     _fallingPainted = false;
     if (fx != null &&
         fx.brickIndex >= 0 &&
         fx.brickIndex < active.pieces.length &&
         fx.brickIndex < scene.towns[scene.active].placed) {
-      final flying = adriftFaces(
-        active,
-        fx.brickIndex,
-        p.eye,
+      final q = active.pieces[fx.brickIndex];
+      final flying = <Facet>[];
+      for (final solid in solidsOf(
+        q,
+        place: active.character,
         lift: fx.yOffset,
         squash: fx.squash.$2,
-      );
+      )) {
+        for (final f in solid.faces) {
+          f.piece = solid.piece;
+          flying.add(f);
+        }
+      }
       if (flying.isNotEmpty) {
-        _adrift = flying;
+        _falling = BspTree.build(flying);
         _fallingPiece = fx.brickIndex;
       }
     }
 
-    // What the frame can afford. It is spent nearest first and on whole
-    // buildings, so what it cannot pay for is a house on the far side of the
-    // valley and never half of the one standing in front of you.
-    final cost = <(double, int)>[];
-    for (final e in scene.towns) {
+    // **En qué se gasta el fotograma lo que puede pagar.**
+    //
+    // Se gastaba de cerca a lejos y salía un corte por distancia: a partir de
+    // tantos metros, nada. Eso hace exactamente lo que no hay que hacer — con
+    // el teléfono justo de fuerzas desaparece medio pueblo de golpe, y
+    // desaparece por detrás, que es donde está la mitad que da la sensación de
+    // pueblo.
+    //
+    // Ahora se gasta por **lo que ocupa cada edificio en la pantalla**, y el
+    // pueblo que se está mirando va primero entero. Un edificio del pueblo de
+    // al lado, que mide doce píxeles al otro lado del valle, se cae de la
+    // lista mucho antes que la casa de treinta mil que tenés delante — y a
+    // doce píxeles no se nota que falte, que es la diferencia entre recortar y
+    // amputar.
+    //
+    // Y lo que no toca la pantalla no se cuenta ni se recorre: no es una
+    // decisión de presupuesto, es que no está.
+    _skip.clear();
+    final gasto = <_Gasto>[];
+    for (var w = 0; w < scene.towns.length; w++) {
+      final e = scene.towns[w];
       final take = math.min(e.placed, e.layout.pieces.length);
       if (take <= 0) continue;
       for (final c in builtTown(e.layout, take).clusters) {
-        cost.add((_away(p, c.bounds), c.faces));
+        gasto.add(
+          _Gasto(
+            c,
+            e.layout,
+            _onScreen(p, c.bounds),
+            c.faces,
+            w == scene.active,
+          ),
+        );
       }
     }
-    cost.sort((a, b) => a.$1.compareTo(b.$1));
+    gasto.sort((a, b) {
+      if (a.mine != b.mine) return a.mine ? -1 : 1;
+      final c = b.area.compareTo(a.area);
+      return c != 0 ? c : a.faces.compareTo(b.faces);
+    });
+    //
+    // **Y lo que no cabe entero se pinta simple, no se deja de pintar.** Una
+    // casa del pueblo de al lado que no entra en el presupuesto sale como una
+    // caja con su tejado —una docena de caras en vez de un centenar— en su
+    // sitio y con sus colores. Antes desaparecía, y con el teléfono justo de
+    // fuerzas el valle se quedaba con huecos donde había pueblos.
+    //
+    // En dos pasadas. Primero todo lo que se ve recibe su versión simple, que
+    // es lo mínimo para que el valle esté entero; después, con lo que sobra,
+    // cada edificio sube a la versión de verdad en el orden de arriba —el
+    // pueblo que se mira primero, y lo que más pantalla ocupa antes—. Con
+    // presupuesto de sobra todo sube y no cambia nada de lo de siempre.
+    _lod.clear();
     var spend = 0;
-    var cut = double.infinity;
-    for (final c in cost) {
-      spend += c.$2;
-      if (spend > scene.budget) {
-        cut = c.$1;
-        break;
+    offScreenWorks = 0;
+    unaffordableWorks = 0;
+    simplifiedWorks = 0;
+    final visibles = <_Gasto>[];
+    for (final g in gasto) {
+      if (g.area <= 0) {
+        _skip.add(g.cluster);
+        offScreenWorks++;
+      } else {
+        visibles.add(g);
+      }
+    }
+    if (!simplifying) {
+      for (final g in visibles) {
+        spend += g.faces;
+        if (spend > scene.budget) {
+          _skip.add(g.cluster);
+          unaffordableWorks++;
+        }
+      }
+    } else {
+      final simple = [
+        for (final g in visibles) _simpleCost(g.cluster, g.layout),
+      ];
+      // Lo que no tiene versión simple —un sembrado, un patio— no se puede
+      // pintar en barato: o entra entero en la segunda pasada o no entra.
+      final nivel = List<int>.filled(
+        visibles.length,
+        0,
+      ); // 0 nada, 1 simple, 2 entero
+      for (var i = 0; i < visibles.length; i++) {
+        final s = simple[i];
+        if (s > 0 && spend + s <= scene.budget) {
+          spend += s;
+          nivel[i] = 1;
+        }
+      }
+      for (var i = 0; i < visibles.length; i++) {
+        final extra = visibles[i].faces - (nivel[i] == 1 ? simple[i] : 0);
+        if (spend + extra <= scene.budget) {
+          spend += extra;
+          nivel[i] = 2;
+        }
+      }
+      for (var i = 0; i < visibles.length; i++) {
+        final c = visibles[i].cluster;
+        if (nivel[i] == 1) {
+          _lod.add(c);
+          simplifiedWorks++;
+        } else if (nivel[i] == 0) {
+          _skip.add(c);
+          unaffordableWorks++;
+        }
       }
     }
 
@@ -962,10 +1411,21 @@ class TownPainter extends CustomPainter {
     for (final w in towns) {
       final e = scene.towns[w];
       final take = math.min(e.placed, e.layout.pieces.length);
-      if (take <= 0) continue;
+      // Cero piezas ya no quiere decir que no haya nada: está la plaza, que
+      // llega con la fundación. Lo que se salta es el pueblo que ni siquiera
+      // se fundó — el hueco vacío del valle.
+      if (take <= 0 && !e.founded) continue;
       final root = builtTown(e.layout, take).root;
       if (root == null) continue;
-      final decay = 1.0 - e.integrity;
+
+      // El día que se funda, la plaza sube del suelo en vez de estar ya puesta.
+      // Con cero piezas lo único que hay en el pueblo es ella, así que se pinta
+      // aparte —levantada y en tres tiempos— y el árbol de siempre se salta.
+      if (take <= 0 && !FoundingShow.settled(scene.founding)) {
+        _tone.clear();
+        _paintFounding(p, e, pal, light, night, size);
+        continue;
+      }
       // Every town limewashes its houses its own way, so the colours are
       // worked out per town and not once for the valley.
       _tone.clear();
@@ -986,126 +1446,116 @@ class TownPainter extends CustomPainter {
       // hoja, y para cualquier otra hoja hay un plano que las separa y que lo
       // pone del mismo lado que la suya. Su sitio en el orden es el de su hoja,
       // y eso sí es exacto.
-      final vecinos = _folkNow[w] ?? const <_Walker>[];
-      // Lo que está en el aire es de este pueblo y de ningún otro.
-      final enElAire = w == scene.active ? _adrift : const <Facet>[];
-      if (enElAire.isNotEmpty) _fallingPainted = true;
-      void suelta(Facet f) => _paint(p, e, f, pal, light, night, decay, size);
-      walkOrderWith<_Walker>(
-        root,
-        p.eye,
-        vecinos,
-        (v, axis) => switch (axis) {
-          0 => (v.at.x, v.at.x),
-          // De los pies a la coronilla. Una persona no es un punto: contra un
-          // plano horizontal a media altura está en los dos lados.
-          1 => (0.0, v.size),
-          _ => (v.at.z, v.at.z),
-        },
-        adrift: enElAire,
-        (leaf, aqui, trozos) {
-          final box = leaf.bounds;
-          if (p.cameraOf(V3(box.cx, box.cy, box.cz)).z + box.radius < p.near) {
-            // Se salta la mampostería, no a la gente: alguien puede estar
-            // andando por delante de un edificio que la cámara ya dejó atrás.
-            // Ni a la pieza que cae, que es justo lo que se está mirando.
-            _paintFolk(p, e, aqui, pal, light, size);
-            trozos.forEach(suelta);
-            return;
-          }
-          final c = leaf.cluster;
-          if (c == null) {
-            _emitWeather(
-              p,
-              e,
-              e.layout.pieces[leaf.weather],
-              pal,
-              night,
-              decay,
-            );
-            _paintFolk(p, e, aqui, pal, light, size);
-            trozos.forEach(suelta);
-            return;
-          }
-          if (_away(p, box) > cut) {
-            // Lo que el presupuesto no alcanza a pintar es el edificio, no la
-            // pieza: es lo único que la persona está mirando ahora mismo.
-            _paintFolk(p, e, aqui, pal, light, size);
-            trozos.forEach(suelta);
-            return;
-          }
-          // Y dentro de su propia hoja, cada vecino cae **por el árbol del
-          // edificio**, no a un lado o a otro de su caja.
-          //
-          // Se repartían comparándolos con la caja envolvente de la hoja, y una
-          // caja no es un edificio: hay hojas cuya caja abarca media parcela
-          // —las que llevan el sembrado, el agua o una bandera— y ahí dentro
-          // cae todo el mundo, así que no había eje que separase a nadie y
-          // todos se pintaban por delante. De ahí que se viera a la gente a
-          // través de unos edificios y de otros no: dependía de lo apretada
-          // que fuera la caja de cada uno, que es exactamente la clase de cosa
-          // que en este valle no decide nada.
-          //
-          // El árbol son los planos de las propias paredes. Un punto contra un
-          // plano está de un lado o del otro y no hay discusión, que es el
-          // mismo criterio con el que se ordenan entre sí las caras del
-          // edificio.
-          c.tree.paintWith<_Walker>(
-            p.eye,
-            aqui,
-            (v, n, d) {
-              // **Por donde pisa, y no de los pies a la coronilla.**
-              //
-              // Lo primero que probé fue lo segundo: una persona mide lo suyo
-              // de alto, así que contra un plano horizontal está en los dos
-              // lados, y ahí no hay orden correcto — se elegía el lado del ojo.
-              // Medido sobre el catálogo entero desde ocho ángulos, eso deja
-              // trescientos sesenta y siete encuadres con alguien asomando por
-              // una pared; con el punto del pie quedan seis.
-              //
-              // El motivo es que los planos que parten un edificio son sus
-              // suelos y sus faldones, y quien está de pie en la calle los
-              // cruza todos por el medio: al mandarlo al lado del ojo se iba
-              // por delante del tejado, y la pared de la fachada —que vive al
-              // otro lado de ese mismo plano— se pintaba antes que él. Por
-              // donde pisa no hay empate que resolver, y el pie es además lo
-              // único de una persona que está de verdad en un sitio.
-              final base = n.x * v.at.x + n.z * v.at.z - d;
-              return (base, base);
-            },
-            (f) {
-              // `f.piece >= 0` matters: the town's own furniture is filed under
-              // no achievement at all, and "no achievement" must not collide
-              // with "the achievement that is in the air right now".
-              if (w == scene.active &&
-                  f.piece >= 0 &&
-                  f.piece == _fallingPiece) {
-                return;
-              }
-              _paint(p, e, f, pal, light, night, decay, size);
-            },
-            (gente) => _paintFolk(p, e, gente, pal, light, size),
-            // Los trozos de la pieza que cayeron en esta hoja, repartidos por
-            // los planos del propio edificio: es lo que la mete detrás del
-            // faldón que la tapa y delante del que no.
-            adrift: trozos,
-            emitAdrift: suelta,
-          );
-        },
+      final gente =
+          _gentePintada[w] ??
+          _folkRiders(p, e, _folkNow[w] ?? const <_Walker>[], w);
+      final agua = _aguaPintada[w] ?? _plazaRiders(p, e, pal, shadows: false);
+      // **Las sombras de la plaza van pegadas a su suelo**, no por el árbol
+      // con la gente. Iban como una cara más, cuatro milímetros sobre el
+      // césped, y donde el orden entre dos ramas se decide por cajas y no por
+      // un plano, la sombra salía pintada después de lo que tenía encima: la
+      // del viejo tapaba sus migas y la mitad de abajo de las palomas. Ahora
+      // cada trozo del suelo de la plaza se pinta con sus sombras encima en el
+      // mismo momento, como si fueran parte de él, y todo lo que está parado
+      // en la plaza queda por encima de ellas siempre.
+      final sombras = _plazaShadowFacets(
+        e,
+        pal,
+        _sombraMovil[w] ??
+            [..._casterDe(gente), ..._sombraAgua(e.layout, pal, agua)],
       );
+      final animales = [
+        ..._abejas(p, e, take, night),
+        ..._ovejasQueAndan(p, e, take, night),
+      ];
+      final vecinos = animales.isEmpty ? gente : [...gente, ...animales];
+      // **El suelo de la plaza, antes que todo lo del pueblo.** Debajo de él
+      // no hay nada, así que no puede tapar a nadie que deba verse: lo que
+      // está encima —la gente, las palomas, el pan, los muebles— se pinta
+      // después y lo tapa a él. Iba por el árbol, y donde el orden entre dos
+      // ramas se decide por cajas y no por un plano, el césped salía pintado
+      // después de las palomas y les tapaba la mitad de abajo.
+      if (!e.layout.solo) {
+        for (final f in _plazaFloor(builtTown(e.layout, take), e.layout)) {
+          _paint(p, e, f, pal, light, night, size);
+          if (sombras.isNotEmpty) _shadowsOn(p, e, f, sombras, pal, light);
+        }
+      }
+      // **El agua no baja por el árbol del pueblo cara a cara.** Son cientos
+      // de caras, todas dentro de la fuente, y todas acabarían en la misma
+      // hoja: la de la plaza. Así que baja una sola, metida en el pilar, y
+      // donde caiga ésa va el agua entera; dentro de la hoja sí se reparte
+      // cara a cara por los planos de la piedra, que es donde se juega si un
+      // hilo pasa por delante o por detrás del pilar.
+      OrderLeaf? fuente;
+      if (agua.isNotEmpty) {
+        final c = V3(e.layout.cx, 0.55, e.layout.cz);
+        final testigo = Facet(
+          [c, c + const V3(0.01, 0, 0), c + const V3(0.01, 0.01, 0)],
+          const V3(0, 0, 1),
+          Surface.own,
+        );
+        walkOrderRiders(root, p.eye, [Rider(testigo, 0, -1)], (leaf, aqui) {
+          if (aqui.isNotEmpty) fuente ??= leaf;
+        });
+      }
+      walkOrderRiders(root, p.eye, vecinos, (leaf, llegan) {
+        final aqui = identical(leaf, fuente) ? [...llegan, ...agua] : llegan;
+        final box = leaf.bounds;
+        if (p.cameraOf(V3(box.cx, box.cy, box.cz)).z + box.radius < p.near) {
+          // Se salta la mampostería, no a la gente: alguien puede estar
+          // andando por delante de un edificio que la cámara ya dejó atrás.
+          _paintRiders(p, aqui, pal, light);
+          return;
+        }
+        final c = leaf.cluster;
+        if (c == null) {
+          _emitWeather(p, e, e.layout.pieces[leaf.weather], pal, night);
+          _paintRiders(p, aqui, pal, light);
+          return;
+        }
+        if (_skip.contains(c)) {
+          _paintRiders(p, aqui, pal, light);
+          return;
+        }
+        if (_lod.contains(c)) {
+          _paintSimple(p, e, c, pal, light, night, size);
+          _paintRiders(p, aqui, pal, light);
+          return;
+        }
+        final mine = w == scene.active && c.members.contains(_fallingPiece);
+        // Y dentro de su propia hoja, cada cara cae **por el árbol del
+        // edificio**: los planos de sus propias paredes, el mismo criterio
+        // con el que se ordenan entre sí las caras del edificio.
+        c.tree.paintRiders(p.eye, aqui, (f) {
+          // `f.piece >= 0` matters: the town's own furniture is filed under
+          // no achievement at all, and "no achievement" must not collide
+          // with "the achievement that is in the air right now".
+          if (w == scene.active && f.piece >= 0 && f.piece == _fallingPiece) {
+            return;
+          }
+          // El césped de la plaza ya se pintó, antes que todo; y lo que
+          // queda por debajo de él, adentro, no asoma.
+          final g = _aboveLawn(e.layout, f);
+          if (g == null) return;
+          _paint(p, e, g, pal, light, night, size);
+          // El bordillo sí va por el árbol, con sus sombras encima.
+          if (sombras.isNotEmpty) _shadowsOn(p, e, g, sombras, pal, light);
+        }, (gente) => _paintRiders(p, gente, pal, light));
+        // Straight after the building it belongs to, and before any building
+        // nearer than that one.
+        if (mine) _paintFalling(p, e, pal, light, night, size);
+      });
     }
 
-    // If its own town was never walked — nothing of it is filed yet — the
-    // piece still has to be seen: it is the one thing the person is looking at
-    // right now.
-    if (_adrift.isNotEmpty && !_fallingPainted) {
+    // If its own building never came up — filed away by the budget, or off
+    // the side of the screen — the piece still has to be seen: it is the one
+    // thing the person is looking at right now.
+    if (_falling != null && !_fallingPainted) {
       final e = scene.towns[scene.active];
       _tone.clear();
       _picking = true;
-      _fallingPainted = true;
-      for (final f in _adrift) {
-        _paint(p, e, f, pal, light, night, 1.0 - e.integrity, size);
-      }
+      _paintFalling(p, e, pal, light, night, size);
     }
   }
 
@@ -1123,6 +1573,115 @@ class TownPainter extends CustomPainter {
   /// Se resuelve una vez por pueblo y por fotograma, no una vez por hoja del
   /// árbol: el recorrido los reparte, no los vuelve a calcular.
   /// La gente de cada pueblo, ya resuelta para este fotograma.
+  /// Lo que se mueve en cada pueblo este fotograma, ya hecho caras: la
+  /// gente, y el agua y los pájaros de la fuente. Se hace una vez y se usa
+  /// dos: para su sombra y para pintarlo.
+  final Map<int, List<Rider>> _gentePintada = {};
+  final Map<int, List<Rider>> _aguaPintada = {};
+  final Map<int, List<ShadowCaster>> _sombraMovil = {};
+
+  /// La sombra de todo lo que se pinta como jinete del árbol: cada cara la
+  /// suya. Es lo que hace que lo que se mueve tenga sombra sin pedirla.
+  ///
+  /// Menos las caras planas y tumbadas —una onda en el agua, la espuma, la
+  /// tapa de una caja—: lo que está acostado sobre algo deja la sombra sobre
+  /// eso mismo, y el resto de su cuerpo ya la echa por los lados.
+  ///
+  /// Juntas por dueño y por trozo de suelo de un palmo: la sombra de cada cara
+  /// suelta eran cientos de envolventes por fotograma, y la de las caras de
+  /// un mismo vecino en el mismo palmo es la envolvente de todas juntas.
+  static Iterable<ShadowCaster> _casterDe(List<Rider> riders) {
+    final juntos = <int, (List<V3>, double)>{};
+    for (final r in riders) {
+      final f = r.f;
+      if (f.n.y.abs() >= 0.95) continue;
+      final c = casterOf(f);
+      var sx = 0.0, sy = 0.0, sz = 0.0;
+      for (final v in f.v) {
+        sx += v.x;
+        sy += v.y;
+        sz += v.z;
+      }
+      // Lo que se transparenta, en trozos más grandes: sus sombras se suman
+      // donde se pisan, y en trozos chicos el agua dejaba un rayado.
+      final palmo = c.k < 1 ? 0.6 : 0.2;
+      final gx = (sx / f.v.length / palmo).floor() & 0x3FF;
+      final gz = (sz / f.v.length / palmo).floor() & 0x3FF;
+      // Y por alturas, el agua: el chorro sube alto y fino por el medio de
+      // la cortina, y juntos en un trozo la envolvente de los dos era una
+      // punta de flecha con alas —la sombra larga del chorro con la ancha de
+      // la cortina pegada—. Cada altura por su lado, el chorro deja una
+      // franja fina y la cortina su anillo.
+      final gy = c.k < 1 ? (sy / f.v.length / 0.15).floor() & 0x3F : 0;
+      final key =
+          (((r.tag & 0xFFFF) << 27) | (gy << 21) | (gx << 11) | (gz << 1)) |
+          (c.k < 1 ? 1 : 0);
+      final g = juntos.putIfAbsent(key, () => (<V3>[], c.k));
+      g.$1.addAll(c.pts);
+    }
+    return [for (final (pts, k) in juntos.values) (pts: pts, k: k)];
+  }
+
+  /// **La sombra del agua, quieta y suave.** Salía del agua de cada
+  /// fotograma, y como el velo se rasga en hilos y gotas que nunca caen
+  /// iguales, la sombra temblaba entera sobre el enlosado. Ahora es la del
+  /// agua en un instante fijo, guardada por pueblo, y más clara que la del
+  /// pilón; lo único que se mueve en ella es la del surtidor, que es
+  /// lo que sube.
+  static Iterable<ShadowCaster> _sombraAgua(
+    TownLayout l,
+    Palette pal,
+    List<Rider> agua,
+  ) {
+    final quieta = _aguaQuieta.putIfAbsent(
+      (l.cx, l.cz, pal.isDaylight),
+      () => _suave(
+        _casterDe([
+          for (final f in fountainWater(
+            l,
+            V3(l.cx + 9, 3, l.cz + 7),
+            0,
+            pal,
+            detail: 0.5,
+          ))
+            if (!_esSurtidor(l, f)) Rider(f, 0, -1),
+        ]),
+      ).toList(),
+    );
+    return [
+      ...quieta,
+      ..._suave(
+        _casterDe([
+          for (final r in agua)
+            if (_esSurtidor(l, r.f)) r,
+        ]),
+      ),
+    ];
+  }
+
+  static final Map<(double, double, bool), List<ShadowCaster>> _aguaQuieta = {};
+
+  /// Toda de un solo tono, el claro de la fuente ([Plaza.waterShadow]):
+  /// cada hilo de agua tapaba según lo transparente que fuera, y la sombra
+  /// salía en retazos de grises distintos.
+  static Iterable<ShadowCaster> _suave(Iterable<ShadowCaster> c) =>
+      c.map((s) => (pts: s.pts, k: Plaza.waterShadow));
+
+  /// Si [f] es del surtidor: lo que sube por el medio, sobre el agua de la
+  /// taza de arriba.
+  static bool _esSurtidor(TownLayout l, Facet f) {
+    var sx = 0.0, sy = 0.0, sz = 0.0;
+    for (final v in f.v) {
+      sx += v.x;
+      sy += v.y;
+      sz += v.z;
+    }
+    final n = f.v.length;
+    final dx = sx / n - l.cx, dz = sz / n - l.cz;
+    final r = Plaza.bowlOf(TownLayout.plazaReach) * 0.45;
+    return sy / n > Plaza.bowlWater + 0.03 && dx * dx + dz * dz < r * r;
+  }
+
   final Map<int, List<_Walker>> _folkNow = {};
 
   List<_Walker> _folkOut(
@@ -1130,19 +1689,39 @@ class TownPainter extends CustomPainter {
     TownEntry e,
     Palette pal,
     int take,
-    Size size,
-  ) {
+    Size size, {
+    bool mine = false,
+  }) {
     if (!scene.folk) return const [];
     final dentro = folkHome(pal.daylight);
-    if (dentro > 0.985) return const [];
-    final cuantos = folkOut(e.integrity);
     final talla = folkHeight(e.layout.character);
     final out = <_Walker>[];
     for (final who in folkOf(e.layout, take)) {
-      // Los que hoy no salen. Por la semilla y no al azar, para que no haya
-      // uno parpadeando entre existir y no existir cada fotograma.
-      if (hash01(who.seed, 11) > cuantos) continue;
-
+      // De noche cerrada todos en casa, menos el consejero, que no tiene.
+      if (dentro > 0.985 && !who.sage && !who.builder) continue;
+      // Quien acaba de nacer todavía no ha salido de casa.
+      //
+      // La casa cuenta como terminada en cuanto su última pieza entra en la
+      // cuenta, y la cuenta sube al soltar la pieza, no al posarla: sin esto,
+      // el vecino aparecía en medio del pueblo mientras el tejado seguía en el
+      // aire. Se le apunta la hora a la que le toca salir —tres segundos
+      // después de que la pieza se pose, que es justo después del confeti— y
+      // desde entonces su ronda cuenta desde ahí, así que el segundo en que
+      // aparece está en su propia puerta. Ver [Townsfolk.debut].
+      if (mine && who.home == scene.newborn && who.debut == null) {
+        who.debut =
+            scene.time + math.max(0.0, Townsfolk.settleIn - scene.newbornAge);
+      }
+      // El consejero de un pueblo recién fundado llega sentado en el banco,
+      // que es como cae; se levanta, saluda, y desde ahí sigue su ronda.
+      if (who.sage && take == 0 && who.debut == null) {
+        who.arriveNow(e.layout, scene.time);
+      }
+      // El constructor del pueblo que se mira: si acaba de empezar una
+      // obra, que vaya a buscar la carretilla en vez de aparecer con ella.
+      if (mine && who.builder) who.watch(scene.time);
+      final nace = who.debut;
+      if (nace != null && scene.time < nace) continue;
       // Descartar **antes** de calcular dónde anda.
       //
       // Saber dónde está uno cuesta recorrerle la ronda, y las dos pruebas de
@@ -1158,43 +1737,70 @@ class TownPainter extends CustomPainter {
       // cuadro. Quien no pasa ni así no se ve a ninguna hora del día. Las
       // pruebas exactas siguen debajo y siguen decidiendo — esto sólo se ahorra
       // trabajo, nunca cambia quién sale.
-      final ronda = who.roam;
-      final centro = p.project(V3(ronda.x, talla * 0.6, ronda.z));
-      if (centro == null) continue;
-      final cerca = math.max(centro.depth - ronda.r, 0.01);
-      if (p.focal / cerca * talla < 2.2) continue;
-      final radio = p.focal / cerca * ronda.r;
-      if (centro.x + radio < -60 ||
-          centro.y + radio < -60 ||
-          centro.x - radio > size.width + 60 ||
-          centro.y - radio > size.height + 60) {
-        continue;
+      final ronda = who.reach;
+      final medio = V3(ronda.x, talla * 0.6, ronda.z);
+      final centro = p.project(medio);
+      if (centro == null) {
+        // El medio de su ronda queda detrás del ojo. Eso no quiere decir que
+        // él también: con la cámara pegada a alguien —que es lo que hace al
+        // seguirlo— el centro de su paseo suele quedar a la espalda mientras
+        // él está delante. Sólo se descarta si la ronda **entera** queda
+        // detrás; si no, decide la prueba exacta de abajo.
+        if (p.cameraOf(medio).z + ronda.r < p.near) continue;
+      } else {
+        final cerca = math.max(centro.depth - ronda.r, 0.01);
+        if (p.focal / cerca * talla < 2.2) continue;
+        final radio = p.focal / cerca * ronda.r;
+        if (centro.x + radio < -60 ||
+            centro.y + radio < -60 ||
+            centro.x - radio > size.width + 60 ||
+            centro.y - radio > size.height + 60) {
+          continue;
+        }
       }
 
-      var at = who.at(scene.time);
-      if (dentro > 0.001) {
-        // Cae la tarde: cada uno tira para su puerta. No es un camino
-        // calculado, es la línea recta a su casa — y como todos arrancan
-        // desde donde estaban, se ve un pueblo entero yéndose a casa a la vez,
-        // que es exactamente lo que pasa a esa hora.
-        final k = smoothstep(0.0, 0.86, dentro);
-        final d = who.door;
+      // El maestro, el día que llega: cae dentro de su taller, y cuando el
+      // taller toca el suelo está en la puerta, saludando.
+      final cae = who.builder && mine ? scene.workshopFall : null;
+      var subido = 0.0;
+      if (cae != null) {
+        final dy = WorkshopShow.liftAt(cae);
+        if (dy == null || cae < WorkshopShow.lands) continue;
+        subido = dy;
+      }
+      final donde = cae != null
+          ? (
+              at: FolkAt(
+                PlazaWorkshop.doorAt(e.layout.cx, e.layout.cz).$1,
+                PlazaWorkshop.doorAt(e.layout.cx, e.layout.cz).$2,
+                PlazaWorkshop.turn,
+                0,
+                false,
+                Doing.greet,
+                cae - WorkshopShow.lands,
+              ),
+              sink: 0.0,
+            )
+          : folkWhere(who, scene.time, dentro);
+      if (donde == null) continue;
+      var at = donde.at;
+      if (at.act == Doing.greet) {
+        // Saluda a quien lo mira: se gira hacia la cámara, venga de donde
+        // venga.
+        final mira = math.atan2(p.eye.x - at.x, p.eye.z - at.z);
+        var d = (mira - at.heading) % (2 * math.pi);
+        if (d > math.pi) d -= 2 * math.pi;
         at = FolkAt(
-          lerpD(at.x, d.$1, k),
-          lerpD(at.z, d.$2, k),
-          at.heading,
+          at.x,
+          at.z,
+          at.heading + d * smoothstep(0, 0.6, at.phase),
           at.gait,
-          at.moving && k < 0.9,
-          // De camino a casa no se charla ni se suelta una cometa: lo que se
-          // hace es andar. Quien ya estaba andando sigue andando.
-          null,
+          at.moving,
+          at.act,
           at.phase,
         );
       }
-      // Y en el umbral se meten dentro: se hunden en su propia puerta en vez
-      // de apagarse en el aire.
-      final hunde = clampD((dentro - 0.86) / 0.14, 0, 1);
-      if (hunde >= 0.999) continue;
+      final hunde = donde.sink;
       final screen = p.project(V3(at.x, talla * 0.6, at.z));
       if (screen == null) continue;
       if (screen.x < -60 ||
@@ -1207,7 +1813,27 @@ class TownPainter extends CustomPainter {
       // píxeles. Un vecino mide `talla` de alto: esto es lo que ocupa.
       final alto = p.focal / math.max(screen.depth, 0.01) * talla;
       if (alto < 2.2) continue;
-      out.add(_Walker(who, at, talla * (1 - hunde), alto, screen.depth));
+      out.add(
+        _Walker(
+          who,
+          at,
+          talla * (1 - hunde),
+          alto,
+          screen.depth,
+          // Sobre lo que pise. La plaza es lo único del pueblo que está
+          // levantado del prado y por lo que a la vez se puede andar.
+          subido +
+              (e.layout.solo
+                  ? 0.0
+                  : Plaza.floorAt(
+                      at.x,
+                      at.z,
+                      e.layout.cx,
+                      e.layout.cz,
+                      TownLayout.plazaReach,
+                    )),
+        ),
+      );
     }
     // Si no caben todos, se van los de más lejos.
     //
@@ -1225,7 +1851,8 @@ class TownPainter extends CustomPainter {
     // el más chico— y se pintan del revés, que es el orden en que hay que
     // pintarlos.
     out.sort((a, b) => a.depth.compareTo(b.depth));
-    if (out.length > _folkCap) out.length = _folkCap;
+    final tope = PerfGuard.instance.off('gente') ? 30 : _folkCap;
+    if (out.length > tope) out.length = tope;
     return out.reversed.toList();
   }
 
@@ -1253,7 +1880,7 @@ class TownPainter extends CustomPainter {
   /// silueta se posa bien contra las puertas y los aleros, que es lo que se
   /// mira. Es la única cifra de esto que no sale de una medida sino del ojo, y
   /// por eso va aparte y dicha.
-  static double folkHeight(TownCharacter place) => 0.80 * 0.75 * place.storey;
+  static double folkHeight(TownCharacter place) => folkTalla(place);
 
   /// Cuántos se pintan como mucho.
   ///
@@ -1267,6 +1894,20 @@ class TownPainter extends CustomPainter {
   /// tope, más lejos queda el que se cae de él.
   static const int _folkCap = 80;
 
+  /// A partir de cuántos píxeles de alto se ordenan las caras de una persona
+  /// con un árbol de planos y no por el centro de cada caja. Por debajo no se
+  /// distingue una costura, y el árbol cuesta.
+  static const double _folkExact = 36;
+
+  /// Si quien está en ([x], [z]) se pinta con todo —pelo, barba, lo que
+  /// lleva—: siempre que [eye] esté a distancia de mirar un pueblo, y no el
+  /// valle.
+  static bool folkWhole(V3 eye, double x, double z) {
+    const alcance = OrbitCamera.townFraming * 1.25;
+    final dx = x - eye.x, dz = z - eye.z, dy = eye.y;
+    return dx * dx + dy * dy + dz * dz <= alcance * alcance;
+  }
+
   void _paintFolk(
     Projector p,
     TownEntry e,
@@ -1274,61 +1915,638 @@ class TownPainter extends CustomPainter {
     Palette pal,
     V3 light,
     Size size,
+  ) => _paintRiders(
+    p,
+    _folkRiders(p, e, folk, scene.towns.indexOf(e)),
+    pal,
+    light,
+  );
+
+  /// Las caras de la gente de un pueblo, listas para ir por el árbol: ya sin
+  /// las que miran para el otro lado, y numeradas en el orden en que se
+  /// pintarían solas.
+  List<Rider> _folkRiders(
+    Projector p,
+    TownEntry e,
+    List<_Walker> folk,
+    int town,
   ) {
-    if (folk.isEmpty) return;
+    final out = <Rider>[];
+    // El taller va entre la gente, de atrás hacia delante con ella: cada
+    // caja suya antes de quien esté más cerca, y después de quien esté más
+    // lejos.
+    final taller = _tallerRiders(p, e);
+    var tj = 0;
+    void tallerHasta(double lejos) {
+      for (; tj < taller.length && taller[tj].$1 >= lejos; tj++) {
+        for (final r in taller[tj].$2) {
+          out.add(Rider(r.f, out.length, r.tag));
+        }
+      }
+    }
+
     for (final v in folk) {
+      tallerHasta((V3(v.at.x, v.y0 + v.size * 0.4, v.at.z) - p.eye).length);
+      // El consejero lleva su propia marca: tocarlo abre lo que te tiene que
+      // decir, no la ficha de un vecino.
+      // Y el maestro de obras, la suya: tocarlo es ir a hablar con él.
+      final tag = v.who.sage
+          ? TouchMap.sageTag
+          : v.who.builder
+          ? TouchMap.workshopTag + town
+          : TouchMap.folkData(town, v.who.home);
+      // El consejero, cada mucho, da de comer a las palomas desde el banco.
+      final pal = scene.palette;
+      final feast = v.who.sage || v.who.builder
+          ? sageFeast(
+              v.who,
+              e.layout,
+              scene.time,
+              h: v.size * v.who.build,
+              day: pal.isDaylight && pal.daylight > 0.25,
+            )
+          : null;
+      // Las migas, lo primero: están en el suelo, y lo que anda por encima
+      // las tapa. Ni ellas ni las palomas son de nadie: tocarlas no abre al
+      // consejero.
+      if (feast != null) {
+        for (final m in feast.crumbs) {
+          const r = 0.010;
+          for (final f in boxFaces(
+            m.x - r,
+            m.y,
+            m.z - r,
+            m.x + r,
+            m.y + r * 1.2,
+            m.z + r,
+            Surface.own,
+            tint: 0xFFE2C68E,
+          )) {
+            final a = f.v.first;
+            if ((p.eye - a).dot(f.n) <= 0) continue;
+            out.add(Rider(f..piece = -1, out.length, -1));
+          }
+        }
+      }
+      // Y las palomas que quedan detrás del viejo, antes que él.
+      final palomas = [
+        if (feast != null)
+          for (final b in feast.pigeons) ((b.at - p.eye).length, b),
+      ]..sort((a, b) => b.$1.compareTo(a.$1));
+      final aqui = V3(v.at.x, v.y0 + v.size * 0.4, v.at.z);
+      final suyo = (aqui - p.eye).length;
+      var pj = 0;
+      void palomasHasta(double lejos) {
+        for (; pj < palomas.length && palomas[pj].$1 >= lejos; pj++) {
+          for (final f in birdFaces(palomas[pj].$2, p.eye)) {
+            out.add(Rider(f, out.length, -1));
+          }
+        }
+      }
+
+      palomasHasta(suyo);
+      // Dando de comer, mira hacia donde tira las migas: a las palomas. Se
+      // vuelve en el asiento lo que da de sí un cuerpo sentado, no más.
+      var deCara = v.at;
+      final come = feast?.pose;
+      if (come != null && feast!.pigeons.isNotEmpty) {
+        var sx = 0.0, sz = 0.0;
+        for (final b in feast.pigeons) {
+          sx += b.at.x;
+          sz += b.at.z;
+        }
+        final n = feast.pigeons.length;
+        final hacia = math.atan2(sx / n - v.at.x, sz / n - v.at.z);
+        var d = (hacia - v.at.heading) % (2 * math.pi);
+        if (d > math.pi) d -= 2 * math.pi;
+        deCara = FolkAt.full(
+          v.at.x,
+          v.at.z,
+          v.at.heading + clampD(d, -0.7, 0.7),
+          v.at.gait,
+          v.at.moving,
+          act: v.at.act,
+          phase: v.at.phase,
+          carry: v.at.carry,
+          sink: v.at.sink,
+        );
+      }
       final solids = folkSolids(
         v.who,
-        v.at,
+        deCara,
         v.size,
-        // Tres escalones y no dos: por debajo de catorce píxeles se van las
-        // piernas y las mariposas, y por debajo de ocho se van también los
-        // brazos. La cometa no se va nunca — es lo que se ve desde lejos.
-        detail: v.pixels > 14
-            ? 1.0
-            : v.pixels > 8
-            ? 0.35
-            : 0.05,
+        lift: v.y0,
+        eye: p.eye,
+        feast: feast?.pose,
+        // **Entera mientras se mire el pueblo.** Antes se le iban el pelo, la
+        // barba o la capucha según los píxeles que ocupara, y al alejar la
+        // cámara a una le desaparecía la melena de golpe. Ahora sólo se
+        // simplifica mirando el valle, con la misma frontera que los muebles
+        // de la plaza: más allá del encuadre de un pueblo.
+        detail: folkWhole(p.eye, v.at.x, v.at.z) ? 1.0 : 0.05,
       );
 
       // **De atrás hacia delante, y no en el orden en que se hicieron.**
       //
-      // Descartar las caras traseras deja exacto el interior de *una* caja
-      // cerrada, pero no dice nada de en qué orden van dos cajas distintas — y
-      // una persona son cuatro o cinco: cuerpo, cabeza, pelo, y lo que lleve.
-      // Se pintaban en el orden en que se crean, y lo que lleva se crea el
-      // último, así que el libro se pintaba **siempre** encima del cuerpo. De
-      // frente daba el pego; desde detrás se veía el libro atravesando a quien
-      // lo estaba leyendo, que es exactamente lo que no puede pasar en un
-      // valle que presume de ordenar por geometría y no por una media.
-      //
-      // Aquí sí vale una media, y no es una excepción a la regla del pueblo:
-      // las cajas de una persona son pocas, convexas, del tamaño de un puño y
-      // **no se atraviesan entre ellas** — el libro está delante del pecho, el
-      // pelo encima de la cabeza. Con sólidos separados, ordenar por su centro
-      // da el mismo orden que daría un plano de separación, y cuesta cinco
-      // comparaciones en vez de un árbol por vecino y por fotograma.
+      // Las cajas de una persona son pocas, convexas, del tamaño de un puño y
+      // **no se atraviesan entre ellas** —el libro está delante del pecho, el
+      // pelo encima de la cabeza—, así que ordenarlas por su centro da el
+      // mismo orden que daría un plano de separación. Ese orden es el [Rider.
+      // seq] de cada cara, y es el que manda entre caras de la gente que
+      // acaban en el mismo hueco del árbol; contra los edificios manda el
+      // árbol.
+      bool mira(Facet f) {
+        // Las que miran para el otro lado, fuera: un sólido cerrado no
+        // enseña sus caras de dentro.
+        final a = f.v.first;
+        return (p.eye.x - a.x) * f.n.x +
+                (p.eye.y - a.y) * f.n.y +
+                (p.eye.z - a.z) * f.n.z >
+            0;
+      }
+
+      if (v.pixels > _folkExact) {
+        // De cerca, el orden entre sus propias caras lo da un árbol de
+        // planos, como el de los edificios: exacto, ángulo a ángulo. El
+        // orden por el centro de cada caja vale para cajas que no se tocan
+        // y de lejos; de cerca se ven las costuras —el pelo que asoma por
+        // la cara, la mano que se esconde tras el palo—, y eso no puede
+        // depender de cómo de bien encajen las cajas de cada actividad.
+        final caras = [
+          for (final solid in solids)
+            for (final f in solid.faces)
+              if (mira(f)) f,
+        ];
+        BspTree.build(caras).paint(p.eye, (f) {
+          if (mira(f)) out.add(Rider(f, out.length, tag));
+        });
+        palomasHasta(double.negativeInfinity);
+        continue;
+      }
       for (final solid in folkInPaintOrder(solids, p.eye)) {
         for (final f in solid.faces) {
-          // Las que miran para el otro lado, fuera.
-          //
-          // Es la regla de toda la mampostería del valle —un sólido cerrado no
-          // enseña sus caras de dentro— y la gente se la estaba saltando: se
-          // pintaba por `_plain`, que no la aplica, así que cada caja sacaba
-          // sus seis caras y la de atrás caía encima de la de delante. De ahí
-          // que no acabaran de parecer sólidos y que según el ángulo se
-          // comieran una cara.
-          final a = f.v.first;
-          if ((p.eye.x - a.x) * f.n.x +
-                  (p.eye.y - a.y) * f.n.y +
-                  (p.eye.z - a.z) * f.n.z <=
-              0) {
-            continue;
-          }
-          _plain(p, f, pal, light, 0);
+          if (mira(f)) out.add(Rider(f, out.length, tag));
+        }
+      }
+      // Y las de delante, después.
+      palomasHasta(double.negativeInfinity);
+    }
+    // Y lo que quede del taller, que está más cerca que todos.
+    tallerHasta(double.negativeInfinity);
+    return out;
+  }
+
+  /// La sombra sobre la plaza de lo que no se mueve —las piezas y los
+  /// muebles—, que sólo cambia cuando cambia el sol o se pone una pieza. Se
+  /// guarda entre fotogramas: rehacerla cada vez costaba más que pintarla.
+  static List<Facet> _plazaQuieta(TownLayout l, int take, Palette pal) {
+    final d = pal.lightDir;
+    final key = (take, pal.isDaylight, d.x, d.y, d.z, pal.daylight);
+    final hay = _quietas[l];
+    if (hay != null && hay.$1 == key) return hay.$2;
+    final hecha = plazaShadows(l, take, pal, builtTown(l, take).casters);
+    _quietas[l] = (key, hecha);
+    return hecha;
+  }
+
+  static final Expando<
+    ((int, bool, double, double, double, double), List<Facet>)
+  >
+  _quietas = Expando();
+
+  /// Las sombras sobre el suelo de la plaza, las quietas y las de lo que se
+  /// mueve: vacío si no se pintan sombras.
+  List<Facet> _plazaShadowFacets(
+    TownEntry e,
+    Palette pal,
+    Iterable<ShadowCaster> moving,
+  ) {
+    final l = e.layout;
+    if (l.solo || !scene.cinematic) return const [];
+    final take = math.min(e.placed, l.pieces.length);
+    return _sombrasEnOrden(l, take, pal, moving);
+  }
+
+  /// Las sombras de la plaza en el orden en que se pintan, que es el que
+  /// decide cuál queda encima donde se pisan: primero lo que se transparenta
+  /// —el agua de la fuente, clara—, después lo quieto y al final la gente.
+  /// Iba lo quieto primero, y el agua, que se mueve, tapaba la sombra
+  /// oscura del pilón de la fuente.
+  static List<Facet> _sombrasEnOrden(
+    TownLayout l,
+    int take,
+    Palette pal,
+    Iterable<ShadowCaster> moving,
+  ) => [
+    ...plazaShadows(l, 0, pal, [
+      for (final c in moving)
+        if (c.k < 1) c,
+    ]),
+    ..._plazaQuieta(l, take, pal),
+    ...plazaShadows(l, 0, pal, [
+      for (final c in moving)
+        if (c.k >= 1) c,
+    ]),
+  ];
+
+  /// Si [f] es un trozo del suelo de la plaza —el césped, el bordillo o su
+  /// canto, mirando arriba—, pinta encima las [sombras] de su altura,
+  /// recortadas a él. Lo de cada trozo, sólo sobre él: otro trozo del mismo
+  /// suelo se pinta más tarde y taparía lo que se le hubiera salido.
+  void _shadowsOn(
+    Projector p,
+    TownEntry e,
+    Facet f,
+    List<Facet> sombras,
+    Palette pal,
+    V3 light,
+  ) {
+    if (!_isPlazaFloor(e.layout, f)) return;
+    final y = f.v.first.y;
+    final trozo = convexHull([for (final v in f.v) (v.x, v.z)]);
+    if (trozo.length < 3) return;
+    final arriba = y + Plaza.shadowLift;
+    var x0 = double.infinity, x1 = -double.infinity;
+    var z0 = double.infinity, z1 = -double.infinity;
+    for (final (x, z) in trozo) {
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (z < z0) z0 = z;
+      if (z > z1) z1 = z;
+    }
+    for (final s in sombras) {
+      if ((s.v.first.y - arriba).abs() > 1e-5) continue;
+      // Lo que no llega a la caja de este trozo, fuera sin recortar nada.
+      var fuera = true;
+      var a0 = double.infinity, a1 = -double.infinity;
+      var b0 = double.infinity, b1 = -double.infinity;
+      for (final v in s.v) {
+        if (v.x < a0) a0 = v.x;
+        if (v.x > a1) a1 = v.x;
+        if (v.z < b0) b0 = v.z;
+        if (v.z > b1) b1 = v.z;
+      }
+      fuera = a1 < x0 || a0 > x1 || b1 < z0 || b0 > z1;
+      if (fuera) continue;
+      final c = clipConvex(
+        convexHull([for (final v in s.v) (v.x, v.z)]),
+        trozo,
+      );
+      if (c.length < 3) continue;
+      _plain(
+        p,
+        Facet(
+            [for (final q in c) V3(q.$1, arriba, q.$2)],
+            const V3(0, 1, 0),
+            s.surface,
+            ao: s.ao,
+            tint: s.tint,
+          )
+          ..data = s.data
+          ..piece = -1,
+        pal,
+        light,
+      );
+    }
+  }
+
+  /// Si [f] es un trozo de la cara de arriba de uno de los tres suelos de la
+  /// plaza de [l]: el césped, el bordillo o su canto.
+  static bool _isPlazaFloor(TownLayout l, Facet f) {
+    if (f.n.y < 0.999 || f.v.length < 3) return false;
+    final y = f.v.first.y;
+    if (!_plazaFloors.any((h) => (h - y).abs() < 1e-5)) return false;
+    for (final v in f.v) {
+      if ((v.y - y).abs() > 1e-5) return false;
+    }
+    final dx = f.v.first.x - l.cx, dz = f.v.first.z - l.cz;
+    final r = TownLayout.plazaReach * 1.02;
+    return dx * dx + dz * dz <= r * r;
+  }
+
+  /// Las caras de arriba de los suelos de la plaza de [l], **las mismas que
+  /// archivó el pueblo** —enteras, antes de que el árbol las cortara—: así
+  /// se pintan exactamente igual que se pintaban desde el árbol. Una vez por
+  /// pueblo levantado.
+  static List<Facet> _plazaFloor(BuiltTown built, TownLayout l) =>
+      _suelos[built] ??= [
+        for (final c in built.clusters)
+          for (final f in c.source)
+            if (_isLawnTop(l, f)) f,
+      ];
+
+  /// Si [f] es un trozo de la cara de arriba del césped de la plaza.
+  static bool _isLawnTop(TownLayout l, Facet f) {
+    if (!_isPlazaFloor(l, f) || (f.v.first.y - Plaza.lawnTop).abs() > 1e-5) {
+      return false;
+    }
+    final c = f.centroid;
+    final dx = c.x - l.cx, dz = c.z - l.cz;
+    final r = TownLayout.plazaReach * Plaza.lawnOut;
+    return dx * dx + dz * dz < r * r;
+  }
+
+  /// [f] tal como se pinta con el césped de la plaza ya pintado: nula si es
+  /// el césped mismo o si queda entera por debajo de él, y recortada a lo que
+  /// asoma si queda en parte. Lo de debajo del césped lo tapaba él; ahora que
+  /// se pinta antes que todo, se quita.
+  ///
+  /// Sólo para lo que cae entero dentro del octógono del césped —con un
+  /// pelo de holgura, que la pared de dentro del bordillo está justo en su
+  /// borde—: ahí debajo no hay más que césped. Lo de fuera va como siempre.
+  static Facet? _aboveLawn(TownLayout l, Facet f) {
+    if (l.solo) return f;
+    if (_isLawnTop(l, f)) return null;
+    final oct = _lawnOctagon[l] ??= convexHull(
+      Plaza.ring(l.cx, l.cz, TownLayout.plazaReach * Plaza.lawnOut + 0.002),
+    );
+    var bajo = double.infinity, alto = -double.infinity;
+    for (final v in f.v) {
+      for (var i = 0; i < oct.length; i++) {
+        final a = oct[i], b = oct[(i + 1) % oct.length];
+        final lado =
+            (b.$1 - a.$1) * (v.z - a.$2) - (b.$2 - a.$2) * (v.x - a.$1);
+        if (lado < 0) return f;
+      }
+      if (v.y < bajo) bajo = v.y;
+      if (v.y > alto) alto = v.y;
+    }
+    const y = Plaza.lawnTop;
+    if (alto <= y + 1e-5) return null;
+    if (bajo >= y - 1e-5) return f;
+    final quedan = <V3>[];
+    for (var i = 0; i < f.v.length; i++) {
+      final a = f.v[i], b = f.v[(i + 1) % f.v.length];
+      if (a.y >= y) quedan.add(a);
+      if ((a.y >= y) != (b.y >= y)) {
+        final t = (y - a.y) / (b.y - a.y);
+        quedan.add(V3(a.x + (b.x - a.x) * t, y, a.z + (b.z - a.z) * t));
+      }
+    }
+    if (quedan.length < 3) return null;
+    return f.withVerts(quedan, carrying: f.decals);
+  }
+
+  static final Expando<List<Facet>> _suelos = Expando();
+  static final Expando<List<(double, double)>> _lawnOctagon = Expando();
+
+  /// Las alturas de los tres suelos de la plaza. Ver `plazaShadows`.
+  static const List<double> _plazaFloors = [
+    Plaza.lawnTop,
+    Plaza.kerbTop,
+    Plaza.kerbTop + 0.02,
+  ];
+
+  /// Lo que va por el árbol con la gente sin ser gente: el agua de la fuente
+  /// y las sombras sobre el césped de la plaza. Van con [Rider.seq] negativo
+  /// —antes que cualquier vecino del mismo hueco: la sombra está en el suelo
+  /// que él pisa— y con [Rider.tag] negativo, que es no ser de nadie.
+  List<Rider> _plazaRiders(
+    Projector p,
+    TownEntry e,
+    Palette pal, {
+    bool shadows = true,
+    bool water = true,
+    Iterable<ShadowCaster> moving = const [],
+  }) {
+    final l = e.layout;
+    if (l.solo) return const [];
+    final out = <Rider>[];
+    // Las sombras primero y el agua después: el agua cae encima de todo lo
+    // que hay en el suelo.
+    var seq = (water ? -1 : -2) << 20;
+    if (shadows && scene.cinematic) {
+      final take = math.min(e.placed, l.pieces.length);
+      for (final f in _sombrasEnOrden(l, take, pal, moving)) {
+        out.add(Rider(f, seq++, -1));
+      }
+    }
+    // El agua a cualquier distancia, con menos detalle cuanto más lejos.
+    // Antes se apagaba por debajo de cierto tamaño, y eso era una fuente que
+    // dejaba de correr de golpe al alejar la cámara: mejor un brillo que se
+    // mueve que un chorro que desaparece.
+    final q = p.cameraOf(V3(l.cx, 0.7, l.cz));
+    final px = q.z > p.near ? p.focal / q.z : double.infinity;
+    if (water && RenderDebug.instance.water) {
+      for (final f in fountainWater(
+        l,
+        p.eye,
+        scene.time,
+        pal,
+        detail: px > 110 ? 1 : (px > 45 ? 0.5 : 0.2),
+        // Dentro del cuadro y de al menos medio píxel: lo que no se vería.
+        seen: (at, r) {
+          final c = p.cameraOf(at);
+          if (c.z <= p.near) return false;
+          final radio = p.focal / c.z * r;
+          if (radio < 0.5) return false;
+          final x = p.screenX(c.x, c.z), y = p.screenY(c.y, c.z);
+          return x > -radio &&
+              x < 2 * p.cx + radio &&
+              y > -radio &&
+              y < 2 * p.cy + radio;
+        },
+      )) {
+        out.add(Rider(f, seq++, -1));
+      }
+    }
+    return out;
+  }
+
+  /// Las cajas del taller del constructor, cada una con lo lejos que queda
+  /// del ojo, de la más lejana a la más cercana. Van con la gente y no con
+  /// el agua: el agua se pinta toda en el sitio de la fuente, y el taller ahí
+  /// se pintaba encima de quien pasara por delante de él.
+  List<(double, List<Rider>)> _tallerRiders(Projector p, TownEntry e) {
+    final l = e.layout;
+    if (l.solo) return const [];
+    final take = math.min(e.placed, l.pieces.length);
+    final pueblo = scene.towns.indexOf(e);
+    // Y en un ensayo, aunque el pueblo no tenga todavía su primera obra.
+    final ensayo = pueblo == scene.active && scene.workshopFall != null;
+    if (!l.hasWorkshop(take) && !ensayo) return const [];
+    final cae = pueblo == scene.active ? scene.workshopFall : null;
+    final dy = cae == null ? 0.0 : WorkshopShow.liftAt(cae);
+    if (dy == null) return const [];
+    final tag = TouchMap.workshopTag + pueblo;
+    double lejos(Solid sol) {
+      var x = 0.0, y = 0.0, z = 0.0, n = 0;
+      for (final f in sol.faces) {
+        for (final v in f.v) {
+          x += v.x;
+          y += v.y;
+          z += v.z;
+          n++;
+        }
+      }
+      return (V3(x / n, y / n + dy, z / n) - p.eye).length;
+    }
+
+    final out = <(double, List<Rider>)>[];
+    for (final sol in _tallerDe(l)) {
+      final caras = <Rider>[];
+      for (final f in sol.faces) {
+        final g = dy.abs() < 1e-4 ? f : f.lifted(dy);
+        final a = g.v.first;
+        if ((p.eye - a).dot(g.n) <= 0) continue;
+        caras.add(Rider(g..piece = -1, 0, tag));
+      }
+      if (caras.isNotEmpty) out.add((lejos(sol), caras));
+    }
+    return out..sort((a, b) => b.$1.compareTo(a.$1));
+  }
+
+  /// Las cajas del taller de cada pueblo, hechas una vez.
+  final Map<(double, double), List<Solid>> _talleres = {};
+  List<Solid> _tallerDe(TownLayout l) =>
+      _talleres[(l.cx, l.cz)] ??= PlazaWorkshop.solidsAt(l.cx, l.cz);
+
+  /// Pinta caras de la gente que acabaron en el mismo sitio del orden, en el
+  /// orden en que se pintarían solas, y le dice al dedo de quién es cada una.
+  void _paintRiders(Projector p, List<Rider> caras, Palette pal, V3 light) {
+    if (caras.isEmpty) return;
+    final orden = caras.length < 2
+        ? caras
+        : (List<Rider>.of(caras)..sort((a, b) => a.seq.compareTo(b.seq)));
+    for (final r in orden) {
+      final antes = _faceCount;
+      _plain(p, r.f, pal, light);
+      if (r.tag < 0) continue;
+      final taller = TouchMap.workshopOf(r.tag);
+      final quien = taller != null
+          ? TouchMap.workshop
+          : r.tag == TouchMap.sageTag
+          ? TouchMap.sage
+          : TouchMap.folk;
+      for (var k = antes; k < _faceCount; k++) {
+        _facePool[k]
+          ..owner = quien
+          ..data = taller ?? r.tag;
+      }
+    }
+  }
+
+  /// La plaza fundándose, en dos tiempos: primero el enlosado, que es lo que
+  /// dice dónde está el centro; después el tablón, que es lo que el pueblo va
+  /// a decir de vos.
+  ///
+  /// **Los dos caen del cielo**, con la misma caída y el mismo rebote que
+  /// cualquiera de las seiscientas piezas que vendrán detrás. Antes salían de
+  /// debajo, y era la única cosa de toda la app que no caía. El reloj de los
+  /// dos está en [FoundingShow], porque esta pintura y el polvo del aterrizaje se tienen
+  /// que creer lo mismo.
+  ///
+  /// Se arma un árbol nuevo cada fotograma, como con la pieza que cae y por lo
+  /// mismo: lo único que se mueve en todo el valle no puede salir de una caché
+  /// que existe precisamente porque nada se mueve. Son un par de docenas de
+  /// caras durante segundo y medio.
+  void _paintFounding(
+    Projector p,
+    TownEntry e,
+    Palette pal,
+    V3 light,
+    bool night,
+    Size size,
+  ) {
+    final l = e.layout;
+    final caras = <Facet>[];
+
+    // Lo que cae: se dibuja desde que se suelta y no antes, igual que una
+    // pieza no existe hasta que la ponés.
+    //
+    // Y pasa por `asFurniture`, igual que si lo archivara `world.dart`. Acá se
+    // arman los sólidos a mano, y sin eso dos cosas se quedaban sin decir: que
+    // esto no es pieza de nadie —`Facet.piece` vale cero mientras nadie diga
+    // otra cosa, y cero es una pieza de verdad, así que la plaza se pintaba
+    // con el color y el desgaste del primer logro del pueblo y cambiaba de
+    // golpe en el fotograma en que acababa de fundarse— y de qué mata es cada
+    // hoja, que es lo que hace que el césped sea de un solo color.
+    void caer(List<Solid> solidos, double? dy, {bool tablon = false}) {
+      if (dy == null) return;
+      for (final s in solidos) {
+        asFurniture(s);
+        if (tablon) asBoard(s);
+        for (final f in s.faces) {
+          caras.add(dy.abs() < 1e-4 ? f : f.lifted(dy));
         }
       }
     }
+
+    final t = scene.founding;
+    caer(
+      Plaza.solidsAt(
+        l.cx,
+        l.cz,
+        TownLayout.plazaReach,
+        grass: l.character.lawn.toARGB32(),
+        mata: l.character.order,
+      ),
+      FoundingShow.liftAt(t, FoundingShow.plazaAt),
+    );
+    // El banco cae por su cuenta, el último, como el tablón: y con el
+    // consejero sentado, si es el pueblo donde vive.
+    caer(
+      PlazaBench.solidsAt(l.cx, l.cz),
+      FoundingShow.liftAt(t, FoundingShow.benchAt),
+    );
+    if (hasSage(l)) {
+      final sabio = folkOf(l, 0).where((v) => v.sage).firstOrNull;
+      if (sabio != null) {
+        final (bx, bz) = PlazaBench.seatAt(l.cx, l.cz, -1);
+        caer(
+          folkSolids(
+            sabio,
+            FolkAt(bx, bz, PlazaBench.turn, 0, false, Doing.bench, 0),
+            folkHeight(l.character),
+            lift: Plaza.floorAt(bx, bz, l.cx, l.cz, TownLayout.plazaReach),
+            eye: p.eye,
+          ),
+          FoundingShow.liftAt(t, FoundingShow.benchAt),
+        );
+      }
+    }
+    caer(
+      NoticeBoard.solidsAt(l.cx, l.cz, sheets: l.notices),
+      FoundingShow.liftAt(t, FoundingShow.boardAt),
+      tablon: true,
+    );
+    // Y, ya en el suelo, lo que la plaza tiene de vivo —el agua, las
+    // sombras—, igual que lo tendrá en el fotograma siguiente, que ya lo
+    // pinta el camino de siempre.
+    final plaza = FoundingShow.liftAt(t, FoundingShow.plazaAt);
+    final tablon = FoundingShow.liftAt(t, FoundingShow.boardAt);
+    final banco = FoundingShow.liftAt(t, FoundingShow.benchAt);
+    if (plaza != null &&
+        plaza.abs() < 1e-4 &&
+        tablon != null &&
+        tablon.abs() < 1e-4 &&
+        banco != null &&
+        banco.abs() < 1e-4) {
+      for (final r in _plazaRiders(p, e, pal)) {
+        caras.add(r.f);
+      }
+    }
+    if (caras.isEmpty) return;
+    BspTree.build(caras).paint(
+      p.eye,
+      (f) => f.piece == waterPiece
+          ? _plain(p, f, pal, light)
+          : _paint(p, e, f, pal, light, night, size),
+    );
+  }
+
+  void _paintFalling(
+    Projector p,
+    TownEntry e,
+    Palette pal,
+    V3 light,
+    bool night,
+    Size size,
+  ) {
+    final falling = _falling;
+    if (falling == null || _fallingPainted) return;
+    _fallingPainted = true;
+    falling.paint(p.eye, (f) => _paint(p, e, f, pal, light, night, size));
   }
 
   /// How far a box is from the eye, squared, which is all a sort needs.
@@ -1338,6 +2556,60 @@ class TownPainter extends CustomPainter {
     return dx * dx + dy * dy + dz * dz;
   }
 
+  /// Cuántos píxeles de pantalla ocupa una caja, o cero si no toca ninguno.
+  ///
+  /// Se proyectan las ocho esquinas. Si alguna se queda detrás del plano
+  /// cercano la cuenta no vale —la cámara está dentro de la caja o casi— y
+  /// entonces se devuelve el lienzo entero: ante la duda, es importante.
+  ///
+  /// **El margen es grande a propósito.** No es para curarse en salud con el
+  /// borde: es que una ventana encendida deja un halo de hasta cien píxeles de
+  /// radio, así que un edificio que se salió por el canto todavía puede estar
+  /// alumbrando dentro. Saltárselo cambiaría lo que se ve, y eso es
+  /// exactamente lo que no puede pasar.
+  double _onScreen(Projector p, Aabb? b) {
+    if (b == null) return 0;
+    const halo = 110.0;
+    var x0 = double.infinity, y0 = double.infinity;
+    var x1 = -double.infinity, y1 = -double.infinity;
+    var detras = 0;
+    for (var i = 0; i < 8; i++) {
+      final at = p.project(
+        V3(
+          i & 1 == 0 ? b.x0 : b.x1,
+          i & 2 == 0 ? b.y0 : b.y1,
+          i & 4 == 0 ? b.z0 : b.z1,
+        ),
+      );
+      // Las ocho esquinas detrás del plano cercano quieren decir que la caja
+      // entera está detrás —es convexa, no hay forma de que asome— y eso sí
+      // se puede saltar. Unas cuantas detrás y otras delante, no: ahí la
+      // proyección no acota nada y hay que darla por importante.
+      if (at == null) {
+        detras++;
+        continue;
+      }
+      if (at.x < x0) x0 = at.x;
+      if (at.x > x1) x1 = at.x;
+      if (at.y < y0) y0 = at.y;
+      if (at.y > y1) y1 = at.y;
+    }
+    if (detras == 8) return 0;
+    if (detras > 0) return _canvasW * _canvasH;
+    if (x1 < -halo ||
+        y1 < -halo ||
+        x0 > _canvasW + halo ||
+        y0 > _canvasH + halo) {
+      return 0;
+    }
+    final w = math.min(x1, _canvasW) - math.max(x0, 0.0);
+    final h = math.min(y1, _canvasH) - math.max(y0, 0.0);
+    // Dentro del margen pero fuera del lienzo: no se ve, pero puede alumbrar,
+    // así que cuesta lo mínimo y no se salta.
+    if (w <= 0 || h <= 0) return 1;
+    return w * h;
+  }
+
   /// The wind-blown half of a piece: what a tree filed once cannot hold.
   void _emitWeather(
     Projector p,
@@ -1345,11 +2617,10 @@ class TownPainter extends CustomPainter {
     TownPiece piece,
     Palette pal,
     bool night,
-    double decay,
   ) {
     switch (piece.kind) {
       case PieceKind.field:
-        _emitField(p, piece, piece.y0, pal, decay);
+        _emitField(p, piece, piece.y0, pal);
       case PieceKind.water:
         _emitWater(p, piece, piece.y0, pal, night);
       case PieceKind.sail:
@@ -1376,7 +2647,6 @@ class TownPainter extends CustomPainter {
     Palette pal,
     V3 light,
     bool night,
-    double decay,
     Size size,
   ) {
     final v = f.v;
@@ -1387,36 +2657,59 @@ class TownPainter extends CustomPainter {
       return;
     }
     // The notice board belongs to the town rather than to any achievement, so
-    // it has no piece to take its colour or its weathering from. It takes them
-    // from the town instead: a place nobody has been to in a month has a
-    // weathered board like everything else in it.
+    // it has no piece to take its colour from. It takes it from the town.
     if (f.piece < 0) {
-      _plain(p, f, pal, light, decay);
+      _plain(p, f, pal, light);
       return;
     }
     if (f.piece >= e.layout.pieces.length) return;
     final piece = e.layout.pieces[f.piece];
-    final tone = _toneOf(e, piece, pal, decay);
-    final colour = _colourOf(p, f, piece, tone, pal, light, decay, night);
+    _buildingNow = (e.layout, piece.building);
+    final tone = _toneOf(e, piece, pal);
+    final colour = _colourOf(p, f, piece, tone, pal, light, night);
     if (colour == null) return;
     _push(p, v, colour, piece, size);
     final decals = f.decals;
     if (decals == null) return;
     for (final g in decals) {
-      final c = _colourOf(p, g, piece, tone, pal, light, decay, night);
+      final c = _colourOf(p, g, piece, tone, pal, light, night);
       if (c != null) _push(p, g.v, c, piece, size);
     }
   }
 
   /// A face with no achievement behind it: the town's own furniture.
-  void _plain(Projector p, Facet f, Palette pal, V3 light, double decay) {
+  void _plain(Projector p, Facet f, Palette pal, V3 light) {
+    final antes = _faceCount;
+    _plainFaces(p, f, pal, light);
+    if (f.piece == boardPiece) {
+      for (var k = antes; k < _faceCount; k++) {
+        _facePool[k].owner = TouchMap.board;
+      }
+    }
+  }
+
+  void _plainFaces(Projector p, Facet f, Palette pal, V3 light) {
     final at = f.v.first;
-    // La ropa no se desgasta: quien la lleva no es del pueblo, vive en él. Y
-    // en un pueblo apagado hace falta que a los pocos que quedan se los vea.
-    final tono = _plainTone(f, at, pal);
-    final albedo = f.surface == Surface.cloth ? tono : _weather(tono, decay, 0);
+    if (f.piece == waterPiece) {
+      // El agua trae su color hecho y su transparencia: sólo la bruma de la
+      // distancia, y sin la sombra del pie de los muros, que es de la piedra.
+      final tint = f.tint ?? 0xFF808080;
+      final rgb = hazeAt(Color(tint | 0xFF000000), p, at.x, at.z, pal);
+      final antes = _faceCount;
+      _push(
+        p,
+        f.v,
+        (rgb.toARGB32() & 0x00FFFFFF) | (tint & 0xFF000000),
+        null,
+        null,
+      );
+      for (var k = antes; k < _faceCount; k++) {
+        _facePool[k].wall = false;
+      }
+      return;
+    }
     final colour = hazeAt(
-      _shade(f.n, albedo, light, pal, f.ao, 0, 0, f.surface),
+      _shade(f.n, _plainTone(f, pal), light, pal, f.ao, 0, 0, f.surface),
       p,
       at.x,
       at.z,
@@ -1426,19 +2719,24 @@ class TownPainter extends CustomPainter {
     final decals = f.decals;
     if (decals == null) return;
     for (final g in decals) {
-      final c = hazeAt(
-        _shade(
-          g.n,
-          g.surface == Surface.cloth
-              ? _plainTone(g, at, pal)
-              : _weather(_plainTone(g, at, pal), decay, 0),
-          light,
+      if (g.surface == Surface.window) {
+        // La ventana del taller: oscura de día y encendida de noche, que
+        // es cuando el maestro está dentro.
+        _buildingNow = null;
+        final c = _window(
+          p,
+          g,
+          at.x,
+          at.z,
           pal,
-          g.ao,
-          0,
-          0,
-          g.surface,
-        ),
+          !pal.isDaylight,
+          Color(colour),
+        );
+        _push(p, g.v, c, null, null);
+        continue;
+      }
+      final c = hazeAt(
+        _shade(g.n, _plainTone(g, pal), light, pal, g.ao, 0, 0, g.surface),
         p,
         at.x,
         at.z,
@@ -1456,7 +2754,10 @@ class TownPainter extends CustomPainter {
     Size? size,
   ) {
     final m = v.length;
-    if (m < 3 || m > 24) return;
+    if (m < 3 || m > 24) {
+      _lampHeld = false;
+      return;
+    }
     for (var i = 0; i < m; i++) {
       final q = v[i];
       final cp = p.cameraOf(q);
@@ -1467,20 +2768,9 @@ class TownPainter extends CustomPainter {
     final before = _faceCount;
     _emit(p, _clipA, m, colour);
     if (piece == null || size == null) return;
-    // Todas sus caras, no la primera: la caja de una pieza es la de todo lo
-    // que se ve de ella.
-    if (_picking && _faceCount > before) {
-      var near = double.infinity;
-      for (var i = 0; i < m; i++) {
-        final z = _clipA[i * 3 + 2];
-        if (z < near) near = z;
-      }
-      _registerPick(
-        _facePool[before],
-        piece.index,
-        size,
-        math.max(near, p.near),
-      );
+    if (_faceCount > before) {
+      _lastFaceOf[_buildingNow] = before;
+      _facePool[before].owner = _picking ? piece.index : TouchMap.building;
     }
   }
 
@@ -1488,7 +2778,7 @@ class TownPainter extends CustomPainter {
   /// piece: a wall that changes tone halfway up, or a dormer that does not
   /// match its own roof, is the fastest way to make a town look like a pile of
   /// blocks.
-  _Tone _toneOf(TownEntry e, TownPiece piece, Palette pal, double decay) {
+  _Tone _toneOf(TownEntry e, TownPiece piece, Palette pal) {
     final key = piece.building;
     final had = _tone[key];
     if (had != null) return had;
@@ -1523,10 +2813,11 @@ class TownPainter extends CustomPainter {
     final b = piece.building;
     final marks = e.layout.buildings;
     final stuff = b >= 0 && b < marks.length ? marks[b].roof : RoofStuff.tile;
+    // Del color de la comarca, no del de todas: ver [TownCharacter.tiles].
     final base = switch (stuff) {
-      RoofStuff.tile => const Color(0xFFC05C38),
-      RoofStuff.slate => const Color(0xFF5B6B72),
-      RoofStuff.thatch => const Color(0xFFC2A054),
+      RoofStuff.tile => ch.tiles[hashInt(ch.tiles.length, h, 23)],
+      RoofStuff.slate => ch.slate,
+      RoofStuff.thatch => ch.thatch,
     };
     return _tone[key] = _Tone(
       wall,
@@ -1544,7 +2835,6 @@ class TownPainter extends CustomPainter {
     _Tone tone,
     Palette pal,
     V3 light,
-    double decay,
     bool night,
   ) {
     final s = piece.seed;
@@ -1559,27 +2849,25 @@ class TownPainter extends CustomPainter {
     Color albedo;
     switch (f.surface) {
       case Surface.wall:
-        albedo = _weather(tone.wall, decay, s);
+        albedo = tone.wall;
       case Surface.stone:
-        albedo = _weather(tone.stone, decay, s);
+        albedo = tone.stone;
       case Surface.tile:
-        albedo = _weather(tone.tile, decay, s);
+        albedo = tone.tile;
       case Surface.thatch:
         // Straw is not a painted surface, it is a heaped one: every plane of
         // a thatched roof takes a step of its own so the thing reads as
         // bundles laid by hand and not as a wedge the colour of straw.
-        albedo = _weather(
-          Color.lerp(tone.tile, pal.stone, hash01(s, 17 + f.data) * 0.16)!,
-          decay,
-          s,
-        );
+        albedo = Color.lerp(
+          tone.tile,
+          pal.stone,
+          hash01(s, 17 + f.data) * 0.16,
+        )!;
       case Surface.brick:
-        albedo = _weather(const Color(0xFF8C6A52), decay, s);
+        albedo = const Color(0xFF8C6A52);
       case Surface.own:
-        albedo = _weather(Color(f.tint ?? 0xFF808080), decay, s);
+        albedo = Color(f.tint ?? 0xFF808080);
       case Surface.cloth:
-        // La ropa no se desgasta con el abandono del pueblo, porque quien la
-        // lleva no es del pueblo: es quien vive en él.
         albedo = Color(f.tint ?? 0xFF808080);
       case Surface.leaf:
         final leaf = leafOfYear(
@@ -1593,11 +2881,7 @@ class TownPainter extends CustomPainter {
         );
         // Pulled towards the ground's own tone so a tree reads as part of the
         // landscape rather than as a green block dropped onto it.
-        albedo = Color.lerp(
-          Color.lerp(leaf, pal.ground, 0.28)!,
-          const Color(0xFF8A6E42),
-          decay * 0.6,
-        )!;
+        albedo = Color.lerp(leaf, pal.ground, 0.28)!;
       case Surface.hollow:
         // The dark inside an arch is a shadow, not a surface: it is not lit,
         // and lighting it is what turns an opening into a grey sticker.
@@ -1609,16 +2893,19 @@ class TownPainter extends CustomPainter {
           pal,
         ).toARGB32();
       case Surface.window:
-        return _window(p, f, piece, pal, decay, night);
-      case Surface.plank:
-        if (!_shut(f, piece, decay, night)) return null;
-        return hazeAt(
-          _weather(const Color(0xFF7A6549), decay, s),
+        // La pared de alrededor, para saber cuánta luz le cabe todavía.
+        final pared = hazeAt(
+          _shade(f.n, tone.wall, light, pal, f.ao, 0, 0, Surface.wall),
           p,
           piece.cx,
           piece.cz,
           pal,
-        ).toARGB32();
+        );
+        return _window(p, f, piece.cx, piece.cz, pal, night, pared);
+      case Surface.plank:
+        // Las tablas de una ventana clausurada. Salían cuando un pueblo se
+        // quedaba sin nadie, y un pueblo ya no se queda sin nadie.
+        return null;
     }
     return hazeAt(
       _shade(f.n, albedo, light, pal, f.ao, flash, 0, f.surface),
@@ -1629,63 +2916,503 @@ class TownPainter extends CustomPainter {
     ).toARGB32();
   }
 
-  /// Whether this window has a light on behind it.
+  // ------------------------------------------------------- la versión simple
+
+  /// La versión simple de cada grupo de edificios, hecha una vez.
   ///
-  /// One place, because two places is what it was: the same expression written
-  /// out twice, in the code that paints a window and in the code that decides
-  /// whether to board one up, and two copies of a rule are two rules waiting
-  /// to disagree.
-  ///
-  /// At full health every window is lit, which is what the app has been saying
-  /// all along — «todas las ventanas encendidas» — while this quietly lit
-  /// seventy-two per cent of them and left the rest dark on a town that had
-  /// nothing wrong with it. They go out as the days without a piece add up,
-  /// and always in the same order, so a town empties in a way you can
-  /// recognise instead of flickering at random.
-  bool _litWindow(Facet f, TownPiece piece, double decay, bool night) {
-    if (!night) return false;
-    final life = clampD(1 - decay, 0, 1);
-    final lifeCurve = life * life * (3 - 2 * life);
-    return hash01(piece.seed, 70, f.data) < lifeCurve;
+  /// Colgada del propio grupo: un grupo no cambia una vez archivado —el
+  /// pueblo crece archivando grupos nuevos—, así que lo que se calculó para
+  /// él vale mientras exista.
+  static final Expando<List<_Bulto>> _simple = Expando('versión simple');
+
+  List<_Bulto> _simpleOf(BuiltCluster c, TownLayout l) =>
+      _simple[c] ??= _buildSimple(c.members, l);
+
+  int _simpleCost(BuiltCluster c, TownLayout l) {
+    var n = 0;
+    for (final b in _simpleOf(c, l)) {
+      for (final f in b.faces) {
+        n += 1 + (f.decals?.length ?? 0);
+      }
+    }
+    return n;
   }
 
-  /// Whether a window has been boarded up. The same ones go first every time,
-  /// so a town empties in an order you can recognise rather than flickering at
-  /// random.
-  bool _shut(Facet f, TownPiece piece, double decay, bool night) {
-    final s = piece.seed;
-    if (_litWindow(f, piece, decay, night)) return false;
-    final boarded = decay > 0.30 && hash01(s, 72) < (decay - 0.30) * 1.5;
-    return boarded || hash01(s, 73, f.data) < decay * 0.8;
+  /// Los bultos de la versión simple, de lejos a cerca, por el mismo camino
+  /// que las caras de verdad: así salen con los colores de su casa, la bruma
+  /// de la distancia, el blanco del dedo y, de noche, sus ventanas encendidas.
+  void _paintSimple(
+    Projector p,
+    TownEntry e,
+    BuiltCluster c,
+    Palette pal,
+    V3 light,
+    bool night,
+    Size size,
+  ) {
+    final eye = p.eye;
+    double lejos(_Bulto b) {
+      final dx = b.x - eye.x, dy = b.y - eye.y, dz = b.z - eye.z;
+      return dx * dx + dy * dy + dz * dz;
+    }
+
+    final orden = [..._simpleOf(c, e.layout)]
+      ..sort((a, b) => lejos(b).compareTo(lejos(a)));
+    for (final b in orden) {
+      for (final f in b.faces) {
+        _paint(p, e, f, pal, light, night, size);
+      }
+    }
+  }
+
+  /// Cada edificio del grupo en dos o tres cuerpos: una caja con todo lo que
+  /// es pared, un tejado a dos aguas con todo lo que es tejado y una pirámide
+  /// por cada aguja o cúpula. Los árboles, un bloque de hoja. Lo chico —la
+  /// chimenea, la buhardilla, el estandarte, el sembrado— no se ve a esa
+  /// distancia y no se pinta.
+  static List<_Bulto> _buildSimple(Set<int> members, TownLayout l) {
+    final porCasa = <int, List<TownPiece>>{};
+    final out = <_Bulto>[];
+    for (final i in members) {
+      if (i < 0 || i >= l.pieces.length) continue;
+      final pc = l.pieces[i];
+      switch (pc.kind) {
+        case PieceKind.tree:
+          out.add(
+            _Bulto(
+              pc.cx,
+              (pc.y0 + pc.y1) / 2,
+              pc.cz,
+              _caja(
+                pc.x0,
+                pc.y0,
+                pc.z0,
+                pc.x1,
+                pc.y1,
+                pc.z1,
+                pc.index,
+                Surface.leaf,
+                top: true,
+              ),
+            ),
+          );
+        case PieceKind.field:
+        case PieceKind.water:
+        case PieceKind.banner:
+        case PieceKind.sail:
+        case PieceKind.wheel:
+        case PieceKind.palisade:
+        case PieceKind.chimney:
+        case PieceKind.dormer:
+        case PieceKind.awning:
+        case PieceKind.counter:
+        case PieceKind.sign:
+        case PieceKind.barrel:
+        case PieceKind.haystack:
+        case PieceKind.cloth:
+        case PieceKind.millstone:
+        case PieceKind.hens:
+        case PieceKind.hive:
+        case PieceKind.kettle:
+        case PieceKind.sacks:
+        case PieceKind.table:
+        case PieceKind.well:
+        case PieceKind.windlass:
+        case PieceKind.woodpost:
+        case PieceKind.flowers:
+        case PieceKind.bed:
+        case PieceKind.scarecrow:
+        case PieceKind.bales:
+        case PieceKind.strawroof:
+        case PieceKind.railfence:
+        case PieceKind.sheep:
+        case PieceKind.shed:
+        case PieceKind.leanto:
+        case PieceKind.tools:
+        case PieceKind.kiln:
+        case PieceKind.pottery:
+        case PieceKind.basket:
+          break;
+        default:
+          porCasa.putIfAbsent(pc.building, () => []).add(pc);
+      }
+    }
+    for (final piezas in porCasa.values) {
+      final cuerpo = [
+        for (final pc in piezas)
+          if (!_tejado(pc.kind) && !_aguja(pc.kind)) pc,
+      ];
+      final tejado = [
+        for (final pc in piezas)
+          if (_tejado(pc.kind)) pc,
+      ];
+      final caras = <Facet>[];
+      var cx = 0.0, cy = 0.0, cz = 0.0;
+      if (cuerpo.isNotEmpty) {
+        final b = _union(cuerpo);
+        cx = (b.$1 + b.$4) / 2;
+        cy = (b.$2 + b.$5) / 2;
+        cz = (b.$3 + b.$6) / 2;
+        caras.addAll(
+          _caja(
+            b.$1,
+            b.$2,
+            b.$3,
+            b.$4,
+            b.$5,
+            b.$6,
+            cuerpo.first.index,
+            Surface.wall,
+            top: tejado.isEmpty,
+            windows: true,
+          ),
+        );
+      }
+      if (tejado.isNotEmpty) {
+        final b = _union(tejado);
+        var mayor = tejado.first;
+        for (final pc in tejado) {
+          if (pc.w * pc.d > mayor.w * mayor.d) mayor = pc;
+        }
+        final paja = tejado.any((pc) => pc.kind == PieceKind.thatch);
+        caras.addAll(
+          _dosAguas(
+            b.$1,
+            b.$2,
+            b.$3,
+            b.$4,
+            b.$5,
+            b.$6,
+            mayor.alongX,
+            mayor.index,
+            paja ? Surface.thatch : Surface.tile,
+          ),
+        );
+        if (cuerpo.isEmpty) {
+          cx = (b.$1 + b.$4) / 2;
+          cy = (b.$2 + b.$5) / 2;
+          cz = (b.$3 + b.$6) / 2;
+        }
+      }
+      for (final pc in piezas) {
+        if (!_aguja(pc.kind)) continue;
+        caras.addAll(
+          _piramide(pc.x0, pc.y0, pc.z0, pc.x1, pc.y1, pc.z1, pc.index),
+        );
+        if (caras.length <= 4) {
+          cx = pc.cx;
+          cy = (pc.y0 + pc.y1) / 2;
+          cz = pc.cz;
+        }
+      }
+      if (caras.isNotEmpty) out.add(_Bulto(cx, cy, cz, caras));
+    }
+    return out;
+  }
+
+  static bool _tejado(PieceKind k) =>
+      k == PieceKind.roof || k == PieceKind.thatch;
+
+  static bool _aguja(PieceKind k) =>
+      k == PieceKind.spire || k == PieceKind.dome;
+
+  static (double, double, double, double, double, double) _union(
+    List<TownPiece> piezas,
+  ) {
+    var x0 = double.infinity, y0 = double.infinity, z0 = double.infinity;
+    var x1 = -double.infinity, y1 = -double.infinity, z1 = -double.infinity;
+    for (final pc in piezas) {
+      x0 = math.min(x0, pc.x0);
+      y0 = math.min(y0, pc.y0);
+      z0 = math.min(z0, pc.z0);
+      x1 = math.max(x1, pc.x1);
+      y1 = math.max(y1, pc.y1);
+      z1 = math.max(z1, pc.z1);
+    }
+    return (x0, y0, z0, x1, y1, z1);
+  }
+
+  static Facet _cara(List<V3> v, V3 n, Surface s, int piece) =>
+      Facet(v, n, s)..piece = piece;
+
+  /// Una caja sin suelo. Con [windows], cada pared lleva una ventana pegada
+  /// como calcomanía, que es lo que de noche la enciende.
+  static List<Facet> _caja(
+    double x0,
+    double y0,
+    double z0,
+    double x1,
+    double y1,
+    double z1,
+    int piece,
+    Surface s, {
+    bool top = true,
+    bool windows = false,
+  }) {
+    final caras = <Facet>[];
+    void pared(List<V3> v, V3 n) {
+      final f = _cara(v, n, s, piece);
+      if (windows && y1 - y0 > 0.5) {
+        // El centro de la pared, a media altura y un pelo hacia afuera.
+        final a = v[0], b = v[1];
+        final mx = (a.x + b.x) / 2 + n.x * 0.01;
+        final mz = (a.z + b.z) / 2 + n.z * 0.01;
+        final ancho = math.sqrt(
+          (b.x - a.x) * (b.x - a.x) + (b.z - a.z) * (b.z - a.z),
+        );
+        final hw = math.min(ancho * 0.14, 0.32);
+        final my = y0 + (y1 - y0) * 0.58;
+        final hh = math.min((y1 - y0) * 0.16, 0.36);
+        final tx = (b.x - a.x) / ancho, tz = (b.z - a.z) / ancho;
+        f.decals = [
+          _cara(
+            [
+              V3(mx - tx * hw, my - hh, mz - tz * hw),
+              V3(mx + tx * hw, my - hh, mz + tz * hw),
+              V3(mx + tx * hw, my + hh, mz + tz * hw),
+              V3(mx - tx * hw, my + hh, mz - tz * hw),
+            ],
+            n,
+            Surface.window,
+            piece,
+          ),
+        ];
+      }
+      caras.add(f);
+    }
+
+    pared([
+      V3(x0, y0, z0),
+      V3(x1, y0, z0),
+      V3(x1, y1, z0),
+      V3(x0, y1, z0),
+    ], const V3(0, 0, -1));
+    pared([
+      V3(x1, y0, z1),
+      V3(x0, y0, z1),
+      V3(x0, y1, z1),
+      V3(x1, y1, z1),
+    ], const V3(0, 0, 1));
+    pared([
+      V3(x0, y0, z1),
+      V3(x0, y0, z0),
+      V3(x0, y1, z0),
+      V3(x0, y1, z1),
+    ], const V3(-1, 0, 0));
+    pared([
+      V3(x1, y0, z0),
+      V3(x1, y0, z1),
+      V3(x1, y1, z1),
+      V3(x1, y1, z0),
+    ], const V3(1, 0, 0));
+    if (top) {
+      caras.add(
+        _cara(
+          [V3(x0, y1, z0), V3(x1, y1, z0), V3(x1, y1, z1), V3(x0, y1, z1)],
+          const V3(0, 1, 0),
+          s,
+          piece,
+        ),
+      );
+    }
+    return caras;
+  }
+
+  /// Un tejado a dos aguas sobre esa caja: el alero abajo, la cumbrera arriba
+  /// y por donde corre la pieza más grande.
+  static List<Facet> _dosAguas(
+    double x0,
+    double y0,
+    double z0,
+    double x1,
+    double y1,
+    double z1,
+    bool alongX,
+    int piece,
+    Surface s,
+  ) {
+    final centro = V3((x0 + x1) / 2, (y0 + y1) / 2 - 0.01, (z0 + z1) / 2);
+    Facet cara(List<V3> v) =>
+        _cara(v, Facet.normalOf(v, away: centro), s, piece);
+    if (alongX) {
+      final cz = (z0 + z1) / 2;
+      return [
+        cara([V3(x0, y0, z0), V3(x1, y0, z0), V3(x1, y1, cz), V3(x0, y1, cz)]),
+        cara([V3(x1, y0, z1), V3(x0, y0, z1), V3(x0, y1, cz), V3(x1, y1, cz)]),
+        cara([V3(x0, y0, z1), V3(x0, y0, z0), V3(x0, y1, cz)]),
+        cara([V3(x1, y0, z0), V3(x1, y0, z1), V3(x1, y1, cz)]),
+      ];
+    }
+    final cx = (x0 + x1) / 2;
+    return [
+      cara([V3(x0, y0, z1), V3(x0, y0, z0), V3(cx, y1, z0), V3(cx, y1, z1)]),
+      cara([V3(x1, y0, z0), V3(x1, y0, z1), V3(cx, y1, z1), V3(cx, y1, z0)]),
+      cara([V3(x0, y0, z0), V3(x1, y0, z0), V3(cx, y1, z0)]),
+      cara([V3(x1, y0, z1), V3(x0, y0, z1), V3(cx, y1, z1)]),
+    ];
+  }
+
+  /// Una aguja o una cúpula, de lejos: cuatro caras hasta la punta.
+  static List<Facet> _piramide(
+    double x0,
+    double y0,
+    double z0,
+    double x1,
+    double y1,
+    double z1,
+    int piece,
+  ) {
+    final punta = V3((x0 + x1) / 2, y1, (z0 + z1) / 2);
+    final centro = V3(punta.x, y0, punta.z);
+    final base = [
+      V3(x0, y0, z0),
+      V3(x1, y0, z0),
+      V3(x1, y0, z1),
+      V3(x0, y0, z1),
+    ];
+    return [
+      for (var i = 0; i < 4; i++)
+        () {
+          final v = [base[i], base[(i + 1) % 4], punta];
+          return _cara(v, Facet.normalOf(v, away: centro), Surface.tile, piece);
+        }(),
+    ];
+  }
+
+  /// Las caras de este fotograma, copiadas al mapa de toques para que el dedo
+  /// sepa qué se ve en cada punto. Copiadas y no apuntadas: el depósito de
+  /// caras es de todos los pintores y el siguiente lo pisa. Van detrás del
+  /// cielo, el prado y las montañas, que ya se anotaron al pintarse, y antes
+  /// de los carteles, que van encima de todo.
+  void _keepFaces() {
+    for (var k = 0; k < _faceCount; k++) {
+      final f = _facePool[k];
+      hits.add(f.pts, f.n, f.owner, data: f.data);
+    }
+  }
+
+  /// De qué edificio es la cara que se está pintando, y la última cara que
+  /// pintó cada edificio. Para [_lampsAfterBuildings].
+  (TownLayout, int)? _buildingNow;
+  final Map<(TownLayout, int)?, int> _lastFaceOf = {};
+
+  /// Las ventanas que ya tienen su luz en este fotograma: una por ventana
+  /// entera, aunque llegue cortada en pedazos. Por identidad.
+  final Set<Facet> _litWindows = Set.identity();
+
+  /// De qué edificio es cada lámpara apuntada, en el mismo orden.
+  final List<(TownLayout, int)?> _lampOwner = [];
+
+  /// Las luces de un edificio van detrás de **todo** el edificio, no detrás
+  /// de su ventana.
+  ///
+  /// Iban justo detrás de la ventana, para que las tapara lo que hubiera
+  /// delante. Pero «lo que hay delante» incluía al piso de arriba del mismo
+  /// edificio, que el árbol pinta como un grupo aparte y después: su pared
+  /// cortaba en seco el resplandor de las ventanas de abajo, y de noche cada
+  /// pieza quedaba separada de la siguiente por una raya recta. Ahora cada luz
+  /// se pinta detrás de la última cara de su edificio, así que la fachada
+  /// entera queda alumbrada de una vez; los edificios que están delante se
+  /// siguen pintando después y la siguen tapando.
+  void _lampsAfterBuildings() {
+    final n = _lamps.length ~/ _lampStride;
+    if (n == 0) return;
+    _shareLight(n);
+    var cambio = false;
+    for (var i = 0; i < n; i++) {
+      final ultima = _lastFaceOf[_lampOwner[i]];
+      if (ultima != null && ultima > _lamps[i * _lampStride + 4]) {
+        _lamps[i * _lampStride + 4] = ultima.toDouble();
+        cambio = true;
+      }
+    }
+    if (!cambio) return;
+    // Y vuelven a quedar en el orden en que se pintan las caras, que es como
+    // las recorre el volcado.
+    final orden = List<int>.generate(n, (i) => i)
+      ..sort((a, b) {
+        final c = _lamps[a * _lampStride + 4].compareTo(
+          _lamps[b * _lampStride + 4],
+        );
+        return c != 0 ? c : a.compareTo(b);
+      });
+    final copia = List<double>.of(_lamps);
+    for (var j = 0; j < n; j++) {
+      for (var k = 0; k < _lampStride; k++) {
+        _lamps[j * _lampStride + k] = copia[orden[j] * _lampStride + k];
+      }
+    }
+  }
+
+  /// Ventanas juntas se reparten la luz en vez de sumarla.
+  ///
+  /// Los halos se pintan sumando, y de lejos está bien: cada ventana es un
+  /// punto y su luz no pisa la de nadie. De cerca, en cambio, el halo de una
+  /// ventana mide cien píxeles y una fachada de ocho ventanas acababa con
+  /// seis halos uno encima de otro. La pared se ponía blanca, y en calidad
+  /// máxima el resplandor de la cámara —que agarra lo que pasa de cierto
+  /// claro— convertía las ventanas de arriba, donde además da la luz de
+  /// arriba, en focos.
+  ///
+  /// Cada halo baja según cuántos otros caen encima de su centro. Una
+  /// ventana sola, o un pueblo visto de lejos, no cambia nada.
+  void _shareLight(int n) {
+    for (var i = 0; i < n; i++) {
+      final a = i * _lampStride;
+      final x = _lamps[a], y = _lamps[a + 1];
+      var encima = 0.0;
+      for (var j = 0; j < n; j++) {
+        if (j == i) continue;
+        final b = j * _lampStride;
+        final r = _lamps[b + 2] * 3.0;
+        final dx = _lamps[b] - x, dy = _lamps[b + 1] - y;
+        final d2 = dx * dx + dy * dy;
+        if (d2 >= r * r) continue;
+        // Cuánto de esa luz llega hasta aquí: entera en su centro, nada en
+        // el borde.
+        encima += 1 - math.sqrt(d2) / r;
+      }
+      if (encima > 0) _lamps[a + 3] /= math.pow(1 + encima, 0.35);
+    }
+  }
+
+  /// Cuánto halo le cabe a una ventana según lo clara que esté su pared.
+  ///
+  /// El halo se pinta sumando, y eso de noche, contra una pared oscura, es
+  /// justo lo que se busca: la pared se entibia alrededor de la ventana. Pero
+  /// las ventanas se encienden ya al atardecer, cuando la pared todavía está
+  /// casi blanca de cielo, y ahí sumarle luz la quemaba a blanco puro —y el
+  /// resplandor de la cámara, que agarra lo que pasa de cierto claro, la
+  /// convertía en un foco—. Contra una pared clara la ventana ya se lee sola.
+  static double _cabe(Color pared) {
+    final l = pared.computeLuminance();
+    return clampD((0.55 - l) / 0.45, 0.08, 1.0);
   }
 
   /// A window, which is where the town says how you are doing. A lit window is
   /// one achievement showing from the outside; a whole town of them read in a
-  /// single glance is the thing the wall could never do. And when the days
-  /// start going by without a piece, they go out one by one.
+  /// single glance is the thing the wall could never do. At night every one of
+  /// them is lit.
   int _window(
     Projector p,
     Facet f,
-    TownPiece piece,
+    double x,
+    double z,
     Palette pal,
-    double decay,
     bool night,
+    Color pared,
   ) {
-    final life = clampD(1 - decay, 0, 1);
-    final lifeCurve = life * life * (3 - 2 * life);
-    final lit = _litWindow(f, piece, decay, night);
-    final colour = lit
-        ? Color.lerp(
-            const Color(0xFF7A5C2E),
-            const Color(0xFFFFD79A),
-            0.35 + 0.65 * lifeCurve,
-          )!
-        : Color.lerp(pal.ink, pal.stoneCool, night ? 0.12 : 0.30)!;
-    if (!lit) return hazeAt(colour, p, piece.cx, piece.cz, pal).toARGB32();
+    if (!night) {
+      final dark = Color.lerp(pal.ink, pal.stoneCool, 0.30)!;
+      return hazeAt(dark, p, x, z, pal).toARGB32();
+    }
+    const colour = Color(0xFFFFD79A);
     // A lit window is a light, not a yellow rectangle. Remember where it fell
     // so a glow can be laid over the town once the walls are down.
-    if (_lamps.length < 4 * 220) {
-      final at = p.project(f.centroid);
+    // Una luz por ventana: el árbol de planos puede haberla partido, y cada
+    // pedazo llega aquí por su lado. La luz va en el centro de la entera.
+    if (_lamps.length < _lampStride * 220 && _litWindows.add(f.whole)) {
+      final at = p.project(f.whole.centroid);
       if (at != null) {
         final r = p.focal / at.depth * 0.34;
         if (r > 1.2) {
@@ -1693,7 +3420,13 @@ class TownPainter extends CustomPainter {
             ..add(at.x)
             ..add(at.y)
             ..add(math.min(r, 34))
-            ..add(clampD(1 - decay * 0.7, 0.2, 1.0));
+            ..add(_cabe(pared))
+            // A qué cara pertenece: la que está a punto de emitirse con este
+            // color, que es la ventana misma. De ahí sale su sitio en el
+            // orden de pintado.
+            ..add(_faceCount.toDouble());
+          _lampOwner.add(_buildingNow);
+          _lampHeld = true;
         }
       }
     }
@@ -1721,13 +3454,7 @@ class TownPainter extends CustomPainter {
       0.42 + 0.58 * (0.5 + 0.5 * math.sin(scene.time * 0.31));
 
   /// Ploughed rows, and the crop standing in them rippling with the wind.
-  void _emitField(
-    Projector p,
-    TownPiece piece,
-    double y0,
-    Palette pal,
-    double decay,
-  ) {
+  void _emitField(Projector p, TownPiece piece, double y0, Palette pal) {
     final s = piece.seed;
     // Real crop colours rather than a wash of the ground tone: young green,
     // ripe barley, the deep green of a kitchen garden.
@@ -1765,13 +3492,7 @@ class TownPainter extends CustomPainter {
         const Color(0xFFE0C86A),
         0.18 * (0.5 + 0.5 * _gust(piece.cx, piece.cz, i * 0.9)),
       )!;
-      final c = hazeAt(
-        Color.lerp(i.isEven ? ripe : soil, pal.ground, decay * 0.45)!,
-        p,
-        piece.cx,
-        piece.cz,
-        pal,
-      );
+      final c = hazeAt(i.isEven ? ripe : soil, p, piece.cx, piece.cz, pal);
       // The crop stands a little proud of the soil, and leans.
       final h = i.isEven ? y + 0.10 : y;
       final push = i.isEven ? lean : 0.0;
@@ -1956,6 +3677,147 @@ class TownPainter extends CustomPainter {
     }
   }
 
+  /// Dónde está cada animal de un rebaño en el instante [t]: (x, z, rumbo,
+  /// tamaño). Dos ovejas grandes y un corderito, cada uno en su rincón del
+  /// corral.
+  ///
+  /// Se mueven como en los juegos de bloques: un rato quietas pastando,
+  /// unos pasos cortos hasta otro sitio, y otra vez quietas. Mucho
+  /// movimiento se robaba la atención del pueblo. El corderito anda en su
+  /// rincón, al lado del de su madre, y arranca un poco después que ella.
+  static List<(double, double, double, double)> rebano(
+    TownPiece piece,
+    double t,
+  ) {
+    final x0 = piece.x0, z0 = piece.z0;
+    final w = piece.x1 - piece.x0, d = piece.z1 - piece.z0;
+    const paso = 2.2;
+    (double, double, double) anda(
+      int k,
+      double u0,
+      double u1,
+      double v0,
+      double v1, {
+      double atraso = 0,
+      (double, double) Function(int n)? destino,
+    }) {
+      final periodo = 8.0 + 4.0 * hash01(piece.seed, 81, k);
+      final tt = t - atraso + periodo * hash01(piece.seed, 83, k);
+      final n = (tt / periodo).floor();
+      final local = tt - n * periodo;
+      (double, double) meta(int m) =>
+          destino?.call(m) ??
+          (
+            x0 + w * (u0 + (u1 - u0) * hash01(piece.seed, 85 + k, m)),
+            z0 + d * (v0 + (v1 - v0) * hash01(piece.seed, 87 + k, m)),
+          );
+      final (ax, az) = meta(n - 1);
+      final (bx, bz) = meta(n);
+      final (px, pz) = meta(n - 2);
+      final arranca = periodo - paso;
+      if (local < arranca) {
+        // Quieta donde llegó, mirando para donde venía.
+        return (ax, az, math.atan2(az - pz, ax - px));
+      }
+      final s = (local - arranca) / paso;
+      final e = s * s * (3 - 2 * s);
+      return (
+        ax + (bx - ax) * e,
+        az + (bz - az) * e,
+        math.atan2(bz - az, bx - ax),
+      );
+    }
+
+    // Cada una tiene su rincón del corral y no sale de él: la madre atrás a
+    // la izquierda, la otra grande a la derecha y el corderito adelante a
+    // la izquierda, cerca de su madre. Como los rincones no se pisan, nunca
+    // se chocan y no hace falta correr a ninguna de golpe.
+    final (ax, az, ar) = anda(0, 0.08, 0.36, 0.12, 0.36);
+    final (bx, bz, br) = anda(1, 0.7, 0.92, 0.42, 0.88);
+    final (cx, cz, cr) = anda(2, 0.08, 0.4, 0.74, 0.9, atraso: 1.3);
+    return [(ax, az, ar, 1.0), (bx, bz, br, 1.0), (cx, cz, cr, 0.68)];
+  }
+
+  /// Las ovejas de los corrales de un pueblo, dibujadas cada fotograma. Van
+  /// por el árbol como la gente, por lo mismo que las abejas. De noche se
+  /// quedan quietas.
+  List<Rider> _ovejasQueAndan(Projector p, TownEntry e, int take, bool night) {
+    final out = <Rider>[];
+    final pieces = e.layout.pieces;
+    final t = night ? 0.0 : scene.time;
+    for (var j = 0; j < take && j < pieces.length; j++) {
+      final piece = pieces[j];
+      if (piece.kind != PieceKind.sheep) continue;
+      for (final (x, z, rumbo, tam) in rebano(piece, t)) {
+        for (final f in ovejaFacets(x, piece.y0, z, rumbo, tam)) {
+          f.piece = -1;
+          out.add(Rider(f, 200000 + out.length, -1));
+        }
+      }
+    }
+    return out;
+  }
+
+  /// Las abejas de las colmenas de un pueblo: tres por colmena, dando
+  /// vueltas por encima de ella a distintas alturas y velocidades, subiendo y
+  /// bajando un poco. Cada una es un cuadradito amarillo con su franja
+  /// oscura, de cara a quien mira. De noche duermen.
+  ///
+  /// Van por el árbol como la gente y las palomas —cada una cae en su hoja y
+  /// se pinta en su lugar—, no como una hoja más: así no cambian el orden de
+  /// nada de lo que ya estaba.
+  List<Rider> _abejas(Projector p, TownEntry e, int take, bool night) {
+    if (night) return const [];
+    final out = <Rider>[];
+    final eye = p.eye;
+    final pieces = e.layout.pieces;
+    for (var j = 0; j < take && j < pieces.length; j++) {
+      final piece = pieces[j];
+      if (piece.kind != PieceKind.hive) continue;
+      final cx = piece.cx, cz = piece.cz;
+      final r0 = math.min(piece.w, piece.d) / 2;
+      for (var k = 0; k < 3; k++) {
+        final fase = hash01(piece.seed, 31 + k) * 6.28;
+        final vel = 1.6 + 0.9 * hash01(piece.seed, 41 + k);
+        final ang = scene.time * vel * (k.isEven ? 1 : -1) + fase;
+        final rad = r0 * (0.45 + 0.4 * hash01(piece.seed, 51 + k));
+        final x = cx + math.cos(ang) * rad;
+        final z = cz + math.sin(ang) * rad;
+        final y =
+            piece.y1 +
+            0.1 +
+            0.08 * k +
+            0.05 * math.sin(scene.time * (3.1 + k) + fase);
+        // De cara al ojo: el costado perpendicular a la mirada.
+        final nx = eye.x - x, nz = eye.z - z;
+        final l = math.sqrt(nx * nx + nz * nz);
+        if (l < 1e-6) continue;
+        final rx = -nz / l, rz = nx / l;
+        final n = V3(nx / l, 0, nz / l);
+        List<V3> cuadro(double a) => [
+          V3(x - rx * a, y - 0.06, z - rz * a),
+          V3(x + rx * a, y - 0.06, z + rz * a),
+          V3(x + rx * a, y + 0.06, z + rz * a),
+          V3(x - rx * a, y + 0.06, z - rz * a),
+        ];
+        out.add(
+          Rider(
+            Facet(
+              cuadro(0.06),
+              n,
+              Surface.own,
+              tint: 0xFFF2C230,
+              decals: [Facet(cuadro(0.018), n, Surface.own, tint: 0xFF2E2418)],
+            )..piece = -1,
+            100000 + out.length,
+            -1,
+          ),
+        );
+      }
+    }
+    return out;
+  }
+
   /// Four sails on a windmill's cap, turning.
   ///
   /// Drawn as flat quads in the plane of the cap rather than as boxes, which is
@@ -1978,8 +3840,13 @@ class TownPainter extends CustomPainter {
 
     // The wheel turns at the wind's own pace, and freewheels a little when the
     // gust drops, so it never looks like a clock hand.
+    //
+    // Y despacio: iba a algo más de una vuelta cada cinco segundos con viento
+    // fuerte, que en un pueblo de este tamaño se lee como un ventilador. Un
+    // molino de verdad da unas diez vueltas por minuto, y eso es lo que hace
+    // que mirarlo calme en vez de meter prisa.
     final turn =
-        scene.time * (0.55 + 0.75 * _windForce) + hash01(piece.seed, 17) * 6.28;
+        scene.time * (0.22 + 0.34 * _windForce) + hash01(piece.seed, 17) * 6.28;
 
     void blade(
       double ang,
@@ -2015,40 +3882,29 @@ class TownPainter extends CustomPainter {
     }
   }
 
-  Color _weather(Color c, double decay, int seed) {
-    if (decay < 0.02) return c;
-    final moss = hash01(seed, 61) < decay * 0.55;
-    final t = decay * (moss ? 0.42 : 0.22);
-    return Color.lerp(c, const Color(0xFF5C6B4A), t)!;
-  }
-
   /// The name of each landmark the town has finished.
-  void _drawTownLabels(Canvas canvas, WorldTexts texts, TownLayout town) {
+  void _drawTownLabels(Canvas canvas, Projector p, Size size, TownLayout town) {
     if (!scene.labels) return;
     // From far enough back the valley is about which town is which, not which
     // building is which. The landmark names stand down for the town signs.
     if (scene.towns.length > 1 && scene.camera.distance > 95) return;
     // Nearest first, so when two names collide it is the one further away that
     // gives up its place.
-    final show = <(double, WorldPin, String, double)>[];
+    final show = <(double, Offset2, String, double)>[];
     for (final b in town.buildings) {
       if (!b.isLandmark || !b.finished) continue;
       if (scene.placed < b.firstPiece + b.cost) continue;
+      final at = p.project(V3(b.cx, b.peakY + 0.5, b.cz));
+      if (at == null) continue;
+      if (at.x < -120 || at.x > size.width + 120) continue;
       // The one just finished comes in last so nothing can push it aside, and
       // rises into place rather than blinking on.
       final pop = b.index == scene.finished
           ? clampD(scene.finishedAge / 0.55, 0, 1)
           : 1.0;
-      // Sube desde dieciséis píxeles más abajo: eso es lo único que mueve un
-      // nombre respecto a su edificio, y dura medio segundo.
-      final pin = texts.pin(
-        V3(b.cx, b.peakY + 0.5, b.cz),
-        rise: -(1 - pop) * 16,
-      );
-      if (pin == null) continue;
       show.add((
-        b.index == scene.finished ? -1.0 : pin.depth,
-        pin,
+        b.index == scene.finished ? -1.0 : at.depth,
+        at,
         b.name.toUpperCase(),
         pop,
       ));
@@ -2056,7 +3912,7 @@ class TownPainter extends CustomPainter {
     show.sort((a, b) => a.$1.compareTo(b.$1));
     final taken = <Rect>[];
     for (final row in show) {
-      _drawLabel(canvas, row.$2, row.$3, taken, pop: row.$4);
+      _drawLabel(canvas, row.$2, row.$3, size, taken: taken, pop: row.$4);
     }
   }
 
@@ -2111,16 +3967,16 @@ class TownPainter extends CustomPainter {
   /// tiene que quedarse en tierra en enero. Sin esto, en un valle nevado había
   /// setos verde primavera al lado de cada casa.
   ///
-  /// La semilla sale de dónde está, que es lo único propio que tiene una cara
-  /// suelta, y así dos robles vecinos no se doran el mismo día.
-  Color _plainTone(Facet f, V3 at, Palette pal) {
+  /// La semilla es **la de la mata**, que la pone [asFurniture] cuando archiva
+  /// el sólido, y así dos robles vecinos no se doran el mismo día. Salía de la
+  /// posición de la cara, que no es lo mismo: cada cara de un mismo seto se
+  /// doraba por su cuenta, y lo que en un roble se lee como follaje —dos
+  /// metros de hoja con su variedad— en el césped de la plaza se leía como lo
+  /// que era, un octógono de ocho ocres distintos y un noveno por arriba.
+  Color _plainTone(Facet f, Palette pal) {
     final base = Color(f.tint ?? 0xFF808080);
     if (f.surface != Surface.leaf) return base;
-    return leafOfYear(
-      base,
-      hash32((at.x * 64).round(), (at.z * 64).round(), 5),
-      pal.season,
-    );
+    return leafOfYear(base, f.data, pal.season);
   }
 
   // ---------------------------------------------------------------- flush
@@ -2130,8 +3986,25 @@ class TownPainter extends CustomPainter {
   /// There is no sort here any more and there is not meant to be one: by the
   /// time a face reaches this list its place has already been decided by
   /// geometry rather than guessed from a distance.
-  void _flush(Canvas canvas) {
+  /// Manda las caras de una en una —relleno y costura— o todas juntas.
+  ///
+  /// Ver [_flushBatched]. Se puede apagar desde aquí porque el cambio es de
+  /// los que hay que poder mirar con y sin.
+  static bool batched = true;
+
+  /// Cuántos triángulos caben en una tanda. Cuando se llena, se manda y se
+  /// empieza otra: así el gasto de memoria no depende del tamaño del pueblo.
+  static const int _batch = 16384;
+  static final Float32List _verts = Float32List(_batch * 6);
+  static final Int32List _tints = Int32List(_batch * 3);
+  int _tris = 0;
+
+  void _flush(Canvas canvas, Size size) {
     if (_faceCount == 0) return;
+    if (batched) {
+      _flushBatched(canvas, size);
+      return;
+    }
     final paint = Paint()
       ..style = PaintingStyle.fill
       ..isAntiAlias = true;
@@ -2145,6 +4018,12 @@ class TownPainter extends CustomPainter {
       ..strokeWidth = 1.0
       ..strokeJoin = StrokeJoin.round
       ..isAntiAlias = true;
+    // Las lámparas van intercaladas, cada una justo detrás de su ventana: las
+    // caras se recorren de lejos a cerca, así que todo lo que se pinte después
+    // de un halo lo tapa, que es exactamente lo que tiene que pasar. Salen en
+    // orden de cara porque se apuntaron durante el mismo recorrido.
+    final lampara = Paint()..blendMode = BlendMode.plus;
+    var luz = 0;
     for (var k = 0; k < _faceCount; k++) {
       final f = _facePool[k];
       _scratch.reset();
@@ -2157,7 +4036,94 @@ class TownPainter extends CustomPainter {
       canvas.drawPath(_scratch, paint);
       seam.color = paint.color;
       canvas.drawPath(_scratch, seam);
+      while (luz < _lamps.length && _lamps[luz + 4] <= k) {
+        _lampAt(canvas, size, lampara, luz);
+        luz += _lampStride;
+      }
     }
+    // Y las que quedaron sin cara: una ventana recortada por el plano cercano
+    // no llega a emitirse, y su luz se apuntó igual.
+    while (luz < _lamps.length) {
+      _lampAt(canvas, size, lampara, luz);
+      luz += _lampStride;
+    }
+  }
+
+  /// **Todas las caras en una sola llamada de dibujo.**
+  ///
+  /// Cada cara costaba dos: el relleno y un trazo de un píxel alrededor para
+  /// cerrar la costura con sus vecinas. A doscientas piezas eso son casi siete
+  /// mil llamadas por fotograma, y **dos tercios del tiempo se iban ahí**.
+  /// Aquí se convierten en triángulos —una cara convexa es un abanico desde su
+  /// primer vértice— y se mandan de una vez con el color en cada vértice.
+  ///
+  /// **El orden no corre ningún peligro, que es lo primero que hay que
+  /// preguntarle a esto.** Los triángulos se rasterizan en el orden de la
+  /// lista, uno encima de otro, exactamente igual que las llamadas sueltas: no
+  /// hay z-buffer ni reordenamiento, y quien decide el orden sigue siendo el
+  /// árbol de planos. Lo único que cambia es cómo se entrega una lista que ya
+  /// venía ordenada.
+  ///
+  /// Y la costura desaparece sin hacer falta: dos triángulos que comparten
+  /// vértices exactos no dejan pelo entre ellos. Lo que se pierde es el
+  /// suavizado del contorno contra el cielo, que es la única razón por la que
+  /// esto se puede apagar y mirar.
+  ///
+  /// Las lámparas parten la tanda: van con otro modo de fusión y en su sitio
+  /// del orden, justo detrás de su ventana.
+  void _flushBatched(Canvas canvas, Size size) {
+    final paint = Paint();
+    final ao = scene.cinematic;
+    final lampara = Paint()..blendMode = BlendMode.plus;
+    _tris = 0;
+    var luz = 0;
+    for (var k = 0; k < _faceCount; k++) {
+      final f = _facePool[k];
+      if (_tris + f.n - 2 > _batch) _sendBatch(canvas, paint);
+      for (var i = 1; i < f.n - 1; i++) {
+        final at = _tris * 6;
+        _verts[at] = f.pts[0];
+        _verts[at + 1] = f.pts[1];
+        _verts[at + 2] = f.pts[i * 2];
+        _verts[at + 3] = f.pts[i * 2 + 1];
+        _verts[at + 4] = f.pts[(i + 1) * 2];
+        _verts[at + 5] = f.pts[(i + 1) * 2 + 1];
+        final c = _tris * 3;
+        if (ao && f.wall) {
+          _tints[c] = _darken(f.color, _occlusion(f.ys[0]));
+          _tints[c + 1] = _darken(f.color, _occlusion(f.ys[i]));
+          _tints[c + 2] = _darken(f.color, _occlusion(f.ys[i + 1]));
+        } else {
+          _tints[c] = f.color;
+          _tints[c + 1] = f.color;
+          _tints[c + 2] = f.color;
+        }
+        _tris++;
+      }
+      while (luz < _lamps.length && _lamps[luz + 4] <= k) {
+        _sendBatch(canvas, paint);
+        _lampAt(canvas, size, lampara, luz);
+        luz += _lampStride;
+      }
+    }
+    _sendBatch(canvas, paint);
+    while (luz < _lamps.length) {
+      _lampAt(canvas, size, lampara, luz);
+      luz += _lampStride;
+    }
+  }
+
+  void _sendBatch(Canvas canvas, Paint paint) {
+    if (_tris == 0) return;
+    final v = ui.Vertices.raw(
+      ui.VertexMode.triangles,
+      Float32List.sublistView(_verts, 0, _tris * 6),
+      colors: Int32List.sublistView(_tints, 0, _tris * 3),
+    );
+    // Sin shader en la brocha, el color de cada vértice pasa tal cual.
+    canvas.drawVertices(v, BlendMode.dst, paint);
+    v.dispose();
+    _tris = 0;
   }
 
   // ------------------------------------------------------------- extras
@@ -2165,69 +4131,79 @@ class TownPainter extends CustomPainter {
   /// A name set straight on the sky with a halo, and a hairline under it to tie
   /// it to the thing it names. No filled pill: that was the last of the heavy
   /// white chrome.
-  ///
-  /// No recibe el tamaño de la pantalla, y es adrede. Lo recibía, y con él se
-  /// apartaba de los bordes y de los botones de la cámara: un nombre cuyo
-  /// edificio salía de cuadro se quedaba pegado al canto y se arrastraba con
-  /// la cámara ciento veinte píxeles antes de desaparecer de golpe. Es el
-  /// mismo fallo que ya había tenido el cartel del pueblo. Ahora está clavado
-  /// en su edificio como todo lo que se escribe aquí —ver [WorldTexts]—: si
-  /// pasa por debajo de un botón, pasa por debajo, igual que el edificio.
   void _drawLabel(
     Canvas canvas,
-    WorldPin pin,
+    Offset2 top,
     String name,
-    List<Rect> taken, {
+    Size size, {
+    double? at,
+    List<Rect>? taken,
     double pop = 1,
   }) {
+    final depth = at ?? top.depth;
     // How far a name carries depends on how far back the camera has gone: from
     // across the valley the town should still say what its landmarks are.
     final far = math.max(24.0, scene.camera.distance * 1.15);
-    final fade = clampD(1 - (pin.depth - far) / (far * 0.75), 0, 1) * pop;
+    final fade = clampD(1 - (depth - far) / (far * 0.75), 0, 1) * pop;
     if (fade <= 0.02) return;
     final dark = darkSky(scene.palette);
-    final glow = pin.write(
-      name,
-      TextStyle(
-        color: (dark ? Colors.white : scene.palette.ink).withValues(
-          alpha: 0.88 * fade,
-        ),
-        fontSize: 9.5,
-        letterSpacing: 2.6,
-        fontWeight: FontWeight.w600,
-        shadows: [
-          Shadow(
-            color: (dark ? Colors.black : const Color(0xFF3A3426)).withValues(
-              alpha: (dark ? 0.6 : 0.34) * fade,
-            ),
-            blurRadius: 10,
+    final glow = TextPainter(
+      text: TextSpan(
+        text: name,
+        style: TextStyle(
+          color: (dark ? Colors.white : scene.palette.ink).withValues(
+            alpha: 0.88 * fade,
           ),
-        ],
+          fontSize: 9.5,
+          letterSpacing: 2.6,
+          fontWeight: FontWeight.w600,
+          shadows: [
+            Shadow(
+              color: (dark ? Colors.black : const Color(0xFF3A3426)).withValues(
+                alpha: (dark ? 0.6 : 0.34) * fade,
+              ),
+              blurRadius: 10,
+            ),
+          ],
+        ),
       ),
-    );
-    if (glow == null) return;
+      textDirection: TextDirection.ltr,
+    )..layout();
+    // The camera buttons live down the right-hand edge; a name that lands
+    // under them is unreadable, so it slides left far enough to clear them.
+    var cx = top.x;
+    final inButtons = top.y > 80 && top.y < 250;
+    final right = size.width - (inButtons ? 74 : 6) - glow.width / 2;
+    final left = 6 + glow.width / 2;
+    if (right > left) cx = clampD(cx, left, right);
+
+    // A name that has just been earned rises into place instead of appearing.
+    final lift = (1 - pop) * 16;
+    final origin = Offset(cx - glow.width / 2, top.y - glow.height / 2 + lift);
 
     // A town has a lot of names in it. Two of them written across each other
     // are worth less than one of them alone, so a name that would land on one
     // already written simply is not written.
-    final box = Rect.fromLTWH(
-      glow.box.left - 6,
-      glow.box.top - 3,
-      glow.box.width + 12,
-      glow.box.height + 14,
-    );
-    for (final other in taken) {
-      if (box.overlaps(other)) return;
+    if (taken != null) {
+      final box = Rect.fromLTWH(
+        origin.dx - 6,
+        origin.dy - 3,
+        glow.width + 12,
+        glow.height + 14,
+      );
+      for (final other in taken) {
+        if (box.overlaps(other)) return;
+      }
+      taken.add(box);
     }
-    taken.add(box);
 
-    glow.paint(canvas);
+    glow.paint(canvas, origin);
 
     // A hairline under it, to tie the name to the thing it names.
-    final w = glow.box.width * 0.5;
+    final w = glow.width * 0.5;
     canvas.drawLine(
-      Offset(pin.x - w / 2, glow.box.bottom + 5),
-      Offset(pin.x + w / 2, glow.box.bottom + 5),
+      Offset(cx - w / 2, origin.dy + glow.height + 5),
+      Offset(cx + w / 2, origin.dy + glow.height + 5),
       Paint()
         ..strokeWidth = 1
         ..color = (dark ? Colors.white : scene.palette.ink).withValues(
@@ -2262,7 +4238,8 @@ class TownPainter extends CustomPainter {
       final q = e.layout.pieces[i];
       final caja = por[q.building];
       if (caja == null) {
-        por[q.building] = _Box(q.building, q.x0, q.x1, q.z0, q.z1, q.y1);
+        por[q.building] = _Box(q.building, q.x0, q.x1, q.z0, q.z1, q.y1)
+          ..take(q);
       } else {
         caja.grow(q);
       }
@@ -2288,7 +4265,16 @@ class TownPainter extends CustomPainter {
     final eye = p.eye;
     final dx = at.x - eye.x, dy = at.y - eye.y, dz = at.z - eye.z;
     for (final b in _buildingBoxes()) {
-      if (b.building == owner) continue;
+      if (b.building == owner) {
+        // La casa de la chimenea no se mira como caja —la chimenea está
+        // dentro de ella y la caja lo taparía todo—, sino por sus piezas: las
+        // paredes y el tejado a dos aguas. Sin esto el humo de una chimenea
+        // del faldón de atrás se veía a través del tejado.
+        for (final forma in b.shapes) {
+          if (_through(eye, dx, dy, dz, forma)) return true;
+        }
+        continue;
+      }
       var t0 = 0.0, t1 = 1.0;
       var fuera = false;
       for (var eje = 0; eje < 3 && !fuera; eje++) {
@@ -2316,6 +4302,36 @@ class TownPainter extends CustomPainter {
       if (!fuera && t1 > t0 && t0 > 0.02) return true;
     }
     return false;
+  }
+
+  /// Si el tramo del ojo al punto pasa por dentro de [forma]: una figura
+  /// convexa dada por planos `a·x + b·y + c·z <= e`.
+  static bool _through(
+    V3 eye,
+    double dx,
+    double dy,
+    double dz,
+    List<(double, double, double, double)> forma,
+  ) {
+    var t0 = 0.0, t1 = 1.0;
+    for (final (a, b, c, e) in forma) {
+      final num = e - (a * eye.x + b * eye.y + c * eye.z);
+      final den = a * dx + b * dy + c * dz;
+      if (den.abs() < 1e-12) {
+        if (num < 0) return false;
+        continue;
+      }
+      final t = num / den;
+      if (den > 0) {
+        if (t < t1) t1 = t;
+      } else {
+        if (t > t0) t0 = t;
+      }
+      if (t0 >= t1) return false;
+    }
+    // Por delante del ojo, y un poco antes del punto: la voluta que acaba de
+    // salir roza el tejado y no por eso está detrás de él.
+    return t0 > 0.02 && t0 < 0.995;
   }
 
   void _drawParticles(Canvas canvas, Projector p) {
@@ -2410,10 +4426,16 @@ class TownPainter extends CustomPainter {
 /// Un vecino resuelto para este fotograma: quién es, dónde está, lo que mide
 /// y lo que ocupa en la pantalla.
 class _Walker {
-  _Walker(this.who, this.at, this.size, this.pixels, this.depth);
+  _Walker(this.who, this.at, this.size, this.pixels, this.depth, this.y0);
   final Townsfolk who;
   final FolkAt at;
   final double size, pixels;
+
+  /// A qué altura tiene los pies.
+  ///
+  /// Cero en todo el pueblo menos en la plaza, que está levantada un palmo del
+  /// prado: quien entra en ella anda por encima del enlosado y no dentro.
+  final double y0;
 
   /// Lo lejos que está del ojo, para que el tope se lleve a los de atrás.
   final double depth;
@@ -2429,11 +4451,50 @@ class _Box {
   final int building;
   double x0, x1, z0, z1, y1;
 
+  /// Las paredes y los tejados, cada uno como figura convexa: con esto se
+  /// tapa el humo de su propia chimenea. Ver [TownPainter._through].
+  final List<List<(double, double, double, double)>> shapes = [];
+
   void grow(TownPiece q) {
     if (q.x0 < x0) x0 = q.x0;
     if (q.x1 > x1) x1 = q.x1;
     if (q.z0 < z0) z0 = q.z0;
     if (q.z1 > z1) z1 = q.z1;
     if (q.y1 > y1) y1 = q.y1;
+    take(q);
+  }
+
+  void take(TownPiece q) {
+    final caja = [
+      (-1.0, 0.0, 0.0, -q.x0),
+      (1.0, 0.0, 0.0, q.x1),
+      (0.0, -1.0, 0.0, -q.y0),
+      (0.0, 0.0, -1.0, -q.z0),
+      (0.0, 0.0, 1.0, q.z1),
+    ];
+    switch (q.kind) {
+      case PieceKind.floor || PieceKind.plinth:
+        shapes.add([...caja, (0.0, 1.0, 0.0, q.y1)]);
+      case PieceKind.roof || PieceKind.thatch:
+        // A dos aguas: dos planos inclinados que se cortan en la cumbrera.
+        final medio = (q.alongX ? q.d : q.w) / 2;
+        if (medio <= 0) return;
+        final k = (q.y1 - q.y0) / medio;
+        final c = q.alongX ? q.cz : q.cx;
+        if (q.alongX) {
+          shapes.add([
+            ...caja,
+            (0.0, 1.0, k, q.y1 + k * c),
+            (0.0, 1.0, -k, q.y1 - k * c),
+          ]);
+        } else {
+          shapes.add([
+            ...caja,
+            (k, 1.0, 0.0, q.y1 + k * c),
+            (-k, 1.0, 0.0, q.y1 - k * c),
+          ]);
+        }
+      default:
+    }
   }
 }

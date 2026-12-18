@@ -13,7 +13,18 @@ import '../engine/scene.dart';
 import '../engine/town.dart';
 import '../fx/effects.dart';
 import '../fx/sensory.dart';
+import '../l10n/lang.dart';
 import 'style.dart';
+
+/// Todas las actividades, por sitio y luego por nombre: es como se revisan,
+/// sitio por sitio, porque lo que se compara es lo que compite entre sí.
+List<Doing> doingsByPlace() => [
+  for (final w in Where.values)
+    ...[
+      for (final d in Doing.all)
+        if (d.where == w) d,
+    ]..sort((a, b) => a.name.compareTo(b.name)),
+];
 
 /// El expositor de lo que hace la gente.
 ///
@@ -45,15 +56,7 @@ class _FolkGalleryScreenState extends State<FolkGalleryScreen>
   final OrbitCamera _cam = OrbitCamera();
   final EffectSystem _fx = EffectSystem();
 
-  /// Por sitio y luego por nombre: es como se revisa, sitio por sitio, porque
-  /// lo que se compara es lo que compite entre sí.
-  static final List<Doing> _all = [
-    for (final w in Where.values)
-      ...[
-        for (final d in Doing.all)
-          if (d.where == w) d,
-      ]..sort((a, b) => a.name.compareTo(b.name)),
-  ];
+  static final List<Doing> _all = doingsByPlace();
 
   late int _at = widget.start.clamp(0, _all.length - 1);
 
@@ -130,7 +133,7 @@ class _FolkGalleryScreenState extends State<FolkGalleryScreen>
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (_) => _IndexSheet(theme: widget.theme, all: _all, at: _at),
+      builder: (_) => DoingIndexSheet(theme: widget.theme, all: _all, at: _at),
     );
     if (n != null && mounted) setState(() => _at = n);
   }
@@ -139,7 +142,7 @@ class _FolkGalleryScreenState extends State<FolkGalleryScreen>
   Widget build(BuildContext context) {
     final t = widget.theme;
     final media = MediaQuery.of(context);
-    final palette = Palette.forMoment(_hour, 1.0);
+    final palette = Palette.forMoment(_hour);
     _rebuild();
     final place = TownCharacter.all[_character];
 
@@ -147,18 +150,15 @@ class _FolkGalleryScreenState extends State<FolkGalleryScreen>
       placed: 0,
       palette: palette,
       camera: _cam,
-      integrity: 1,
       time: _time,
       hourOfDay: _hour,
       effects: _fx,
-      labelledBricks: const {},
       budget: 2000,
       towns: [
         TownEntry(
           layout: TownLayout.showcase(place, placed: 0),
           name: _it.name,
           symbol: place.symbol,
-          integrity: 1,
           placed: 0,
         ),
       ],
@@ -259,11 +259,11 @@ class _Header extends StatelessWidget {
   final VoidCallback onBack, onIndex;
 
   static String _where(Where w) => switch (w) {
-    Where.door => 'en su puerta',
-    Where.square => 'en la plaza',
-    Where.water => 'donde hay agua',
-    Where.work => 'al pie de una obra',
-    Where.meadow => 'en el prado',
+    Where.door => tr('en su puerta', 'at their door'),
+    Where.square => tr('en la plaza', 'in the square'),
+    Where.water => tr('donde hay agua', 'where there is water'),
+    Where.work => tr('al pie de una obra', 'at the foot of a work'),
+    Where.meadow => tr('en el prado', 'in the meadow'),
   };
 
   @override
@@ -288,7 +288,10 @@ class _Header extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${at + 1} DE $total  ·  ${doing.id.toUpperCase()}',
+                    tr(
+                      '${at + 1} DE $total  ·  ${doing.id.toUpperCase()}',
+                      '${at + 1} OF $total  ·  ${doing.id.toUpperCase()}',
+                    ),
                     style: t.label,
                   ),
                   const SizedBox(height: 3),
@@ -306,10 +309,11 @@ class _Header extends StatelessWidget {
                     '${doing.who == Who.anyone
                         ? ''
                         : doing.who == Who.kid
-                        ? ' · sólo críos'
-                        : ' · sólo mayores'}'
+                        ? tr(' · sólo críos', ' · children only')
+                        : tr(' · sólo mayores', ' · grown-ups only')}'
                     '${doing.prop == PropKind.none ? '' : ' · ${doing.prop.name}'}'
-                    ' · peso ${doing.weight.toStringAsFixed(1)}',
+                    '${tr(' · peso ', ' · weight ')}'
+                    '${doing.weight.toStringAsFixed(1)}',
                     style: t.bodySoft.copyWith(fontSize: 11.5),
                   ),
                 ],
@@ -372,12 +376,12 @@ class _Controls extends StatelessWidget {
                   theme: t,
                   text: place.region,
                   onTap: onPlace,
-                  hint: 'región',
+                  hint: tr('región', 'region'),
                 ),
                 const SizedBox(width: 8),
                 _Pill(
                   theme: t,
-                  text: kid ? 'crío' : 'mayor',
+                  text: kid ? tr('crío', 'child') : tr('mayor', 'grown-up'),
                   on: bothAges,
                   onTap: bothAges ? () => onKid(!kid) : null,
                   hint: 'edad',
@@ -493,19 +497,26 @@ class _Round extends StatelessWidget {
 }
 
 /// El índice, por sitio.
-class _IndexSheet extends StatelessWidget {
-  const _IndexSheet({required this.theme, required this.all, required this.at});
+/// La lista de todas las actividades, por sitio, para elegir una. Devuelve
+/// su posición en [all] al cerrarse.
+class DoingIndexSheet extends StatelessWidget {
+  const DoingIndexSheet({
+    super.key,
+    required this.theme,
+    required this.all,
+    this.at = -1,
+  });
 
   final UiTheme theme;
   final List<Doing> all;
   final int at;
 
   static String _head(Where w) => switch (w) {
-    Where.door => 'EN SU PUERTA',
-    Where.square => 'EN LA PLAZA',
-    Where.water => 'DONDE HAY AGUA',
-    Where.work => 'AL PIE DE UNA OBRA',
-    Where.meadow => 'EN EL PRADO',
+    Where.door => tr('EN SU PUERTA', 'AT THEIR DOOR'),
+    Where.square => tr('EN LA PLAZA', 'IN THE SQUARE'),
+    Where.water => tr('DONDE HAY AGUA', 'WHERE THERE IS WATER'),
+    Where.work => tr('AL PIE DE UNA OBRA', 'AT THE FOOT OF A WORK'),
+    Where.meadow => tr('EN EL PRADO', 'IN THE MEADOW'),
   };
 
   @override

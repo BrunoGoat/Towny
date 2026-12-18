@@ -3,14 +3,16 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:la_muralla/data/character.dart';
-import 'package:la_muralla/engine/camera.dart';
-import 'package:la_muralla/engine/palette.dart';
-import 'package:la_muralla/engine/renderer.dart';
-import 'package:la_muralla/engine/scene.dart';
-import 'package:la_muralla/engine/tones.dart';
-import 'package:la_muralla/engine/town.dart';
-import 'package:la_muralla/fx/effects.dart';
+import 'package:towny/data/character.dart';
+import 'package:towny/engine/backdrop.dart';
+import 'package:towny/engine/camera.dart';
+import 'package:towny/engine/palette.dart';
+import 'package:towny/engine/renderer.dart';
+import 'package:towny/engine/scene.dart';
+import 'package:towny/engine/season.dart';
+import 'package:towny/engine/tones.dart';
+import 'package:towny/engine/town.dart';
+import 'package:towny/fx/effects.dart';
 
 const int _w = 320;
 const int _h = 900;
@@ -21,6 +23,8 @@ Future<ByteData> frame({
   double yaw = 0.4,
   double pitch = 0.42,
   double distance = 30,
+  Season season = Season.none,
+  int day = 0,
 }) async {
   final cam = OrbitCamera()
     ..yaw = yaw
@@ -31,14 +35,13 @@ Future<ByteData> frame({
     ..distanceTarget = distance;
   final scene = TownScene(
     placed: 0,
-    palette: Palette.forMoment(hour, 1.0),
+    palette: Palette.forMoment(hour, season: season),
     camera: cam,
-    integrity: 1,
     time: 0,
     hourOfDay: 12,
     effects: EffectSystem(),
-    labelledBricks: const {},
     budget: 22000,
+    day: day,
     towns: [
       TownEntry(
         // Y el pueblo, lejos. Lo que se mide aquí es el suelo desnudo, así
@@ -48,8 +51,7 @@ Future<ByteData> frame({
         // contaba el borde de una parcela como una raya del prado.
         layout: TownLayout(0, TownCharacter.all.first, cx: 600, cz: 600),
         name: 'Prueba',
-        symbol: 'torre',
-        integrity: 1,
+        symbol: 'tower',
         placed: 0,
       ),
     ],
@@ -167,9 +169,9 @@ void main() {
     test('sigue cambiando con la hora, que es lo que no había que tocar', () {
       // Lo único que se pidió conservar: que el prado sea de otro color a otra
       // hora.
-      final noche = meadowTone(Palette.forMoment(1, 1.0));
-      final medio = meadowTone(Palette.forMoment(13, 1.0));
-      final tarde = meadowTone(Palette.forMoment(19, 1.0));
+      final noche = meadowTone(Palette.forMoment(1));
+      final medio = meadowTone(Palette.forMoment(13));
+      final tarde = meadowTone(Palette.forMoment(19));
       expect(
         noche.computeLuminance(),
         lessThan(medio.computeLuminance() * 0.4),
@@ -178,6 +180,159 @@ void main() {
       for (final c in [noche, medio, tarde]) {
         expect(c.g, greaterThan(c.b * 0.7));
       }
+    });
+  });
+
+  group('el invierno no es una sábana', () {
+    // Lo que se veía: con nieve, el prado era una pared blanca de lado a lado.
+    // La nieve de verdad no cubre parejo — por los claros asoma la hierba de
+    // debajo— y eso es lo único que separa un campo nevado de un folio.
+    //
+    // Y es lo contrario de lo que pide el grupo de arriba, así que las dos
+    // cosas tienen que convivir: **el prado sigue siendo un color plano las
+    // tres estaciones en que no hay nieve**, porque el escalonado del que
+    // venía todo aquello sigue estando ahí esperando. Las matas sólo existen
+    // donde hay nieve que romper.
+    const invierno = Season(0.09);
+
+    test(
+      'con nieve asoma la hierba, y por eso el prado deja de ser uno',
+      () async {
+        final px = await frame(hour: 12, season: invierno);
+        var distintos = 0;
+        for (var y = from; y < to; y++) {
+          for (var x = left; x < right; x++) {
+            if (_at(px, x, y) != _at(px, left, from)) distintos++;
+          }
+        }
+        expect(
+          distintos,
+          greaterThan(300),
+          reason:
+              'sólo $distintos píxeles de los ${(to - from) * (right - left)} de '
+              'la franja se salen del blanco: la nieve sigue siendo una sábana',
+        );
+      },
+    );
+
+    test('y en las otras tres sigue siendo un color y nada más', () async {
+      // Primavera, verano y otoño: sin nieve no hay matas que pintar, y el
+      // suelo tiene que seguir siendo el relleno plano que no se puede tramar.
+      for (final s in [const Season(0.34), Season.none, const Season(0.84)]) {
+        final px = await frame(hour: 12, season: s);
+        for (final x in [left, 160, right]) {
+          expect(
+            steps(px, x, from, to),
+            0,
+            reason: 'la columna $x da escalones con el año en ${s.turn}',
+          );
+        }
+      }
+    });
+  });
+
+  group('las matas de la nieve', () {
+    const invierno = Season(0.09);
+
+    test('cambian de sitio y de forma cada día', () async {
+      // La nieve no se posa dos noches igual. La semilla lleva la fecha
+      // dentro, así que el reparto de mañana no es el de hoy — y eso es, de
+      // paso, lo que hace que un valle nevado no sea un fondo de pantalla.
+      //
+      // Sobre todo el prado y no sobre la franja: van por rodales, con blanco
+      // limpio entre uno y otro, así que una franja estrecha puede caer
+      // entera en un claro dos días seguidos.
+      final hoy = await frame(hour: 12, season: invierno, day: 20261001);
+      final manana = await frame(hour: 12, season: invierno, day: 20261002);
+      var dif = 0;
+      const arriba = 300;
+      for (var y = arriba; y < _h; y++) {
+        for (var x = 0; x < _w; x++) {
+          if (_at(hoy, x, y) != _at(manana, x, y)) dif++;
+        }
+      }
+      const total = (_h - arriba) * _w;
+      expect(
+        dif,
+        greaterThan(total ~/ 30),
+        reason: 'de un día para otro sólo cambian $dif de $total píxeles',
+      );
+    });
+
+    test('están en el suelo y quietas: la cámara no las mueve', () {
+      // Lo que se veía: salían de una rejilla por anillos alrededor del ojo,
+      // así que al mover la cámara aparecían y desaparecían en un segundo. Y
+      // eran óvalos de pantalla que miraban a la cámara en vez de estar en el
+      // pasto.
+      //
+      // Ahora dónde hay una mata sale sólo del mundo y del día. Mirando desde
+      // dos sitios distintos, lo que cae en el trozo que ven los dos tiene
+      // que ser exactamente lo mismo, mata por mata y vértice por vértice.
+      String clave(GroundTuft m) =>
+          '${m.x},${m.z},${m.kind},${m.size},${m.seed}';
+      bool enComun(GroundTuft m) => m.x.abs() < 20 && m.z.abs() < 20;
+      final desdeAqui = {
+        for (final m in Backdrop.tuftsAround(0, 0, 80, 20261001, 1))
+          if (enComun(m)) clave(m),
+      };
+      final desdeAlla = {
+        for (final m in Backdrop.tuftsAround(37.5, -21.25, 80, 20261001, 1))
+          if (enComun(m)) clave(m),
+      };
+      expect(desdeAqui, isNotEmpty);
+      expect(desdeAlla, desdeAqui);
+      // Y tumbadas: todo el contorno está en el suelo, cerca de su centro.
+      for (final m in Backdrop.tuftsAround(0, 0, 30, 20261001, 1)) {
+        for (final b in m.blobs()) {
+          for (var j = 0; j < b.length; j += 2) {
+            final dx = b[j] - m.x, dz = b[j + 1] - m.z;
+            expect(dx * dx + dz * dz, lessThan(m.reach * m.reach));
+          }
+        }
+      }
+    });
+
+    test('y desde lejos se ven en todo lo cercano del valle', () async {
+      final px = await frame(
+        hour: 12,
+        season: invierno,
+        day: 20261001,
+        distance: 60,
+        pitch: 0.3,
+      );
+      // Contando hierba, no cualquier cosa distinta: lo verde. La nieve tira
+      // a azul, la hierba no. Hacia el horizonte se apagan a propósito.
+      var mata = 0;
+      for (var y = 480; y < 790; y++) {
+        for (var x = left; x < right; x++) {
+          final c = _at(px, x, y);
+          final g = (c >> 16) & 0xFF, b = (c >> 8) & 0xFF;
+          if (g > b + 6) mata++;
+        }
+      }
+      expect(mata, greaterThan(300), reason: 'el prado es una sábana: $mata');
+    });
+
+    test('y alejándose mucho siguen estando, no queda todo nieve', () async {
+      // Lo que se veía: las matas se apagaban a unos metros del ojo, así que
+      // al sacar zoom desaparecían todas y el valle era una sábana. De lejos
+      // toman el relevo los rodales, que están donde las matas se juntan.
+      final px = await frame(
+        hour: 12,
+        season: invierno,
+        day: 20261001,
+        distance: 600,
+        pitch: 0.3,
+      );
+      var mata = 0;
+      for (var y = 480; y < 790; y++) {
+        for (var x = left; x < right; x++) {
+          final c = _at(px, x, y);
+          final g = (c >> 16) & 0xFF, b = (c >> 8) & 0xFF;
+          if (g > b + 6) mata++;
+        }
+      }
+      expect(mata, greaterThan(300), reason: 'de lejos es una sábana: $mata');
     });
   });
 }

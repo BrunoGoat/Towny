@@ -1,15 +1,24 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:la_muralla/data/character.dart';
-import 'package:la_muralla/data/doings.dart';
-import 'package:la_muralla/engine/folk.dart';
-import 'package:la_muralla/engine/folk_body.dart';
-import 'package:la_muralla/engine/palette.dart';
-import 'package:la_muralla/engine/renderer.dart';
-import 'package:la_muralla/engine/season.dart';
-import 'package:la_muralla/engine/solid.dart';
-import 'package:la_muralla/engine/town.dart';
+import 'package:towny/core/math3.dart';
+import 'package:towny/data/character.dart';
+import 'package:towny/data/doings.dart';
+import 'package:towny/data/folknames.dart';
+import 'package:towny/engine/camera.dart';
+import 'package:towny/engine/folk.dart';
+import 'package:towny/engine/folk_body.dart';
+import 'package:towny/engine/palette.dart';
+import 'package:towny/engine/renderer.dart';
+import 'package:towny/engine/scene.dart';
+import 'package:towny/engine/season.dart';
+import 'package:towny/engine/solid.dart';
+import 'package:towny/engine/solids.dart';
+import 'package:towny/engine/town.dart';
+import 'package:towny/fx/effects.dart';
 
 TownLayout _town(int pieces, [String region = 'Ribera']) =>
     TownLayout(pieces, TownCharacter.all.firstWhere((c) => c.region == region));
@@ -21,11 +30,35 @@ int _finished(TownLayout t, int placed) => t.buildings
 
 void main() {
   _nacimientos();
+  _salirDeCasa();
   group('quién vive en el pueblo', () {
+    test('el primer vecino de un pueblo nunca es un crío', () {
+      // En un pueblo recién fundado el primero es el único: un crío solo al
+      // lado de su casa se leía como un pueblo de enanos.
+      var vistos = 0;
+      for (var seed = 1; seed <= 60; seed++) {
+        final l = TownLayout(30, TownCharacter.all[seed % 8], seed: seed);
+        final gente = folkOf(
+          l,
+          30,
+        ).where((v) => !v.sage && !v.builder).toList();
+        if (gente.isEmpty) continue;
+        final primero = gente.reduce((a, b) => a.home < b.home ? a : b);
+        expect(primero.kid, isFalse, reason: 'pueblo $seed');
+        vistos++;
+      }
+      expect(vistos, greaterThan(40));
+    });
+
     test('una casa terminada, un vecino; ni uno más ni uno menos', () {
       for (final n in [1, 5, 20, 80, 300]) {
         final t = _town(n);
-        expect(folkOf(t, n).length, _finished(t, n), reason: 'con $n piezas');
+        // Más el consejero, que no es de ninguna casa.
+        expect(
+          folkOf(t, n).where((v) => !v.sage && !v.builder).length,
+          _finished(t, n),
+          reason: 'con $n piezas',
+        );
       }
     });
 
@@ -33,7 +66,8 @@ void main() {
       // La primera casa cuesta dos o tres piezas. Hasta que esté pagada
       // entera no vive nadie en ella, porque no hay ella.
       final t = _town(1);
-      expect(folkOf(t, 1), isEmpty);
+      // Nadie más que el consejero, que está en la plaza desde que se funda.
+      expect(folkOf(t, 1).where((v) => !v.sage && !v.builder), isEmpty);
     });
 
     test('nadie sale de una casa a medio pagar', () {
@@ -99,13 +133,40 @@ void main() {
       }
     });
 
-    test('la ronda se cierra: vuelven por donde salieron', () {
+    test('la ronda se cierra: de una vuelta a la otra no hay saltos', () {
+      // Cada vuelta puede hacer lo suyo en otro trozo del sitio, pero el paso
+      // de una vuelta a la siguiente es andar, no aparecer en otro lado.
       final t = _town(200);
-      for (final w in folkOf(t, 200)) {
-        final a = w.at(0), b = w.at(w.period);
-        expect((a.x - b.x).abs(), lessThan(1e-6));
-        expect((a.z - b.z).abs(), lessThan(1e-6));
+      for (final w in folkOf(t, 200).take(12)) {
+        var antes = w.at(0);
+        for (var s = 1 / 10; s < w.period * 3; s += 1 / 10) {
+          final ahora = w.at(s);
+          final dx = ahora.x - antes.x, dz = ahora.z - antes.z;
+          expect(
+            math.sqrt(dx * dx + dz * dz),
+            lessThan(Townsfolk.pace / 10 + 1e-6),
+            reason: 'salta a los $s s',
+          );
+          antes = ahora;
+        }
       }
+    });
+
+    test('cada vuelta hacen lo suyo en otro trozo del sitio', () {
+      // Con la ronda fija, quien se tumba en el prado se tumbaba siempre en
+      // el mismo palmo de suelo. Ahora, de una vuelta a otra, cambia.
+      final t = _town(200);
+      var cambian = 0;
+      for (final w in folkOf(t, 200)) {
+        final sitios = <String>{};
+        for (var s = 0.0; s < w.period * 6; s += 2) {
+          final a = w.at(s);
+          if (a.moving || a.act == null || a.act == Doing.idle) continue;
+          sitios.add('${a.x.toStringAsFixed(1)},${a.z.toStringAsFixed(1)}');
+        }
+        if (sitios.length > 3) cambian++;
+      }
+      expect(cambian, greaterThan(folkOf(t, 200).length ~/ 3));
     });
 
     test('se mueven de verdad, y no se van del pueblo', () {
@@ -138,6 +199,13 @@ void main() {
         var prev = w.at(0);
         for (var k = 1; k <= 400; k++) {
           final at = w.at(k * 0.25);
+          // Menos el consejero al sentarse en su banco y al levantarse: se
+          // corre ya sentado del paso de delante al asiento, y eso es dejarse
+          // caer, no andar.
+          if (at.act == Doing.bench || prev.act == Doing.bench) {
+            prev = at;
+            continue;
+          }
           final d = math.sqrt(
             math.pow(at.x - prev.x, 2) + math.pow(at.z - prev.z, 2),
           );
@@ -251,7 +319,7 @@ void main() {
   });
 
   group('cada uno en lo suyo', () {
-    test('la cometa y las mariposas son cosa de críos', () {
+    test('la comba y las mariposas son cosa de críos', () {
       // Un maestro cantero de cincuenta años corriendo detrás de una mariposa
       // es gracioso una vez y raro siempre.
       final t = _town(400);
@@ -284,7 +352,7 @@ void main() {
           expect(
             d,
             greaterThan(borde),
-            reason: 'alguien suelta una cometa dentro del pueblo',
+            reason: 'alguien hace cosas del prado dentro del pueblo',
           );
         }
       }
@@ -333,7 +401,7 @@ void main() {
       // mitad del prado sería exactamente el tipo de cosa que convierte un
       // pueblo en un parque de atracciones.
       final t = _town(400);
-      for (final w in folkOf(t, 400)) {
+      for (final w in folkOf(t, 400).where((v) => !v.sage && !v.builder)) {
         final donde = w.debugPath, quehace = w.debugActs;
         final casa = t.buildings[w.home];
         for (var i = 0; i < quehace.length; i++) {
@@ -357,11 +425,15 @@ void main() {
       // bastantes; ahora hay pocas a propósito, y lo que hay que exigir es lo
       // contrario: que **ninguna** se quede sin salir. Una fila escrita que no
       // se sortea nunca es una fila muerta.
-      final t = _town(400);
+      // En unos cuantos pueblos y no en uno: lo raro es raro a propósito, y
+      // en un pueblo concreto puede no tocarle a nadie.
       final vistas = <String>{};
-      for (final w in folkOf(t, 400)) {
-        for (final d in w.debugActs) {
-          if (d != null) vistas.add(d.id);
+      for (var seed = 0; seed < 10; seed++) {
+        final t = TownLayout(400, TownCharacter.all.first, seed: seed * 101);
+        for (final w in folkOf(t, 400)) {
+          for (final d in w.debugActs) {
+            if (d != null) vistas.add(d.id);
+          }
         }
       }
       for (final d in Doing.all) {
@@ -512,7 +584,94 @@ void main() {
       }
     });
 
-    test('las noventa y cuatro dan geometría, y ninguna se queda en nada', () {
+    test('lo que se lleva no le atraviesa el cuerpo a quien lo lleva', () {
+      // **Lo que caza esto**: un objeto metido dentro de la persona. Un
+      // caldero que sale del pecho, un laúd clavado en la barriga, una caña
+      // que le cruza la cabeza. Pasa sin que nadie lo note porque el objeto
+      // se escribe con números sueltos y el cuerpo está a una distancia que
+      // no se mira — y después, en el pueblo, se ve un vecino con una cosa
+      // saliéndole de dentro.
+      //
+      // **Cómo se mide.** El cuerpo y la cabeza son dos cajas rectas, así que
+      // su caja envolvente es exacta. El objeto no: una soga o un mango van
+      // en diagonal, y su caja envolvente es mucho más grande que la soga, de
+      // modo que compararlas daría por malo casi todo. Lo que se compara son
+      // **puntos sobre las aristas** del objeto: si una vara cruza el pecho,
+      // alguno de sus puntos cae dentro. Y se deja tocar —un objeto apoyado
+      // en el cuerpo está bien— pidiendo que entre de verdad, más de un
+      // centímetro y medio de los de esta escala.
+      const dentro = 0.015;
+      const pasos = 10;
+      for (final d in Doing.all) {
+        if (d.prop == PropKind.none) continue;
+        final quien = Townsfolk.showcase(d, kid: d.who == Who.kid);
+        for (final t in [0.0, 0.9, 1.8, 2.7, 3.6, 4.5]) {
+          final piezas = folkSolids(quien, quien.at(t), 1.0);
+          final cuerpo = [for (final s in piezas.take(2)) Aabb.of(s.faces)!];
+          // Después del cuerpo y la cabeza va el pelo —el gorro, y ellas la
+          // melena, que cae por la espalda—: eso no es algo que se lleva.
+          final pelo = folkIsWoman(quien.seed) ? 2 : 1;
+          for (final cosa in piezas.skip(2 + pelo)) {
+            for (final f in cosa.faces) {
+              for (var i = 0; i < f.v.length; i++) {
+                final a = f.v[i], b = f.v[(i + 1) % f.v.length];
+                for (var k = 0; k <= pasos; k++) {
+                  final u = k / pasos;
+                  final x = a.x + (b.x - a.x) * u;
+                  final y = a.y + (b.y - a.y) * u;
+                  final z = a.z + (b.z - a.z) * u;
+                  for (final c in cuerpo) {
+                    final metido =
+                        x > c.x0 + dentro &&
+                        x < c.x1 - dentro &&
+                        y > c.y0 + dentro &&
+                        y < c.y1 - dentro &&
+                        z > c.z0 + dentro &&
+                        z < c.z1 - dentro;
+                    expect(
+                      metido,
+                      isFalse,
+                      reason:
+                          '${d.id}: lo que lleva le entra en el cuerpo por '
+                          '(${x.toStringAsFixed(2)}, ${y.toStringAsFixed(2)}, '
+                          '${z.toStringAsFixed(2)})',
+                    );
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+
+    test('y cada una se mueve de una manera que no tiene ninguna otra', () {
+      // Dos filas con nombres distintos y el mismo gesto son una actividad
+      // con dos nombres. Pasó: había una siesta en la puerta y alguien
+      // mirando las nubes en el prado, tumbados los dos con los mismos
+      // números. Lo que distingue a una de otra es la mezcla de postura,
+      // vaivén y objeto — si dos coinciden en todo, sobra una.
+      final huellas = <String, String>{};
+      for (final d in [Doing.idle, ...Doing.all]) {
+        final huella = [
+          d.lying,
+          d.prop.name,
+          d.sink.toStringAsFixed(2),
+          d.bob.toStringAsFixed(3),
+          d.rate.toStringAsFixed(2),
+          d.wag.toStringAsFixed(3),
+          d.lean.toStringAsFixed(3),
+        ].join('|');
+        expect(
+          huellas.containsKey(huella),
+          isFalse,
+          reason: '${d.id} y ${huellas[huella]} son el mismo gesto',
+        );
+        huellas[huella] = d.id;
+      }
+    });
+
+    test('todas dan geometría, y ninguna se queda en nada', () {
       // Lo que esto caza es una fila de la tabla con los números a cero: una
       // actividad que existe, se sortea, y se ve igual que no hacer nada.
       for (final d in Doing.all) {
@@ -537,7 +696,7 @@ void main() {
 
   group('el día y la noche', () {
     double luz(double hora, {Season season = Season.none}) =>
-        Palette.forMoment(hora, 1.0, season: season).daylight;
+        Palette.forMoment(hora, season: season).daylight;
 
     test('de día están fuera y de noche dentro', () {
       expect(folkHome(luz(13)), 0.0);
@@ -569,27 +728,6 @@ void main() {
         folkHome(luz(18, season: invierno)),
         greaterThan(folkHome(luz(18, season: verano))),
       );
-    });
-  });
-
-  group('un pueblo desatendido se queda vacío', () {
-    test('cuanto peor está, menos gente sale', () {
-      var antes = folkOut(1.0);
-      for (final i in [0.9, 0.7, 0.5, 0.3, 0.12]) {
-        final ahora = folkOut(i);
-        expect(ahora, lessThan(antes), reason: 'con integridad $i');
-        antes = ahora;
-      }
-    });
-
-    test('con el pueblo entero sale todo el mundo', () {
-      expect(folkOut(1.0), greaterThanOrEqualTo(1.0));
-    });
-
-    test('pero nunca se queda solo del todo', () {
-      // Igual que la integridad no llega a cero: el pueblo se apaga, no se
-      // muere. Siempre queda alguien.
-      expect(folkOut(0.0), greaterThan(0.15));
     });
   });
 
@@ -640,6 +778,9 @@ void main() {
           }
           if (!venia) continue;
           venia = false;
+          // Menos el maestro de obras al llegar al banco: se sienta en el
+          // asiento mismo, y llega ya sentándose.
+          if (w.builder && (at.act?.seated ?? false)) continue;
           // Justo después de andar, lo que hay es alguien quieto mirando y no
           // ya metido en faena.
           expect(
@@ -653,6 +794,377 @@ void main() {
         }
       }
       expect(visto, greaterThan(20), reason: 'no se vio ninguna llegada');
+    });
+  });
+
+  group('de lejos', () {
+    test('mirando un pueblo no se le va a nadie ninguna parte', () {
+      // El pelo de ellas, la barba y la capucha del maestro, el bastón del
+      // viejo: se iban según los píxeles, y al alejar la cámara a una se le
+      // caía la melena. Ahora sólo se simplifica mirando el valle.
+      for (final d in [2.0, 9.0, 30.0, OrbitCamera.townFraming]) {
+        for (final pitch in [0.3, 0.6, 1.2]) {
+          final eye = V3(0, d * math.sin(pitch), d * math.cos(pitch));
+          expect(TownPainter.folkWhole(eye, 0, 0), isTrue, reason: 'a $d');
+        }
+      }
+      // Y mirando el valle entero, sí.
+      expect(TownPainter.folkWhole(V3(0, 150, 150), 0, 0), isFalse);
+    });
+
+    test('con todo, ellas llevan su melena y el maestro su capucha', () {
+      final l = TownLayout(400, TownCharacter.all[1], seed: 3);
+      final gente = folkOf(l, 400);
+      int cajas(Townsfolk v, double detail) =>
+          folkSolids(v, v.at(0), 0.6, detail: detail).length;
+      final ella = gente.firstWhere(
+        (v) => !v.sage && !v.builder && folkIsWoman(v.seed),
+      );
+      expect(cajas(ella, 1), greaterThan(cajas(ella, 0.05)));
+      for (final v in gente.where((v) => v.builder || v.sage)) {
+        expect(cajas(v, 1), greaterThan(cajas(v, 0.05)));
+      }
+    });
+  });
+
+  group('cada uno en su sitio', () {
+    test('quien se tumba no queda encima de nadie', () {
+      var vistos = 0;
+      for (var seed = 1; seed <= 16; seed++) {
+        final l = TownLayout(300, TownCharacter.all[seed % 8], seed: seed);
+        final gente = folkOf(l, 300).where((v) => !v.sage && !v.builder);
+        for (var k = 0; k < 300; k++) {
+          final t = k * 1.7;
+          final quietos = [
+            for (final v in gente)
+              if (v.at(t) case final a when !a.moving && a.act != null) a,
+          ];
+          for (var i = 0; i < quietos.length; i++) {
+            for (var j = i + 1; j < quietos.length; j++) {
+              final a = quietos[i], b = quietos[j];
+              if (!a.act!.lying && !b.act!.lying) continue;
+              vistos++;
+              final d = math.sqrt(
+                math.pow(a.x - b.x, 2) + math.pow(a.z - b.z, 2),
+              );
+              // Medio cuerpo tumbado y medio de pie: a menos, se pisan.
+              expect(
+                d,
+                greaterThan(0.4),
+                reason:
+                    'valle $seed a los ${t.round()} s: ${a.act!.id} '
+                    'y ${b.act!.id} uno encima del otro',
+              );
+            }
+          }
+        }
+      }
+      expect(vistos, greaterThan(50));
+    });
+  });
+
+  group('el maestro de obras', () {
+    test('rodea la fuente, nunca la cruza', () {
+      // Iba en línea recta de su mesa a charlar con el viejo, y la recta
+      // pasaba por encima del pilón: se le veía atravesando el agua.
+      final pilon = Plaza.basinOf(TownLayout.plazaReach);
+      var vistos = 0;
+      for (var seed = 1; seed <= 24; seed++) {
+        final l = TownLayout(400, TownCharacter.all[seed % 8], seed: seed);
+        for (final w in folkOf(l, 400).where((v) => v.builder)) {
+          vistos++;
+          for (var k = 0; k < 4000; k++) {
+            final at = w.at(w.period * 2 * k / 4000);
+            final d = math.sqrt(
+              math.pow(at.x - l.cx, 2) + math.pow(at.z - l.cz, 2),
+            );
+            expect(
+              d,
+              greaterThan(pilon + 0.1),
+              reason: 'el maestro del valle $seed se mete en la fuente',
+            );
+          }
+        }
+      }
+      expect(vistos, greaterThan(10));
+    });
+
+    test('las piedras descargadas no vuelven a la carretilla, y en el taller '
+        'entra vacía y sale llena', () {
+      var descargas = 0, entradas = 0;
+      for (var seed = 1; seed <= 30; seed++) {
+        final l = TownLayout(120, TownCharacter.all[seed % 8], seed: seed);
+        final w = folkOf(l, 120).where((v) => v.onWorks).firstOrNull;
+        if (w == null) continue;
+        FolkAt? antes;
+        for (var k = 0; k < 6000; k++) {
+          final a = w.at(w.period * k / 6000);
+          final p = antes;
+          antes = a;
+          if (p == null || a.moving || p.moving) continue;
+          // Terminada la descarga, la caja queda vacía hasta irse.
+          if (p.act == Doing.unload && a.act != Doing.unload) {
+            expect(
+              a.carry,
+              PropKind.barrowEmpty,
+              reason: 'valle $seed: las piedras vuelven a la caja',
+            );
+            descargas++;
+          }
+          // Y en el taller: se hunde por la puerta con la vacía y sale con
+          // la llena.
+          if (p.sink < 0.99 && a.sink >= 0.99) {
+            expect(p.carry, PropKind.barrowEmpty, reason: 'valle $seed');
+            entradas++;
+          }
+          if (p.sink >= 0.99 && a.sink < 0.99) {
+            expect(a.carry, PropKind.barrow, reason: 'valle $seed');
+          }
+        }
+      }
+      expect(descargas, greaterThan(5));
+      expect(entradas, greaterThan(5));
+    });
+
+    test('se sienta como el viejo: delante del banco, y de ahí al asiento', () {
+      var sentados = 0;
+      for (var seed = 1; seed <= 24; seed++) {
+        final l = TownLayout(400, TownCharacter.all[seed % 8], seed: seed);
+        final w = folkOf(l, 400).where((v) => v.builder).firstOrNull;
+        if (w == null || w.onWorks) continue;
+        final asiento = PlazaBench.seatAt(l.cx, l.cz, 1);
+        final frente = PlazaBench.frontOf(asiento);
+        final paso = math.sqrt(
+          math.pow(frente.$1 - asiento.$1, 2) +
+              math.pow(frente.$2 - asiento.$2, 2),
+        );
+        for (var k = 0; k < 6000; k++) {
+          final a = w.at(w.period * k / 6000);
+          final d = math.sqrt(
+            math.pow(a.x - asiento.$1, 2) + math.pow(a.z - asiento.$2, 2),
+          );
+          if (a.act?.seated ?? false) {
+            // Sentado, en el asiento; al sentarse y al levantarse se corre
+            // desde el paso de delante.
+            if (d < 0.02) sentados++;
+          } else {
+            // De pie no se mete en el banco: como mucho, en el paso de
+            // delante.
+            expect(
+              d,
+              greaterThan(paso * 0.9),
+              reason: 'valle $seed: de pie dentro del banco',
+            );
+          }
+        }
+      }
+      expect(sentados, greaterThan(100));
+    });
+
+    test('de noche duerme en el taller, y el viejo sigue en la plaza', () {
+      var vistos = 0;
+      for (var seed = 1; seed <= 12; seed++) {
+        final l = TownLayout(120, TownCharacter.all[seed % 8], seed: seed);
+        final gente = folkOf(l, 120);
+        final m = gente.where((v) => v.builder).firstOrNull;
+        final v = gente.where((v) => v.sage).firstOrNull;
+        if (m == null || v == null) continue;
+        vistos++;
+        // De día, por ahí.
+        expect(folkWhere(m, 10, 0), isNotNull);
+        // Se va a la caída de la tarde: anda hasta la puerta del taller y
+        // se mete.
+        final puerta = PlazaWorkshop.doorAt(l.cx, l.cz);
+        ({FolkAt at, double sink})? ultimo;
+        var t = 20.0;
+        for (; t < 400; t += 0.1) {
+          final r = folkWhere(m, t, 0.9);
+          if (r == null) break;
+          ultimo = r;
+        }
+        expect(t, lessThan(400), reason: 'valle $seed: no se acuesta nunca');
+        final u = ultimo!;
+        expect(
+          math.sqrt(
+            math.pow(u.at.x - puerta.$1, 2) + math.pow(u.at.z - puerta.$2, 2),
+          ),
+          lessThan(0.05),
+          reason: 'valle $seed: no entra por la puerta del taller',
+        );
+        expect(folkWhere(m, t + 30, 1), isNull);
+        expect(folkWhere(v, t + 30, 1), isNotNull);
+        // Y a la mañana vuelve a salir.
+        expect(folkWhere(m, t + 60, 0), isNotNull);
+      }
+      expect(vistos, greaterThan(5));
+    });
+
+    test('ni él ni el viejo son nunca críos, ni bajitos', () {
+      for (var seed = 1; seed <= 200; seed++) {
+        final l = TownLayout(400, TownCharacter.all[seed % 8], seed: seed);
+        for (final v in folkOf(l, 400).where((v) => v.sage || v.builder)) {
+          expect(v.kid, isFalse, reason: '${v.name} del valle $seed');
+          expect(v.build, greaterThanOrEqualTo(1.0));
+        }
+      }
+    });
+
+    test('no se atraviesa con el viejo, ni salta para esquivarlo', () {
+      var vistos = 0;
+      for (var seed = 1; seed <= 24; seed++) {
+        final l = TownLayout(400, TownCharacter.all[seed % 8], seed: seed);
+        final gente = folkOf(l, 400);
+        final maestro = gente.where((v) => v.builder).firstOrNull;
+        final viejo = gente.where((v) => v.sage).firstOrNull;
+        if (maestro == null || viejo == null) continue;
+        vistos++;
+        FolkAt? antes;
+        for (var k = 0; k < 6000; k++) {
+          final t = maestro.period * 2 * k / 6000;
+          final a = maestro.at(t), b = viejo.at(t);
+          // Junto al banco se sientan y se levantan uno al lado del otro, a
+          // propósito.
+          final bx = PlazaBench.xAt(l.cx), bz = PlazaBench.zAt(l.cz);
+          double alBanco(FolkAt q) =>
+              math.sqrt(math.pow(q.x - bx, 2) + math.pow(q.z - bz, 2));
+          // Ni metiéndose por la puerta del taller: ya se está yendo. Ni
+          // contra el pilón de la fuente: ahí no tiene hacia dónde correrse,
+          // y lo más que pasa es que se rozan.
+          final pilon = Plaza.basinOf(TownLayout.plazaReach) + 0.11;
+          final alPilon = math.sqrt(
+            math.pow(a.x - l.cx, 2) + math.pow(a.z - l.cz, 2),
+          );
+          final juntos =
+              a.sink > 0 ||
+              alPilon < pilon + 0.03 ||
+              (a.act?.seated ?? false) ||
+              (b.act?.seated ?? false) ||
+              a.act == Doing.chat ||
+              alBanco(a) < 0.8 ||
+              alBanco(b) < 0.8;
+          if (!juntos) {
+            final d = math.sqrt(
+              math.pow(a.x - b.x, 2) + math.pow(a.z - b.z, 2),
+            );
+            // Lo que mide de ancho una persona —el cuerpo, de 0,32 por
+            // nueve décimas de alto—, con un centímetro de holgura: se pueden
+            // rozar al pasar, pero no meterse uno dentro del otro.
+            expect(
+              d,
+              greaterThan(0.28),
+              reason: 'valle $seed: se atraviesan a los ${t.round()} s',
+            );
+          }
+          final p = antes;
+          if (p != null && a.moving && p.moving) {
+            final paso = math.sqrt(
+              math.pow(a.x - p.x, 2) + math.pow(a.z - p.z, 2),
+            );
+            final dt = maestro.period * 2 / 6000;
+            expect(
+              paso,
+              lessThan(Townsfolk.pace * dt * 4 + 0.02),
+              reason: 'valle $seed: salta a los ${t.round()} s',
+            );
+          }
+          antes = a;
+        }
+      }
+      expect(vistos, greaterThan(10));
+    });
+
+    test(
+      'al empezar la obra va a buscar la carretilla, no aparece con ella',
+      () {
+        // Se busca la pieza con la que un pueblo empieza su obra.
+        TownLayout? antes, despues;
+        for (var seed = 1; seed <= 30 && despues == null; seed++) {
+          for (var n = 20; n < 300; n++) {
+            final a = TownLayout(n, TownCharacter.all[seed % 8], seed: seed);
+            final b = TownLayout(
+              n + 1,
+              TownCharacter.all[seed % 8],
+              seed: seed,
+            );
+            final ma = folkOf(a, n).where((v) => v.builder).firstOrNull;
+            final mb = folkOf(b, n + 1).where((v) => v.builder).firstOrNull;
+            if (ma == null || mb == null) continue;
+            if (!ma.onWorks && mb.onWorks) {
+              antes = a;
+              despues = b;
+              break;
+            }
+          }
+        }
+        expect(despues, isNotNull, reason: 'ningún pueblo empezó una obra');
+        final ma = folkOf(antes!, antes.placed).firstWhere((v) => v.builder);
+        final mb = folkOf(
+          despues!,
+          despues.placed,
+        ).firstWhere((v) => v.builder);
+        const t0 = 500.0;
+        ma.watch(t0);
+        final estaba = ma.at(t0);
+        mb.watch(t0 + 0.02);
+        final ahora = mb.at(t0 + 0.04);
+        // Sigue donde estaba, sin carretilla, y echa a andar.
+        expect(
+          math.sqrt(
+            math.pow(ahora.x - estaba.x, 2) + math.pow(ahora.z - estaba.z, 2),
+          ),
+          lessThan(0.15),
+        );
+        expect(ahora.carry, isNull);
+        // Y un rato después ya la lleva, que la cargó en el taller.
+        var cargo = false;
+        for (var k = 0; k < 600 && !cargo; k++) {
+          cargo = mb.at(t0 + k * 0.5).carry == PropKind.barrow;
+        }
+        expect(cargo, isTrue);
+      },
+    );
+
+    test('con obra, descarga pegado a lo que ya está levantado', () {
+      // Paraba a un paso del radio que va a tener la obra terminada, que
+      // con pocas piezas puestas era quedarse a metros de la obra.
+      var vistos = 0;
+      for (var seed = 1; seed <= 30; seed++) {
+        for (final placed in [30, 60, 120, 200]) {
+          final l = TownLayout(placed, TownCharacter.all[seed % 8], seed: seed);
+          TownBuilding? obra;
+          for (final b in l.buildings) {
+            if (!b.isLandmark) continue;
+            final p = math.min(math.max(0, placed - b.firstPiece), b.cost);
+            if (p > 0 && p < b.cost) obra = b;
+          }
+          if (obra == null) continue;
+          final w = folkOf(l, placed).where((v) => v.builder).firstOrNull;
+          if (w == null) continue;
+          final puerta = PlazaWorkshop.doorAt(l.cx, l.cz);
+          for (var k = 0; k < 3000; k++) {
+            final at = w.at(w.period * k / 3000);
+            if (at.moving || at.act != Doing.unload) continue;
+            if ((at.x - puerta.$1).abs() + (at.z - puerta.$2).abs() < 0.3) {
+              continue;
+            }
+            var cerca = 99.0;
+            for (final p in l.pieces) {
+              if (p.building != obra.index || p.index >= placed) continue;
+              final dx = math.max(0.0, (at.x - p.cx).abs() - p.w / 2);
+              final dz = math.max(0.0, (at.z - p.cz).abs() - p.d / 2);
+              cerca = math.min(cerca, math.sqrt(dx * dx + dz * dz));
+            }
+            expect(
+              cerca,
+              lessThan(0.7),
+              reason: 'valle $seed con $placed: descarga lejos de la obra',
+            );
+            vistos++;
+            break;
+          }
+        }
+      }
+      expect(vistos, greaterThan(20));
     });
   });
 
@@ -766,4 +1278,142 @@ void _nacimientos() {
       }
     });
   });
+}
+
+/// Quien acaba de nacer tarda en salir, y sale por su puerta.
+///
+/// Lo que se veía: rematabas una casa y el vecino ya estaba en la calle **con
+/// el tejado todavía en el aire**, apareciendo de la nada a medio camino de la
+/// plaza. Son dos fallos pegados. La casa cuenta como terminada en cuanto su
+/// última pieza entra en la cuenta, y la cuenta sube al soltar la pieza y no al
+/// posarla; y el reloj de una ronda es común a todo el pueblo, así que el
+/// segundo en que alguien aparece lo pilla donde lo pille.
+void _salirDeCasa() {
+  group('el vecino que acaba de nacer', () {
+    test('sin apuntar, aparece a medio camino de donde sea', () {
+      // Lo de antes, que es contra lo que se compara: el reloj común lo deja
+      // en un punto cualquiera de su ronda.
+      final t = _town(40);
+      final who = folkOf(t, 40).first;
+      expect(who.debut, isNull);
+      final at = who.at(0);
+      final d = who.door;
+      final lejos = math.sqrt(
+        (at.x - d.$1) * (at.x - d.$1) + (at.z - d.$2) * (at.z - d.$2),
+      );
+      expect(
+        lejos,
+        greaterThan(0.5),
+        reason: 'esta semilla empieza en la puerta y no sirve de contraste',
+      );
+    });
+
+    test('apuntado, el segundo en que aparece está en su puerta', () {
+      final t = _town(40);
+      final who = folkOf(t, 40).first;
+      who.debut = 12.0;
+      final at = who.at(12.0);
+      final d = who.door;
+      expect(at.x, closeTo(d.$1, 0.0001));
+      expect(at.z, closeTo(d.$2, 0.0001));
+      // Y un momento después ya se está yendo: sale de casa, no se queda
+      // plantado en el umbral porque el reloj no corra.
+      final luego = who.at(12.0 + 4.0);
+      final anduvo = math.sqrt(
+        (luego.x - d.$1) * (luego.x - d.$1) +
+            (luego.z - d.$2) * (luego.z - d.$2),
+      );
+      expect(anduvo, greaterThan(0.2), reason: 'no se mueve de la puerta');
+      who.debut = null;
+    });
+
+    test('y el que ya vivía aquí no se entera de nada', () {
+      // Apuntar a uno no puede mover a los demás: lo que se arregla es el
+      // nacimiento, no la ronda de un pueblo entero.
+      final t = _town(40);
+      final gente = folkOf(t, 40);
+      expect(gente.length, greaterThan(1), reason: 'hace falta más de uno');
+      final otro = gente[1];
+      final antes = otro.at(3.0);
+      gente.first.debut = 12.0;
+      final luego = otro.at(3.0);
+      expect(luego.x, antes.x);
+      expect(luego.z, antes.z);
+      gente.first.debut = null;
+    });
+
+    test('el pueblo le apunta la hora al pintarlo, y no antes', () async {
+      // Aquí es donde se cierra el círculo: la vista dice qué casa se acaba de
+      // rematar y cuánto hace, y el pueblo le apunta al vecino a qué segundo
+      // le toca salir. Tres segundos desde que la pieza se posa, que es justo
+      // después del confeti.
+      final t = _town(40);
+      for (final w in folkOf(t, 40)) {
+        w.debut = null;
+      }
+      final quien = folkOf(t, 40).first;
+      await _pinta(t, newborn: quien.home, newbornAge: 0, time: 5.0);
+      expect(
+        quien.debut,
+        isNotNull,
+        reason: 'nadie le dijo al vecino cuándo sale',
+      );
+      expect(quien.debut, closeTo(5.0 + Townsfolk.settleIn, 0.0001));
+      // Y en ese segundo está en su puerta, que es lo que se quería.
+      final at = quien.at(quien.debut!);
+      expect(at.x, closeTo(quien.door.$1, 0.0001));
+
+      // La hora se apunta una vez: pintar otro fotograma no se la mueve.
+      await _pinta(t, newborn: quien.home, newbornAge: 1.2, time: 6.2);
+      expect(quien.debut, closeTo(5.0 + Townsfolk.settleIn, 0.0001));
+
+      // Y a los que ya vivían aquí no se les apunta nada.
+      for (final w in folkOf(t, 40)) {
+        if (w.home != quien.home) {
+          expect(w.debut, isNull, reason: 'se le apuntó a quien no nacía');
+        }
+      }
+      for (final w in folkOf(t, 40)) {
+        w.debut = null;
+      }
+    });
+  });
+}
+
+/// Un fotograma del pueblo con gente, para poder preguntarle cosas al pintor.
+Future<void> _pinta(
+  TownLayout layout, {
+  required int newborn,
+  required double newbornAge,
+  required double time,
+}) async {
+  final cam = OrbitCamera()
+    ..yaw = 0.62
+    ..pitch = 0.34
+    ..distance = 9
+    ..focusY = 1.0
+    ..wallLength = layout.radius * 2;
+  final rec = ui.PictureRecorder();
+  TownPainter(
+    TownScene(
+      placed: 40,
+      palette: Palette.forMoment(11),
+      camera: cam,
+      time: time,
+      hourOfDay: 11,
+      effects: EffectSystem(),
+      budget: 40000,
+      towns: [
+        TownEntry(layout: layout, name: 'Pueblo', symbol: 'wheel', placed: 40),
+      ],
+      active: 0,
+      labels: false,
+      folk: true,
+      ghost: false,
+      newborn: newborn,
+      newbornAge: newbornAge,
+    ),
+    TouchMap(),
+  ).paint(Canvas(rec), const Size(460, 460));
+  rec.endRecording().dispose();
 }

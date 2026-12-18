@@ -1,4 +1,4 @@
-name: la_muralla
+name: towny
 description: "Towny — un hábito, una pieza, un pueblo que crece."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
@@ -30,12 +30,22 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # Los textos de los componentes de Material —el reloj para corregir la hora,
+  # el menú de copiar y pegar— en el idioma de la app y no siempre en inglés.
+  flutter_localizations:
+    sdk: flutter
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.3.3
   audioplayers: ^6.1.0
+  web: ^1.1.0
+  flutter_local_notifications: ^20.1.0
+  timezone: ^0.10.1
+  # La nube: la cuenta por código de correo y las filas del valle. Ver
+  # `lib/sync/cloud.dart`.
+  supabase_flutter: ^2.18.3
 
 dev_dependencies:
   flutter_test:
@@ -63,95 +73,42 @@ flutter:
   # a logbook that reads in Roboto on half the devices is not a logbook.
   # Roboto Slab, Apache 2.0, shipped with the Flutter engine.
   fonts:
+    # La letra de toda la interfaz, y está aquí a propósito.
+    #
+    # Sin declararla, el texto que no pide una familia concreta cae en la que
+    # traiga el aparato. En Android es ésta misma y no se nota; **en web no hay
+    # ninguna**, así que el motor se la baja de `fonts.gstatic.com` en cada
+    # arranque — y si esa descarga no llega, el texto no cae en otra fuente:
+    # desaparece. Se vio: la pantalla de la primera vez salía con el título
+    # puesto (ése sí pide Chronicle) y el cuerpo y el botón en blanco.
+    #
+    # Son trescientos cuarenta kilos en una app de sesenta y tres megas, y a
+    # cambio la web se lee en un tren sin cobertura.
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto.ttf
+        - asset: assets/fonts/Roboto-Medium.ttf
+          weight: 500
+
     - family: Chronicle
       fonts:
         - asset: assets/fonts/RobotoSlab.ttf
 
-    # Las letras de los papeles del tablón. Se eligen en los ajustes, y están
-    # aquí y no traídas de internet porque un tablón tiene que poder leerse en
-    # un tren sin cobertura.
-    - family: Caveat
-      fonts:
-        - asset: assets/fonts/Caveat.ttf
-    - family: Kalam
-      fonts:
-        - asset: assets/fonts/Kalam.ttf
-        - asset: assets/fonts/Kalam-Bold.ttf
-          weight: 700
-    - family: PatrickHand
-      fonts:
-        - asset: assets/fonts/PatrickHand.ttf
-    - family: ShadowsIntoLight
-      fonts:
-        - asset: assets/fonts/ShadowsIntoLight.ttf
+    # Las letras de los papeles del tablón, aquí y no traídas de internet
+    # porque un tablón tiene que poder leerse en un tren sin cobertura.
+    # Arquitecta es la de las notas sobre vos; Rotulador, la de las tuyas.
     - family: ArchitectsDaughter
       fonts:
         - asset: assets/fonts/ArchitectsDaughter.ttf
-    - family: AmaticSC
-      fonts:
-        - asset: assets/fonts/AmaticSC.ttf
-        - asset: assets/fonts/AmaticSC-Bold.ttf
-          weight: 700
-    - family: IMFellEnglish
-      fonts:
-        - asset: assets/fonts/IMFellEnglish.ttf
+
+    # Y la de los títulos de la primera vez.
     - family: EBGaramond
       fonts:
         - asset: assets/fonts/EBGaramond.ttf
-    - family: SpecialElite
-      fonts:
-        - asset: assets/fonts/SpecialElite.ttf
-    - family: CourierPrime
-      fonts:
-        - asset: assets/fonts/CourierPrime.ttf
-        - asset: assets/fonts/CourierPrime-Bold.ttf
-          weight: 700
 
-
-    # Las manos del pueblo: catorce letras desprolijas más, todas libres.
-    - family: GloriaHallelujah
-      fonts:
-        - asset: assets/fonts/GloriaHallelujah.ttf
-    - family: RockSalt
-      fonts:
-        - asset: assets/fonts/RockSalt.ttf
-    - family: JustAnotherHand
-      fonts:
-        - asset: assets/fonts/JustAnotherHand.ttf
-    - family: ReenieBeanie
-      fonts:
-        - asset: assets/fonts/ReenieBeanie.ttf
-    - family: NothingYouCouldDo
-      fonts:
-        - asset: assets/fonts/NothingYouCouldDo.ttf
-    - family: ComingSoon
-      fonts:
-        - asset: assets/fonts/ComingSoon.ttf
-    - family: Schoolbell
-      fonts:
-        - asset: assets/fonts/Schoolbell.ttf
-    - family: WalterTurncoat
-      fonts:
-        - asset: assets/fonts/WalterTurncoat.ttf
-    - family: CoveredByYourGrace
-      fonts:
-        - asset: assets/fonts/CoveredByYourGrace.ttf
-    - family: CraftyGirls
-      fonts:
-        - asset: assets/fonts/CraftyGirls.ttf
-    - family: SueEllenFrancisco
-      fonts:
-        - asset: assets/fonts/SueEllenFrancisco.ttf
-    - family: AnnieUseYourTelescope
-      fonts:
-        - asset: assets/fonts/AnnieUseYourTelescope.ttf
     - family: PermanentMarker
       fonts:
         - asset: assets/fonts/PermanentMarker.ttf
-    - family: Zeyada
-      fonts:
-        - asset: assets/fonts/Zeyada.ttf
-
 
   # To add assets to your application, add an assets section, like this:
   # assets:

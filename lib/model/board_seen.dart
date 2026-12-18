@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'changes.dart';
 import 'notice.dart';
 
 /// Qué notas del tablón ya leíste.
@@ -82,6 +83,7 @@ class BoardSeen {
   Timer? _soon;
 
   void _keep() {
+    LocalChanges.instance.touch();
     _soon?.cancel();
     _soon = Timer(const Duration(milliseconds: 300), flush);
   }
@@ -104,6 +106,21 @@ class BoardSeen {
     } catch (_) {}
   }
 
+  /// Qué se leyó en cada pueblo. Para la copia en la nube: ver `lib/sync/`.
+  Map<String, Set<String>> get all => {
+    for (final e in _read.entries) e.key: Set.unmodifiable(e.value),
+  };
+
+  /// Cambia todo lo leído por [rows] y lo guarda.
+  Future<void> replaceAll(Map<String, Set<String>> rows) async {
+    _read
+      ..clear()
+      ..addAll({
+        for (final e in rows.entries) e.key: {...e.value},
+      });
+    await flush();
+  }
+
   /// Para los tests: empezar sin haber leído nada.
   void forget() => _read.clear();
 }
@@ -116,17 +133,18 @@ class BoardSeen {
 /// lo que importa es si lo que dice es algo que ya sabías, y que cambie de las
 /// siete a las ocho sí es algo que no sabías.
 ///
-/// Con tres excepciones, que son las que se mueven solas. La fecha de «queda
-/// en pie el trece» se corre con cada pieza que ponés; los días de tu vida
-/// suben cada mañana; y la cuenta de lo que repetís cambia en cuanto escribís
-/// una leyenda más. Si ésas contaran por su texto, el punto estaría encendido
+/// Con dos excepciones, que son las que se mueven solas. La fecha de «queda
+/// en pie el trece» se corre con cada pieza que ponés, y los días de tu vida
+/// suben cada mañana. Si ésas contaran por su texto, el punto estaría encendido
 /// siempre y dejaría de querer decir nada: de ésas se avisa cuando aparecen, y
 /// una sola vez.
 ///
-/// Los bandos del pueblo no avisan: una cabra perdida no es información sobre
-/// vos, y son cuatrocientos treinta y seis rotando todos los días.
+///
+/// Y las tuyas no avisan nunca: las escribiste vos, no hay nada en ellas que
+/// no sepas. Una marca de «nuevo» sobre tu propia nota es el tablón contándote
+/// lo que acabás de decirle.
 String seenKey(Notice n) => switch (n.kind) {
-  NoticeKind.pueblo => '',
-  NoticeKind.ahead || NoticeKind.life || NoticeKind.chore => n.kind.name,
+  NoticeKind.mine => '',
+  NoticeKind.ahead || NoticeKind.life => n.kind.name,
   _ => '${n.kind.name}|${n.said}',
 };

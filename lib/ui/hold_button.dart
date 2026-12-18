@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../fx/sensory.dart';
+import '../l10n/lang.dart';
 import 'style.dart';
 
 /// The one control in the app.
@@ -22,6 +23,7 @@ class HoldToPlace extends StatefulWidget {
     required this.onPlace,
     required this.onCharge,
     this.hint,
+    this.label,
     this.enabled = true,
     this.rapid = false,
   });
@@ -35,6 +37,10 @@ class HoldToPlace extends StatefulWidget {
   /// What this piece is going towards, said under the button. The pull to put
   /// one more down is strongest when you can see what it finishes.
   final String? hint;
+
+  /// Lo que dice debajo, en vez de «mantener»: fundar el primer pueblo se
+  /// hace con el mismo gesto.
+  final String? label;
   final bool enabled;
 
   /// Testing aid: keep laying stones for as long as the button is held,
@@ -157,6 +163,9 @@ class _HoldToPlaceState extends State<HoldToPlace>
   }
 
   void _release() {
+    // Fundar el primer pueblo se lleva el botón mientras el dedo sigue
+    // apoyado: al levantarlo ya no hay botón.
+    if (!mounted) return;
     _down = false;
     _fired = false;
     _pressedAt = null;
@@ -200,8 +209,8 @@ class _HoldToPlaceState extends State<HoldToPlace>
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11,
-                    color: t.fg.withValues(alpha: 0.46),
-                    shadows: t.halo,
+                    color: t.grassInk.withValues(alpha: 0.66),
+                    shadows: t.grassHalo,
                   ),
                 ),
               ),
@@ -229,13 +238,22 @@ class _HoldToPlaceState extends State<HoldToPlace>
                 fontSize: 8.5,
                 letterSpacing: 2.6,
                 fontWeight: FontWeight.w600,
-                color: _charge > 0.02 ? t.accent : t.fg.withValues(alpha: 0.45),
-                shadows: t.halo,
+                color: _charge > 0.02
+                    ? t.accent
+                    : t.grassInk.withValues(alpha: 0.76),
+                shadows: t.grassHalo,
               ),
-              child: Text(
-                _down && _fired && widget.rapid
-                    ? 'EN OBRA'
-                    : (_charge > 0.02 ? 'SOSTENÉ' : 'MANTENER'),
+              // Un rótulo largo —«fundar mi primer pueblo»— se achica en vez
+              // de salirse del botón.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  _down && _fired && widget.rapid
+                      ? tr('EN OBRA', 'BUILDING')
+                      : (_charge > 0.02
+                            ? tr('SOSTENÉ', 'KEEP HOLDING')
+                            : widget.label ?? tr('MANTENER', 'HOLD')),
+                ),
               ),
             ),
           ],
@@ -280,7 +298,9 @@ class _HoldPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final c = Offset(size.width / 2, size.height / 2);
     final r = size.width * 0.42;
-    final fg = theme.fg;
+    // La tinta de abajo, que es la del prado y no la del cielo. El aro se
+    // dibujaba en pardo al treinta por ciento sobre un verde de pradera.
+    final fg = theme.grassInk;
 
     // A soft breath of shade so the ring reads over pale stone as well as sky.
     canvas.drawCircle(
@@ -291,8 +311,10 @@ class _HoldPainter extends CustomPainter {
           c,
           r * 1.35,
           [
-            (theme.dark ? Colors.black : const Color(0xFF3A3426)).withValues(
-              alpha: theme.dark ? 0.24 : 0.13,
+            // Y el aliento va oscuro siempre, no sólo de noche: lo que tiene
+            // detrás es prado a cualquier hora.
+            (theme.dark ? Colors.black : const Color(0xFF241F16)).withValues(
+              alpha: theme.dark ? 0.24 : 0.22,
             ),
             Colors.transparent,
           ],
@@ -307,7 +329,7 @@ class _HoldPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.4
-        ..color = fg.withValues(alpha: 0.30),
+        ..color = fg.withValues(alpha: 0.42),
     );
 
     // The charge closing round it.

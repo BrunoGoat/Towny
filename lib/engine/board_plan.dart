@@ -63,7 +63,7 @@ class BoardPlan {
   /// más tenía que decir el pueblo, menos se leía.
   ///
   /// Diez es lo que cabe llenarlo: ocho es todo lo que [noticesFor] llega a
-  /// saber de alguien, y dos son los bandos del pueblo.
+  /// saber de alguien, y sobra para las tuyas.
   ///
   /// La rejilla es la del modelo de la plaza y no una suya: si fueran dos
   /// números, el tablón de lejos tendría huecos donde el de cerca no, y la
@@ -111,6 +111,36 @@ class BoardPlan {
   /// hoja, lo que se corre de su sitio y cuánto se tuerce— sale de la nota y
   /// no del azar, así que el tablón está siempre igual: uno vuelve a mirar una
   /// nota y sigue donde estaba.
+  /// Dónde cae un papel clavado en el hueco [hueco].
+  ///
+  /// Aparte y público porque lo pregunta también el dedo: para llevar un papel
+  /// a otro sitio hay que saber dónde está cada sitio, y eso no puede salir de
+  /// una cuenta escrita dos veces — el día que una de las dos se moviera, el
+  /// papel se soltaría en un hueco y aparecería en otro.
+  ///
+  /// [semilla] es el nombre del papel hecho número: de ahí sale el desvío con
+  /// el que se clava, que es lo que hace que diez papeles en diez huecos no
+  /// parezcan una cuadrícula. Cero da el centro exacto del hueco, que es lo
+  /// que hace falta para medir distancias.
+  static (double, double) spotOf(int hueco, int semilla) {
+    const halfWidth = cols * colPitch / 2 + margin;
+    const low = 0.42;
+    const high = low + rows * rowPitch + 0.3;
+    const band = (high - low - 0.3) / rows;
+    const usable = 2 * halfWidth - 2 * margin;
+    final row = hueco % rows, col = hueco ~/ rows;
+    return (
+      -halfWidth +
+          margin +
+          (col + 0.5) * (usable / cols) +
+          hashJitter((colPitch - paperW * 2) * 0.44, semilla, 22),
+      low +
+          0.15 +
+          (rows - 1 - row + 0.5) * band +
+          hashJitter((rowPitch - paperH * 2) * 0.44, semilla, 23),
+    );
+  }
+
   /// [slots] dice en qué hueco va cada una de [said], en el mismo orden, y es
   /// lo que se acuerda de dónde quedó clavado cada papel — lo reparte
   /// [BoardSlots].
@@ -124,8 +154,6 @@ class BoardPlan {
     const halfWidth = cols * colPitch / 2 + margin;
     const low = 0.42;
     const high = low + rows * rowPitch + 0.3;
-    const band = (high - low - 0.3) / rows;
-    const usable = 2 * halfWidth - 2 * margin;
     const medio = (low + high) / 2;
     const w = paperW, h = paperH;
     // El aire que se le deja al filo. Una hoja pegada al canto de la madera se
@@ -147,23 +175,13 @@ class BoardPlan {
     for (var i = 0; i < math.min(said.length, capacity); i++) {
       final hueco = slots[i];
       if (hueco < 0 || hueco >= capacity) continue;
-      final row = hueco % rows, col = hueco ~/ rows;
       // Todo lo que hace que un papel sea ese papel —cuánto se sale de su
       // hueco, cuánto se tuerce, de qué resma es— sale de su propio nombre y
       // no de su sitio en la lista. Si saliera de la lista, el día que una
       // nota deja de estar, todas las de detrás cambiarían de inclinación y de
       // color a la vez y el tablón parecería otro.
       final semilla = stableHash(noticeId(said[i]));
-      final cx =
-          -halfWidth +
-          margin +
-          (col + 0.5) * (usable / cols) +
-          hashJitter((colPitch - paperW * 2) * 0.44, semilla, 22);
-      final cy =
-          low +
-          0.15 +
-          (rows - 1 - row + 0.5) * band +
-          hashJitter((rowPitch - paperH * 2) * 0.44, semilla, 23);
+      final (cx, cy) = spotOf(hueco, semilla);
       papers.add(
         BoardPaper(
           notice: said[i],
@@ -183,7 +201,6 @@ class BoardPlan {
               (hash01(semilla, 26) < 0.5 ? -1 : 1) *
               (0.03 + hash01(semilla, 24) * 0.085),
           paper: switch (said[i].kind) {
-            NoticeKind.pueblo => villagePaper,
             NoticeKind.mine => minePaper,
             _ => _papers[hashInt(_papers.length, semilla, 25)],
           },
@@ -212,12 +229,8 @@ class BoardPlan {
     Color(0xFFF0E5C9),
   ];
 
-  /// El de los papeles del pueblo: el más viejo de los tres, para que un bando
-  /// sobre una cabra no se confunda con lo que el tablón sabe de vos.
-  static const Color villagePaper = Color(0xFFD8C8A2);
-
   /// Los tres de siempre, para que un test pueda exigir que ninguno de ellos
-  /// se confunda con el del pueblo ni con el tuyo.
+  /// se confunda con el tuyo.
   @visibleForTesting
   static List<Color> get debugPapers => _papers;
 
@@ -225,8 +238,7 @@ class BoardPlan {
   ///
   /// Recién clavada y sin envejecer, porque es lo que es — la escribiste vos,
   /// hoy o la semana pasada, no lleva ahí desde que se fundó el pueblo. Es el
-  /// tono el que hace el trabajo: entre tres pergaminos viejos y un bando más
-  /// viejo todavía, una hoja blanca se ve desde la otra punta de la plaza.
+  /// tono el que hace el trabajo: entre tres pergaminos viejos, una hoja blanca se ve desde la otra punta de la plaza.
   static const Color minePaper = Color(0xFFF7F1E2);
 
   /// Los colores del modelo de la plaza, sin tocar.
@@ -373,6 +385,26 @@ class BoardPaper {
     // por los costados.
     return math.max(porAlto, porAncho) * 1.02 + rest + lift;
   }
+
+  /// El mismo papel clavado en otro sitio de la madera.
+  ///
+  /// Para llevarlo con el dedo: mientras dura el gesto se dibuja aquí sin
+  /// tocar nada de lo guardado, y sólo al soltarlo se escribe el hueco nuevo.
+  /// Si se rehiciera el plano en cada fotograma, habría que volver a maquetar
+  /// el texto de las diez hojas sesenta veces por segundo.
+  BoardPaper moveTo(double x, double y) => BoardPaper(
+    notice: notice,
+    index: index,
+    cx: x,
+    cy: y,
+    grow: grow,
+    openCx: x,
+    openCy: y,
+    w: w,
+    h: h,
+    lean: lean,
+    paper: paper,
+  );
 
   /// Las cuatro esquinas, en el mundo, con [open] entre 0 y 1.
   List<V3> cornersAt(double open) {

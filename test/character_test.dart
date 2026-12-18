@@ -1,10 +1,10 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:la_muralla/core/rng.dart';
-import 'package:la_muralla/data/character.dart';
-import 'package:la_muralla/engine/palette.dart';
-import 'package:la_muralla/engine/town.dart';
+import 'package:towny/core/rng.dart';
+import 'package:towny/data/character.dart';
+import 'package:towny/engine/palette.dart';
+import 'package:towny/engine/town.dart';
 
 /// What one region's town actually comes out as, measured off the pieces.
 ///
@@ -49,7 +49,7 @@ class Measured {
     }
 
     // The walls, worked out the way the renderer works them out.
-    final pal = Palette.forMoment(11, 1.0);
+    final pal = Palette.forMoment(11);
     var r = 0.0, g = 0.0, b = 0.0;
     for (var i = 0; i < 400; i++) {
       final h = hash32(i, 0x51ed, 3);

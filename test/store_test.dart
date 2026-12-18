@@ -1,14 +1,16 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:la_muralla/data/character.dart';
-import 'package:la_muralla/data/pacing.dart';
-import 'package:la_muralla/engine/town.dart';
-import 'package:la_muralla/model/habit.dart';
-import 'package:la_muralla/model/piece.dart';
-import 'package:la_muralla/model/rhythm.dart';
-import 'package:la_muralla/model/store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:towny/data/character.dart';
+import 'package:towny/data/landmarks.dart';
+import 'package:towny/engine/town.dart';
+import 'package:towny/model/appearance.dart';
+import 'package:towny/model/habit.dart';
+import 'package:towny/model/piece.dart';
+import 'package:towny/model/pledge.dart';
+import 'package:towny/model/rhythm.dart';
+import 'package:towny/model/store.dart';
 
 Future<Store> freshStore() async {
   SharedPreferences.setMockInitialValues({});
@@ -38,87 +40,97 @@ void main() {
       s.placePiece();
       expect(s.pieces.map((x) => x.index), [0, 1, 2]);
     });
+  });
 
-    test('a brick starts with no note at all', () async {
+  group('sin límite de hábitos, para probar', () {
+    test('abre la puerta sin ganarla, y apagarlo la vuelve a cerrar', () async {
       final s = await freshStore();
-      final r = s.placePiece();
-      expect(r.piece.hasLabel, isFalse);
-      expect(r.piece.label, isNull);
+      await Appearance.instance.load();
+      expect(s.canAddHabit, isFalse, reason: 'el segundo pueblo se gana');
+      await Appearance.instance.setFreeHabits(true);
+      expect(s.canAddHabit, isTrue);
+      await Appearance.instance.setFreeHabits(false);
+      expect(s.canAddHabit, isFalse, reason: 'no escribió nada');
     });
   });
 
-  group('notes on a stone', () {
-    test('a note is optional and can be written later', () async {
+  group('la comarca de un pueblo sin piezas', () {
+    test('se puede elegir mientras no hay ninguna pieza', () async {
       final s = await freshStore();
-      s.placePiece();
-      s.placePiece();
-      expect(s.labelled, isEmpty);
-
-      s.setLabel(0, 'Leí');
-      expect(s.pieceAt(0)!.label, 'Leí');
-      expect(s.pieceAt(1)!.hasLabel, isFalse);
-      expect(s.labelled.map((b) => b.index), [0]);
+      final sierra = TownCharacter.all[1].order;
+      s.settle(0, sierra);
+      expect(s.habit.character, sierra);
     });
 
-    test('a note can be rewritten and cleared', () async {
+    test('con una pieza puesta ya no se mueve', () async {
       final s = await freshStore();
+      final antes = s.habit.character;
       s.placePiece();
-      s.setLabel(0, 'Corrí');
-      s.setLabel(0, 'Corrí 10k');
-      expect(s.pieceAt(0)!.label, 'Corrí 10k');
-      s.setLabel(0, '   ');
+      s.settle(0, TownCharacter.all[2].order);
+      expect(s.habit.character, antes);
+    });
+  });
+
+  group('en quién te convierte, con el «alguien» delante', () {
+    test('se guarda la frase entera y se edita sólo el resto', () {
+      expect(identityWhole('sabio'), 'alguien sabio');
       expect(
-        s.pieceAt(0)!.hasLabel,
-        isFalse,
-        reason: 'blank should clear the note, not store whitespace',
+        identityWhole('  que puede con todo '),
+        'alguien que puede con todo',
       );
-    });
-
-    test('writing a note never changes what the wall is', () async {
-      final s = await freshStore();
-      for (var i = 0; i < 5; i++) {
-        s.placePiece();
-      }
-      final before = s.total;
-      s.setLabel(2, 'Algo');
-      expect(s.total, before);
-    });
-
-    test('the newest note comes first in the log', () async {
-      final s = await freshStore();
-      for (var i = 0; i < 4; i++) {
-        s.placePiece();
-      }
-      s.setLabel(0, 'uno');
-      s.setLabel(3, 'cuatro');
-      expect(s.labelled.map((b) => b.index), [3, 0]);
+      expect(identityWhole('Alguien sano'), 'alguien sano');
+      expect(identityWhole('   '), isNull);
+      expect(
+        identityTail('alguien que lee todos los días'),
+        'que lee todos los días',
+      );
+      expect(identityTail('Alguien sabio'), 'sabio');
+      // Lo escrito antes de que existiera el prefijo, sin «alguien», queda igual.
+      expect(identityTail('una persona sana'), 'una persona sana');
+      expect(identityTail(null), '');
+      expect(identityTail('alguiena'), 'alguiena');
     });
   });
 
-  group('decay and repair', () {
-    test('a fresh wall is intact', () async {
+  group('volver', () {
+    test('la primera pieza no vuelve de ningún sitio', () async {
       final s = await freshStore();
-      s.placePiece();
-      expect(s.integrity, 1.0);
-      expect(s.isDecaying, isFalse);
+      expect(s.isAway, isFalse);
+      final r = s.placePiece();
+      expect(r.returned, isFalse);
+      expect(s.isAway, isFalse);
     });
 
-    test('time away wears the wall down, one brick brings it back', () async {
+    test('nueve días fuera de un hábito diario es una vuelta', () async {
       final s = await freshStore();
       s.debugFill(20, endedDaysAgo: 9);
-      expect(s.integrity, lessThan(0.6));
-      expect(s.isDecaying, isTrue);
+      expect(s.isAway, isTrue);
 
       final r = s.placePiece();
-      expect(r.relit, isTrue);
-      expect(r.relitFrom, lessThan(0.6));
-      expect(s.integrity, 1.0);
+      expect(r.returned, isTrue);
+      expect(r.awayDays, greaterThan(8));
+      expect(s.isAway, isFalse);
     });
 
-    test('an empty wall cannot decay', () async {
-      final s = await freshStore();
-      expect(s.integrity, 1.0);
-    });
+    test(
+      'a quien viene los domingos no se le da la bienvenida cada domingo',
+      () async {
+        final s = await freshStore();
+        final hoy = DateTime.now();
+        for (var w = 6; w >= 1; w--) {
+          s.pieces.add(
+            Piece(
+              index: s.pieces.length,
+              placedAt: hoy.subtract(Duration(days: w * 7)),
+            ),
+          );
+        }
+        // Una semana justa desde la última: es su ritmo, no un hueco.
+        expect(Store.awayAfter(s.habit), 14);
+        expect(s.isAway, isFalse);
+        expect(s.placePiece().returned, isFalse);
+      },
+    );
   });
 
   group('what kind of place a habit builds', () {
@@ -128,7 +140,7 @@ void main() {
     test('the region chosen when founding is the one it keeps', () async {
       final store = await freshStore();
       final want = TownCharacter.all[3];
-      store.addHabit('Correr', 'carrera', character: want.order);
+      store.addHabit('Correr', 'run', character: want.order);
       expect(store.habit.place.region, want.region);
 
       final again = Store();
@@ -136,26 +148,14 @@ void main() {
       final found = again.habits.firstWhere((h) => h.name == 'Correr');
       expect(found.place.region, want.region);
     });
-
-    test('a habit saved before there was a choice keeps its plot\'s own', () {
-      final old = Habit.fromJson({
-        'id': 'h1',
-        'n': 'Leer',
-        's': 'libro',
-        'slot': 2,
-        'c': DateTime(2025).millisecondsSinceEpoch,
-        'p': const [],
-      });
-      expect(old.place.region, TownCharacter.forSlot(2).region);
-    });
   });
 
   group('eliminar un hábito', () {
     test('se lleva su pueblo y deja los demás donde estaban', () async {
       final s = await freshStore();
       s.renameHabit(0, name: 'Leer');
-      s.addHabit('Correr', 'carrera');
-      s.addHabit('Nadar', 'ola');
+      s.addHabit('Correr', 'run');
+      s.addHabit('Nadar', 'wave');
       s.select(1);
       s.placePiece();
       s.removeHabit(1);
@@ -173,7 +173,7 @@ void main() {
         // el único deja el mismo hábito en blanco de un teléfono recién
         // instalado — sin nombre puesto, sin piezas y sin la marca de antes.
         final s = await freshStore();
-        s.renameHabit(0, name: 'Fumar menos', symbol: 'pipa');
+        s.renameHabit(0, name: 'Fumar menos', symbol: 'pipe');
         s.placePiece();
         s.placePiece();
         final was = s.habit.id;
@@ -182,14 +182,49 @@ void main() {
         expect(s.habit.id, isNot(was));
         expect(s.habit.total, 0);
         expect(s.habit.name, isNot('Fumar menos'));
-        expect(s.habit.symbol, isNot('pipa'));
+        expect(s.habit.symbol, isNot('pipe'));
         expect(s.active, 0);
       },
     );
 
+    test('el día también, y las piezas siguen en orden', () async {
+      // Se pusieron tres hoy; la última era de anteayer y no hubo forma de
+      // ponerla a tiempo. Corrida a anteayer salta por encima de las otras
+      // dos: el pueblo no se mueve, se reparten las fechas, y la fecha
+      // corregida queda en la primera pieza.
+      final s = await freshStore();
+      s.placePiece();
+      s.placePiece();
+      s.placePiece();
+      final hoy = [for (var i = 0; i < 3; i++) s.pieceAt(i)!.placedAt];
+      final anteayer = DateTime.fromMillisecondsSinceEpoch(
+        shiftDays(hoy[2], -2).millisecondsSinceEpoch,
+      );
+      final donde = s.setPlacedAt(2, anteayer);
+      expect(donde, 0);
+      expect(s.pieceAt(0)!.placedAt, anteayer);
+      expect(s.pieceAt(1)!.placedAt, hoy[0]);
+      expect(s.pieceAt(2)!.placedAt, hoy[1]);
+      for (var i = 0; i < 3; i++) {
+        expect(s.pieceAt(i)!.index, i, reason: 'cada una en su sitio');
+      }
+      expect(s.habit.lastPlacedAt, hoy[1]);
+      expect(s.today, 2);
+    });
+
+    test('sin saltar a nadie, se queda donde estaba', () async {
+      final s = await freshStore();
+      s.placePiece();
+      s.placePiece();
+      final w = s.pieceAt(0)!.placedAt;
+      final antes = w.subtract(const Duration(days: 3));
+      expect(s.setPlacedAt(0, antes), 0);
+      expect(s.pieceAt(0)!.placedAt, antes);
+    });
+
     test('un índice que no existe no toca nada', () async {
       final s = await freshStore();
-      s.addHabit('Correr', 'carrera');
+      s.addHabit('Correr', 'run');
       s.removeHabit(7);
       s.removeHabit(-1);
       expect(s.habits.length, 2);
@@ -218,10 +253,9 @@ void main() {
   });
 
   group('la hora de una pieza se corrige', () {
-    test('y se queda corregida, con su leyenda intacta', () async {
+    test('y se queda corregida', () async {
       final s = await freshStore();
       s.placePiece();
-      s.setLabel(0, 'Salí a correr');
       // Un rato antes y no una hora fija: el test corre a cualquier hora del
       // día y una hora fija sería el futuro la mitad de las veces — y el
       // futuro se recorta, que es justo la prueba siguiente.
@@ -229,7 +263,6 @@ void main() {
       final temprano = antes.subtract(const Duration(hours: 9, minutes: 7));
       s.setPlacedAt(0, temprano);
       expect(s.pieceAt(0)!.placedAt, temprano);
-      expect(s.pieceAt(0)!.label, 'Salí a correr');
     });
 
     test('nunca hacia el futuro', () async {
@@ -274,52 +307,46 @@ void main() {
     // ahí arriba y otras no, y tocarla suena y no la apunta nadie. Lo que
     // queda de aquello son estas dos, que siguen valiendo por otra razón — el
     // observatorio es un hito del catálogo y tiene que salir en los seis.
-    test('el observatorio se levanta, y no de golpe', () async {
-      final s = await freshStore();
-      // Buscamos a qué altura lo levanta este pueblo, y comprobamos que
-      // efectivamente antes no y después sí. El número exacto depende del
-      // carácter del pueblo, así que se busca en vez de escribirse a mano.
-      final plan = TownPlan.of(s.character);
-      var at = -1;
-      for (var n = 0; n <= 6000; n += 1) {
-        if (plan.built('observatorio', n)) {
-          at = n;
-          break;
-        }
-      }
-      expect(at, greaterThan(0), reason: 'este pueblo no lo construye nunca');
-      expect(plan.built('observatorio', at - 1), isFalse);
-      expect(plan.built('observatorio', at + 500), isTrue);
-      // ignore: avoid_print
-      print('observatorio a las $at piezas');
-    });
-
-    test('todos los pueblos lo construyen tarde o temprano', () async {
+    test('a todo pueblo le acaba tocando el catálogo entero', () async {
       // Un hito que en un carácter no sale nunca es un hito que ese hábito no
-      // ve jamás, y eso no se notaría hasta que alguien llegase.
+      // ve jamás, y eso no se notaría hasta que alguien llegase. Antes esto
+      // preguntaba por el observatorio, que era la obra que le tocaba a todo
+      // el mundo; el observatorio se retiró y la pregunta de verdad era ésta,
+      // que además vale para las sesenta.
+      //
+      // Se cuenta desde el catálogo y no desde una lista escrita a mano: una
+      // obra nueva entra sola en la cuenta, y una retirada sale sola.
       for (final c in TownCharacter.all) {
+        final plan = TownPlan.of(c);
+        final faltan = [
+          for (final l in landmarks)
+            if (!plan.built(l.id, 12000)) l.id,
+        ];
         expect(
-          TownPlan.of(c).built('observatorio', 4000),
-          isTrue,
-          reason:
-              '${c.region} no levanta observatorio ni con cuatro mil piezas',
+          faltan,
+          isEmpty,
+          reason: '${c.region} no levanta $faltan ni con doce mil piezas',
         );
       }
     });
 
-    test('y un guardado viejo con su cuaderno se lee igual', () async {
-      // Quien tenga anotadas constelaciones en el disco trae una lista `sky`
-      // que ya no significa nada. Se lee, se tira, y lo que importa —el valle—
-      // entra entero.
+    test('y ninguna se levanta de golpe', () async {
+      // Lo que costó piezas tiene que verse costar: antes de la última pieza
+      // no está terminada, y después sí.
       final s = await freshStore();
-      s.addHabit('Leer', 'lectura');
-      s.placePiece();
-      final saved = s.exportSave();
-      final viejo = saved.replaceFirst('{', '{"sky":["orion","cruz"],');
-      final other = await freshStore();
-      expect(other.importSave(viejo), isNull, reason: 'no lo pudo leer');
-      expect(other.habits.length, 2);
-      expect(other.exportSave().contains('sky'), isFalse);
+      final plan = TownPlan.of(s.character);
+      for (final l in landmarks.take(8)) {
+        var at = -1;
+        for (var n = 0; n <= 12000; n++) {
+          if (plan.built(l.id, n)) {
+            at = n;
+            break;
+          }
+        }
+        expect(at, greaterThan(0), reason: '${l.name}: no se construye nunca');
+        expect(plan.built(l.id, at - 1), isFalse, reason: l.name);
+        expect(plan.built(l.id, at + 500), isTrue, reason: l.name);
+      }
     });
   });
 
@@ -342,20 +369,6 @@ void main() {
       final s = await freshStore();
       expect(s.removeLastPiece(), isNull);
       expect(s.total, 0);
-    });
-
-    test('se lleva su leyenda', () async {
-      final s = await freshStore();
-      s.placePiece();
-      s.setLabel(0, 'lo que fuera');
-      expect(s.pieceAt(0)!.label, 'lo que fuera');
-      s.removeLastPiece();
-      s.placePiece();
-      expect(
-        s.pieceAt(0)!.hasLabel,
-        isFalse,
-        reason: 'volvió la leyenda vieja',
-      );
     });
 
     test('y queda quitada al volver a abrir', () async {
@@ -390,19 +403,25 @@ void main() {
       for (var i = 0; i < 14; i++) {
         a.placePiece();
       }
-      a.setLabel(3, 'Leí');
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
       final b = Store();
       await b.load();
       expect(b.total, a.total);
-      expect(b.pieceAt(3)!.label, 'Leí');
-      expect(b.labelled.length, 1);
+      // Al milisegundo, que es la resolución con la que se guarda.
+      expect(
+        b.pieceAt(3)!.placedAt.millisecondsSinceEpoch,
+        a.pieceAt(3)!.placedAt.millisecondsSinceEpoch,
+      );
     });
 
     test('a corrupt save starts clean instead of failing', () async {
+      // Sobre la clave de ahora, que es donde está lo que se guarda. Apuntaba
+      // a la del nombre viejo, y al irse el lector de aquello esta prueba
+      // habría pasado por no haber ningún guardado que leer — que es pasar
+      // sin probar nada.
       SharedPreferences.setMockInitialValues({
-        'flutter.la_muralla_state_v2': 'not json at all',
+        'flutter.pueblo_state_v1': 'not json at all',
       });
       final s = Store();
       await s.load();
@@ -544,13 +563,13 @@ void main() {
           placedAt: DateTime.now().subtract(const Duration(days: 20)),
         ),
       );
-      // Veinte días abandonado: está en el suelo.
-      expect(Store.integrityOf(s.habit), Pacing.minIntegrity);
+      // Veinte días sin venir: eso es estar fuera.
+      expect(s.isAway, isTrue);
 
       s.rest(s.habit, DateTime.now().add(const Duration(days: 7)));
       expect(s.habit.resting, isTrue);
       expect(Store.daysIdleOf(s.habit), 0);
-      expect(Store.integrityOf(s.habit), 1.0);
+      expect(s.isAway, isFalse);
     });
 
     test('poner una pieza despierta el pueblo', () async {
@@ -594,7 +613,8 @@ void main() {
           ),
         );
       }
-      expect(s.unlockProgress, Pacing.unlockDays);
+      expect(s.unlockGoal.have, 10);
+      expect(s.unlockGoal.need, 10);
       s.placePiece();
       expect(s.unlocked, isTrue);
       expect(s.canAddHabit, isTrue);
@@ -619,30 +639,130 @@ void main() {
       s.pieces.add(
         Piece(index: 0, placedAt: today.subtract(const Duration(days: 40))),
       );
-      expect(s.unlockProgress, 0);
+      expect(s.unlockGoal.have, 0);
       expect(s.unlocked, isTrue);
       expect(s.canAddHabit, isTrue);
     });
 
-    test('un valle que ya tenía varios pueblos entra abierto', () async {
-      // Lo que pediste: esto no es retrocompatible hacia atrás. Una copia
-      // guardada antes del candado, con más de un pueblo, los conserva todos y
-      // no se le pregunta nada.
+    test('un valle que ya tenía varios pueblos los conserva todos', () async {
+      // Una copia guardada antes del candado, con más de un pueblo, los
+      // conserva todos y no se le pregunta nada. El siguiente, eso sí, se
+      // gana como cualquier otro.
       SharedPreferences.setMockInitialValues({
         'pueblo_state_v1': jsonEncode({
           'v': 1,
           'a': 0,
           'h': [
-            {'id': 'h1', 'n': 'Leer', 's': 'libro', 'slot': 0, 'p': []},
-            {'id': 'h2', 'n': 'Correr', 's': 'carrera', 'slot': 1, 'p': []},
+            {'id': 'h1', 'n': 'Leer', 's': 'book', 'slot': 0, 'p': []},
+            {'id': 'h2', 'n': 'Correr', 's': 'run', 'slot': 1, 'p': []},
           ],
         }),
       });
       final s = Store();
       await s.load();
       expect(s.habits.length, 2);
-      expect(s.unlocked, isTrue);
+      expect(s.allowed, 2);
+      expect(s.canAddHabit, isFalse, reason: 'el tercero se gana');
+    });
+  });
+
+  group('el tercer pueblo, y los que siguen', () {
+    /// Diez días con pieza en los últimos catorce: lo que sostiene un hábito
+    /// de todos los días.
+    void sostener(Habit h) {
+      final today = dayStart(DateTime.now());
+      for (final offset in [0, 1, 2, 4, 5, 7, 8, 9, 11, 13]) {
+        h.pieces.add(
+          Piece(
+            index: h.pieces.length,
+            placedAt: today.subtract(Duration(days: 13 - offset, hours: -12)),
+          ),
+        );
+      }
+      h.pieces.sort((a, b) => a.placedAt.compareTo(b.placedAt));
+    }
+
+    test('ganar el segundo no abre todos los demás', () async {
+      final s = await freshStore();
+      sostener(s.habit);
+      s.placePiece();
       expect(s.canAddHabit, isTrue);
+      s.addHabit('Correr', 'run');
+      // Lo que pasaba: con el segundo ganado se podían fundar los seis.
+      expect(s.habits.length, 2);
+      expect(s.canAddHabit, isFalse, reason: 'el tercero se abrió solo');
+    });
+
+    test('sostener sólo uno de los dos no alcanza', () async {
+      final s = await freshStore();
+      sostener(s.habit);
+      s.placePiece();
+      s.addHabit('Correr', 'run');
+      // El primero sigue sostenido; el segundo, recién fundado, no.
+      s.select(0);
+      s.placePiece();
+      expect(s.canAddHabit, isFalse);
+      expect(s.unlockGoal.met, isFalse, reason: 'manda el que va peor');
+    });
+
+    test(
+      'el anillo cuenta a todos: uno dormido y llegado no lo llena',
+      () async {
+        // Lo que pasaba: mandaba el que duerme, que ya había llegado, y el
+        // anillo del más salía lleno con el otro a medio camino.
+        final s = await freshStore();
+        sostener(s.habit);
+        s.placePiece();
+        s.addHabit('Correr', 'run');
+        final hoy = dayStart(DateTime.now());
+        s.habits[0].rests.add(
+          Rest(hoy, hoy.add(const Duration(days: 4))).encode(),
+        );
+        expect(s.unlockGoals[0].$2.resting, isTrue);
+        expect(s.unlockProgress, lessThan(1.0));
+        // Y con los dos llegados, lleno aunque uno duerma.
+        sostener(s.habits[1]);
+        expect(s.unlockProgress, 1.0);
+        expect(s.unlockGoal.met, isFalse, reason: 'dormido no abre');
+      },
+    );
+
+    test(
+      'sostener los dos a la vez abre el tercero, y sólo el tercero',
+      () async {
+        final s = await freshStore();
+        sostener(s.habit);
+        s.placePiece();
+        s.addHabit('Correr', 'run');
+        sostener(s.habits[1]);
+        s.select(1);
+        s.placePiece();
+        expect(s.allowed, 3);
+        expect(s.canAddHabit, isTrue);
+        s.addHabit('Meditar', 'moon');
+        expect(s.canAddHabit, isFalse, reason: 'el cuarto pide los tres');
+      },
+    );
+
+    test('un pueblo ganado no se pierde por un mes malo', () async {
+      final s = await freshStore();
+      sostener(s.habit);
+      s.placePiece();
+      s.addHabit('Correr', 'run');
+      sostener(s.habits[1]);
+      s.select(1);
+      s.placePiece();
+      expect(s.canAddHabit, isTrue);
+      for (final h in s.habits) {
+        h.pieces.clear();
+      }
+      expect(s.unlockGoal.met, isFalse);
+      expect(s.canAddHabit, isTrue);
+      // Y se guarda: al volver a abrir la app sigue ganado.
+      await Future<void>.delayed(Duration.zero);
+      final again = Store();
+      await again.load();
+      expect(again.allowed, 3);
     });
   });
 
@@ -683,6 +803,36 @@ void main() {
       expect(s.adrift, isNotNull);
       s.rest(s.habit, DateTime.now().add(const Duration(days: 7)));
       expect(s.adrift, isNull);
+    });
+  });
+
+  group('el valle completo', () {
+    test('se celebra con la pieza que faltaba, y una sola vez', () async {
+      final s = await freshStore();
+      s.addHabit('Correr', 'run');
+      s.addHabit('Nadar', 'wave');
+      final hoy = DateTime.now();
+      expect(s.lay(s.habits[0], hoy).allToday, isFalse);
+      expect(s.lay(s.habits[1], hoy).allToday, isFalse);
+      expect(s.lay(s.habits[2], hoy).allToday, isTrue);
+      // Otra más el mismo día ya no completa nada.
+      expect(s.lay(s.habits[0], hoy).allToday, isFalse);
+    });
+
+    test('los dormidos no cuentan', () async {
+      final s = await freshStore();
+      s.addHabit('Correr', 'run');
+      s.addHabit('Nadar', 'wave');
+      s.rest(s.habits[2], DateTime.now().add(const Duration(days: 10)));
+      // Después de dormirlo: la pausa empieza en ese instante.
+      final hoy = DateTime.now();
+      s.lay(s.habits[0], hoy);
+      expect(s.lay(s.habits[1], hoy).allToday, isTrue);
+    });
+
+    test('con un solo pueblo no hay fiesta', () async {
+      final s = await freshStore();
+      expect(s.lay(s.habits[0], DateTime.now()).allToday, isFalse);
     });
   });
 }

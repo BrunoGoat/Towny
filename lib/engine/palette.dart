@@ -4,7 +4,7 @@ import 'dart:ui';
 import '../core/math3.dart';
 import 'season.dart';
 
-/// The look of La Muralla: stylised flat-shaded limestone under a big sky.
+/// The look of Towny: stylised flat-shaded limestone under a big sky.
 ///
 /// Colours are computed rather than sampled, so the whole scene moves with the
 /// real clock: the sun climbs and sets, the moon takes over, shadows swing
@@ -58,11 +58,19 @@ class Palette {
   /// It rises in the east at 06:00, is overhead around 13:00 and sets in the
   /// west at 20:00. This is what makes the shadows swing across the ground
   /// over the course of a day.
-  V3 get sunDir {
+  /// Cuánto de arco lleva el sol: cero al salir, pi al ponerse.
+  double get _arc {
     const rise = 6.0, set = 20.0;
-    final t = (hour - rise) / (set - rise); // 0 at sunrise, 1 at sunset
-    final a = t * math.pi;
-    final elev = math.sin(a) * 1.16 - 0.07;
+    return (hour - rise) / (set - rise) * math.pi;
+  }
+
+  V3 get sunDir {
+    final a = _arc;
+    // Cero justo en la salida y en la puesta, que son las que dice la
+    // estación. Tuvo un «− 0,07» que dejaba el sol bajo el horizonte media
+    // hora de más: en octubre en el sur, con el sol saliendo a las siete
+    // menos cuarto, la app seguía enseñando la luna a las siete y diez.
+    final elev = math.sin(a) * 1.09;
     final az = math.cos(a) * 1.25; // east -> west
     return V3(
       math.sin(az) * math.cos(elev),
@@ -71,14 +79,19 @@ class Palette {
     ).normalized;
   }
 
-  bool get isDaylight => sunDir.y > 0.02;
+  bool get isDaylight => sunDir.y > 0.0;
 
   /// How much of a day it is, from nought in the dark to one at noon.
   ///
   /// A number and not a yes-or-no, for everything that should change *through*
   /// dusk rather than at one instant during it. `isDaylight` flips in a single
   /// frame, and anything hung off it changes colour in that frame.
-  double get daylight => clampD(0.5 + sunDir.y * 2.2, 0.0, 1.0);
+  ///
+  /// Medida como antes de que el sol saliera a su hora: con el disco recién
+  /// asomado todavía es amanecer, y los colores del prado y de los montes se
+  /// ajustaron a mano contra esta cuenta.
+  double get daylight =>
+      clampD(0.5 + math.sin(math.sin(_arc) * 1.16 - 0.07) * 2.2, 0.0, 1.0);
 
   /// The moon rides the opposite arc, so there is still a direction to the
   /// light at night instead of flat ambience.
@@ -90,10 +103,6 @@ class Palette {
 
   /// The body actually lighting the scene right now.
   V3 get lightDir => isDaylight ? sunDir : moonDir;
-
-  /// How strongly the key light reads, 0..1. Low at the horizon.
-  double get lightStrength =>
-      isDaylight ? clampD(0.45 + sunDir.y * 0.9, 0.35, 1.0) : 0.42;
 
   static const _night = _PaletteSpec(
     skyTop: Color(0xFF090E1C),
@@ -237,8 +246,7 @@ class Palette {
     (24.0, _night),
   ];
 
-  /// Blends the cycle at [hourOfDay] and then weathers it by [integrity]
-  /// (1 = pristine, 0.12 = long abandoned).
+  /// Blends the cycle at [hourOfDay].
   ///
   /// La estación no le cambia los colores al ciclo: le cambia **a qué hora
   /// pasa cada cosa**. El ciclo de arriba está escrito para un día que
@@ -254,11 +262,7 @@ class Palette {
   /// la luz del amanecer, que es lo que se ve por la ventana— y la tarde se
   /// encoge. El sol sale de esta misma hora, así que la luz y el color no se
   /// pueden desacoplar aunque uno quiera.
-  factory Palette.forMoment(
-    double hourOfDay,
-    double integrity, {
-    Season season = Season.none,
-  }) {
+  factory Palette.forMoment(double hourOfDay, {Season season = Season.none}) {
     final h = _cycleHour(hourOfDay % 24.0, season);
     var lo = _cycle.first, hi = _cycle.last;
     for (var i = 0; i < _cycle.length - 1; i++) {
@@ -272,7 +276,7 @@ class Palette {
     final raw = span <= 0 ? 0.0 : (h - lo.$1) / span;
     // Ease the crossfade so dawn and dusk linger instead of snapping.
     final t = raw * raw * (3 - 2 * raw);
-    return _PaletteSpec.lerp(lo.$2, hi.$2, t).weathered(integrity, h, season);
+    return _PaletteSpec.lerp(lo.$2, hi.$2, t).at(h, season);
   }
 
   /// La hora del reloj, llevada al horario que supone el ciclo.
@@ -336,31 +340,23 @@ class _PaletteSpec {
         starAlpha: lerpD(a.starAlpha, b.starAlpha, t),
       );
 
-  /// Neglect drains the warmth out of everything and thickens the air.
-  Palette weathered(double integrity, double hour, Season season) {
-    final decay = 1.0 - integrity.clamp(0.0, 1.0);
-    const grim = Color(0xFF6D7367);
-    const grimSky = Color(0xFF8A8F92);
-    Color w(Color c, double amount) => Color.lerp(c, grim, decay * amount)!;
-    Color s(Color c, double amount) => Color.lerp(c, grimSky, decay * amount)!;
-    return Palette(
-      skyTop: s(skyTop, 0.45),
-      skyHorizon: s(skyHorizon, 0.52),
-      haze: s(haze, 0.58),
-      ground: w(ground, 0.40),
-      groundFar: w(groundFar, 0.48),
-      stone: w(stone, 0.45),
-      stoneWarm: w(stoneWarm, 0.50),
-      stoneCool: w(stoneCool, 0.35),
-      mortar: w(mortar, 0.30),
-      sun: s(sun, 0.5),
-      skyLight: s(skyLight, 0.40),
-      accent: accent,
-      ink: ink,
-      contrast: lerpD(contrast, 0.84, decay),
-      hour: hour,
-      season: season,
-      starAlpha: starAlpha * (1 - decay * 0.7),
-    );
-  }
+  Palette at(double hour, Season season) => Palette(
+    skyTop: skyTop,
+    skyHorizon: skyHorizon,
+    haze: haze,
+    ground: ground,
+    groundFar: groundFar,
+    stone: stone,
+    stoneWarm: stoneWarm,
+    stoneCool: stoneCool,
+    mortar: mortar,
+    sun: sun,
+    skyLight: skyLight,
+    accent: accent,
+    ink: ink,
+    contrast: contrast,
+    hour: hour,
+    season: season,
+    starAlpha: starAlpha,
+  );
 }

@@ -1,16 +1,19 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:la_muralla/core/math3.dart';
-import 'package:la_muralla/data/character.dart';
-import 'package:la_muralla/data/landmarks.dart';
-import 'package:la_muralla/engine/palette.dart';
-import 'package:la_muralla/engine/town.dart';
-import 'package:la_muralla/model/store.dart';
-import 'package:la_muralla/ui/choice_sheet.dart';
-import 'package:la_muralla/ui/style.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:towny/core/math3.dart';
+import 'package:towny/data/character.dart';
+import 'package:towny/data/landmarks.dart';
+import 'package:towny/engine/palette.dart';
+import 'package:towny/engine/town.dart';
+import 'package:towny/model/appearance.dart';
+import 'package:towny/model/store.dart';
+import 'package:towny/ui/choice_sheet.dart';
+import 'package:towny/ui/settings_sheet.dart';
+import 'package:towny/ui/style.dart';
 
 /// El plan de un pueblo cualquiera, siempre el mismo.
 TownPlan get _plan => TownPlan.of(TownCharacter.all.first);
@@ -142,20 +145,57 @@ void main() {
       }
     });
 
-    test('la que no sale es la primera de la vez siguiente', () {
-      // Elegir no es renunciar, es decidir el orden. Si al descartar una se
-      // perdiera, la elección costaría una obra y la app estaría cobrando por
-      // dejarte decidir.
-      final g = _grow(_piecesFor(4), pick: (o) => o.last);
-      expect(g.asks.length, greaterThanOrEqualTo(2));
+    test('la que dejás puede volver a salir o no, y ésa es la gracia', () {
+      // La regla vieja era que la descartada encabezaba la pregunta siguiente,
+      // y con eso elegir no decidía nada: las dos se construían igual, una
+      // detrás de la otra, y lo único que cambiaba era el orden. Ahora las dos
+      // se sortean de entre las que le tocan pronto, así que dejar una es
+      // dejarla de verdad — puede volver, y puede que no.
+      final g = _grow(_piecesFor(10), pick: (o) => o.last);
+      expect(g.asks.length, greaterThanOrEqualTo(4));
+      var volvio = 0, no = 0;
       for (var i = 0; i + 1 < g.asks.length; i++) {
-        final descartada = g.asks[i].options.first;
+        if (g.asks[i + 1].options.contains(g.asks[i].options.first)) {
+          volvio++;
+        } else {
+          no++;
+        }
+      }
+      expect(
+        no,
+        greaterThan(0),
+        reason: 'la descartada volvió a salir **siempre**: no se sortea nada',
+      );
+      expect(
+        volvio,
+        greaterThan(0),
+        reason: 'la descartada no volvió a salir nunca: se está perdiendo',
+      );
+    });
+
+    test('pero no se pierde: sigue en el catálogo del pueblo', () {
+      // Lo que no puede pasar es que dejar una la borre. Dejando siempre la
+      // primera, todas las que se dejaron tienen que seguir estando —sin
+      // construir, y disponibles— al final del recorrido.
+      final plan = _plan;
+      final g = _grow(_piecesFor(10), pick: (o) => o.last);
+      final dejadas = {for (final a in g.asks) a.options.first}
+        ..removeAll(g.chronicle);
+      expect(dejadas, isNotEmpty);
+      final puestas = {
+        for (final id in g.chronicle)
+          if (!id.startsWith(TownPlan.kindMark)) id,
+      };
+      for (final id in dejadas) {
         expect(
-          g.asks[i + 1].options.first,
-          descartada,
-          reason:
-              'se descartó «$descartada» en la pregunta $i y no volvió a '
-              'ofrecerse la primera en la siguiente',
+          plan.order.contains(id),
+          isTrue,
+          reason: '«$id» se cayó del orden del pueblo',
+        );
+        expect(
+          puestas.contains(id),
+          isFalse,
+          reason: '«$id» se dejó y aun así se construyó',
         );
       }
     });
@@ -175,19 +215,36 @@ void main() {
       }
     });
 
-    test('y si nunca se la elige, sigue en la lista para siempre', () {
-      // Contestando siempre la segunda, la primera se aplaza indefinidamente:
-      // cada vez vuelve a salir la primera y cada vez se la vuelve a saltar.
-      // No es un fallo, es lo que se pidió — y lo que importa es que no se
-      // pierde: sigue ahí, la próxima vez que se conteste al revés.
-      final g = _grow(_piecesFor(6), pick: (o) => o.last);
-      final aplazada = g.asks.first.options.first;
-      expect(g.chronicle.contains(aplazada), isFalse);
+    test('y una que se deja una y otra vez vuelve a ofrecerse', () {
+      // No se pierde por dejarla, aunque no salga en la pregunta siguiente:
+      // mientras no se construya sigue en la ventana de las que le tocan
+      // pronto, y de ahí se sortea otra vez.
+      final g = _grow(_piecesFor(12), pick: (o) => o.last);
+      final tomadas = {for (final a in g.asks) a.taken};
+      final veces = <String, int>{};
+      for (final a in g.asks) {
+        for (final id in a.options) {
+          veces.update(id, (n) => n + 1, ifAbsent: () => 1);
+        }
+      }
+      // Alguna que se ofreció más de una vez y nunca se eligió. Que exista es
+      // la prueba: se dejó, no salió a la siguiente, y aun así volvió.
+      final porfiadas = [
+        for (final e in veces.entries)
+          if (e.value > 1 && !tomadas.contains(e.key)) e.key,
+      ];
       expect(
-        g.asks.last.options,
-        contains(aplazada),
-        reason: '«$aplazada» dejó de ofrecerse: se perdió del catálogo',
+        porfiadas,
+        isNotEmpty,
+        reason: 'ninguna obra dejada volvió a ofrecerse: se pierden',
       );
+      for (final id in porfiadas) {
+        expect(
+          g.chronicle.contains(id),
+          isFalse,
+          reason: '«$id» no se eligió nunca y se construyó igual',
+        );
+      }
     });
 
     test('no contestar levanta exactamente el pueblo de antes', () {
@@ -196,19 +253,9 @@ void main() {
       // opción es justo la que el plan daba solo.
       final plan = _plan;
       final g = _grow(600);
-      for (final a in g.asks) {
-        final used = {
-          for (final id in a.before)
-            if (!id.startsWith(TownPlan.kindMark)) id,
-        };
-        expect(
-          a.taken,
-          plan.landmarkFor(0, used),
-          reason: 'con ${a.at} piezas no eligió lo que salía solo',
-        );
-      }
-      // Y la crónica entera es, obra por obra, la que el plan levantaba solo
-      // antes de que hubiera nada que preguntar.
+      // Contestar la primera de las dos es lo mismo que no contestar: la
+      // crónica entera tiene que salir, obra por obra, igual que la que el
+      // plan levanta solo.
       final solo = [
         for (final w in plan.walk(const []).take(g.chronicle.length)) w.id,
       ];
@@ -364,79 +411,290 @@ void main() {
     });
   });
 
-  group('la hoja', () {
-    /// La hoja, montada con dos obras cualquiera.
-    Future<({List<String> picked, List<int> left})> pump(
-      WidgetTester tester,
-    ) async {
-      final picked = <String>[];
-      // Lista y no contador: un registro guarda el valor del momento en que se
-      // arma, así que un `int` se quedaría en cero para siempre por mucho que
-      // la hoja lo subiera después.
-      final left = <int>[];
+  group('el botón de ajustes que la enseña', () {
+    /// Abre los ajustes de verdad y busca la fila.
+    Future<Store> abrirAjustes(WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await Appearance.instance.load();
+      final store = Store();
+      await store.load();
+      store.renameHabit(0, name: 'Leer', symbol: 'book');
+      store.debugFill(120);
+      // **Y con el pueblo justo en una pregunta de verdad.** Si no, contestar
+      // en la tarjeta de mentira no escribiría nada ni siendo de verdad
+      // —`chooseWork` se va sin hacer nada cuando nadie está preguntando— y el
+      // test de abajo pasaría por el motivo equivocado.
+      while (store.plan.choiceFor(store.habit.total, store.habit.chronicle) ==
+              null &&
+          store.habit.total < 900) {
+        store.debugFill(1);
+      }
+      expect(
+        store.plan.choiceFor(store.habit.total, store.habit.chronicle),
+        isNotNull,
+        reason: 'no se encontró una pieza en la que el pueblo pregunte',
+      );
       await tester.binding.setSurfaceSize(const Size(393, 820));
       addTearDown(() => tester.binding.setSurfaceSize(null));
+      // Los ajustes se abren como hoja, que es como se abren en la app: la
+      // fila cierra la hoja antes de enseñar la tarjeta, y eso sólo funciona
+      // si la hoja es una ruta de verdad.
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: ChoiceSheet(
-              options: [
-                landmarks.firstWhere((l) => l.id == 'acueducto'),
-                landmarks.firstWhere((l) => l.id == 'puente'),
-              ],
-              place: TownCharacter.all.first,
-              theme: UiTheme(Palette.forMoment(11, 1.0)),
-              onPick: (m) => picked.add(m.id),
-              onLeave: () => left.add(1),
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  backgroundColor: Colors.transparent,
+                  isScrollControlled: true,
+                  builder: (_) => SettingsSheet(
+                    store: store,
+                    theme: UiTheme(Palette.forMoment(11)),
+                  ),
+                ),
+                child: const Text('ajustes'),
+              ),
             ),
           ),
         ),
       );
+      await tester.tap(find.text('ajustes'));
       await tester.pumpAndSettle();
-      return (picked: picked, left: left);
+      // La fila está en la hoja de desarrollo, que sólo existe en el
+      // teléfono donde se puso el código del pie de los ajustes. Sin él, no
+      // hay fila.
+      expect(find.text('Desarrollo'), findsNothing);
+      final codigo = find.byType(TextField);
+      await tester.scrollUntilVisible(codigo, 120);
+      await tester.enterText(codigo, '1222');
+      await tester.pumpAndSettle();
+      expect(find.text('Desarrollo'), findsNothing);
+      await tester.enterText(codigo, '1221');
+      await tester.pumpAndSettle();
+      // Con el bueno, el campo se va y la fila sale arriba de todo.
+      expect(find.byType(TextField), findsNothing);
+      final dev = find.text('Desarrollo');
+      await tester.scrollUntilVisible(dev, -120);
+      await tester.pumpAndSettle();
+      await tester.tap(dev);
+      await tester.pumpAndSettle();
+      // Las secciones llegan cerradas, y se abren de a una.
+      expect(find.text('Modo rápido'), findsNothing);
+      await tester.tap(find.text('PIEZAS Y PUEBLOS'));
+      await tester.pumpAndSettle();
+      expect(find.text('Modo rápido'), findsOneWidget);
+      final mirar = find.text('PARA MIRAR');
+      await tester.scrollUntilVisible(mirar, 120);
+      // Entero a la vista: asomando por el borde, el toque caía fuera.
+      await tester.ensureVisible(mirar);
+      await tester.pumpAndSettle();
+      await tester.tap(mirar);
+      await tester.pumpAndSettle();
+      expect(find.text('Modo rápido'), findsNothing);
+      return store;
     }
 
-    testWidgets('no se puede confirmar sin haber elegido', (tester) async {
-      // La hoja no llega con una respuesta ya puesta: las dos obras empiezan
-      // iguales y el botón no hace nada hasta que se señala una.
-      final r = await pump(tester);
-      final boton = tester.widget<FilledButton>(find.byType(FilledButton));
-      expect(boton.onPressed, isNull);
-      await tester.tap(find.byType(FilledButton));
+    /// Abre al maestro preguntando, de prueba. Su pantalla no se queda
+    /// nunca quieta —él respira y el viento sopla—, así que se avanza el
+    /// reloj a mano en vez de esperar a que todo se calme.
+    Future<void> abrirMaestro(WidgetTester tester) async {
+      final fila = find.text('Ver al constructor preguntando');
+      await tester.scrollUntilVisible(fila, 120);
+      await tester.ensureVisible(fila);
       await tester.pumpAndSettle();
-      expect(r.picked, isEmpty);
+      await tester.tap(fila);
+      for (var k = 0; k < 12; k++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    testWidgets('enseña al constructor sin que lo pida el pueblo', (
+      tester,
+    ) async {
+      // La pregunta sale sola una vez cada varias semanas: sin esto, para
+      // mirarla hay que esperar a que el pueblo la pida.
+      await abrirAjustes(tester);
+      await abrirMaestro(tester);
+      expect(find.text('EL CONSTRUCTOR'), findsOneWidget);
+      expect(
+        find.textContaining('Junté materiales otra vez', findRichText: true),
+        findsWidgets,
+      );
     });
 
-    testWidgets('elegir una y confirmar la devuelve', (tester) async {
-      final r = await pump(tester);
-      await tester.tap(find.text('Puente de piedra'));
+    testWidgets('y contestar ahí no le toca el pueblo a nadie', (tester) async {
+      // **Lo que importa de este botón.** Una herramienta para mirar que
+      // además toca lo que mira no sirve para mirar: contestar aquí no puede
+      // empezar ninguna obra, ni gastar la pregunta de verdad, ni escribir una
+      // línea en la crónica.
+      final store = await abrirAjustes(tester);
+      final antes = [...store.habit.chronicle];
+      final piezas = store.habit.pieces.length;
+      await abrirMaestro(tester);
+
+      // Hasta que pregunta, las obras no se pueden tocar: se pasa el globo.
+      await tester.tap(
+        find
+            .textContaining('Junté materiales otra vez', findRichText: true)
+            .first,
+      );
+      for (var k = 0; k < 12; k++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      // Elegir una, que es el camino que sí escribe cuando la pregunta es de
+      // verdad. Se toca el retrato porque los nombres de las dos obras salen
+      // al azar del catálogo y no se saben de antemano.
+      final retrato = find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is WorkPortrait,
+      );
+      await tester.tap(retrato.first);
+      for (var k = 0; k < 30; k++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('EL CONSTRUCTOR'), findsNothing);
+
+      expect(store.habit.chronicle, antes);
+      expect(store.habit.pieces.length, piezas);
+    });
+  });
+
+  group('la hoja', () {
+    /// La hoja, montada con dos obras cualquiera y abierta como la abre la
+    /// app: encima de todo, en su propia ruta. Abierta a mano dentro de un
+    /// `Scaffold` no valdría, porque elegir cierra la tarjeta y no habría
+    /// ruta que cerrar.
+    Future<List<String>> pump(WidgetTester tester, {Size? size}) async {
+      final picked = <String>[];
+      await tester.binding.setSurfaceSize(size ?? const Size(393, 820));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      // **El contexto, por encima del `Scaffold`.** No es un detalle del
+      // andamio: `showDialog` se lleva a la ruta nueva los temas heredados
+      // del contexto desde el que se la abre, y `DefaultTextStyle` es uno de
+      // ellos. Abierta desde dentro del `Scaffold` la tarjeta hereda la
+      // tipografía del `Material` que el `Scaffold` pone debajo y **el fallo
+      // no se reproduce**; la app la abre desde el contexto de la pantalla,
+      // que está por encima, y ahí no hay ninguna.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => ChoiceSheet(
+                    options: [
+                      landmarks.firstWhere((l) => l.id == 'catedral'),
+                      landmarks.firstWhere((l) => l.id == 'coso'),
+                    ],
+                    place: TownCharacter.all.first,
+                    theme: UiTheme(Palette.forMoment(11)),
+                    onPick: (m) => picked.add(m.id),
+                  ),
+                ),
+                child: const Text('preguntar'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('preguntar'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(FilledButton));
+      return picked;
+    }
+
+    testWidgets('tocar una obra es elegirla, y ahí se acaba', (tester) async {
+      // Había un paso más: señalar una y después confirmar en un renglón de
+      // abajo. Señalar y decir que sí es decir dos veces lo mismo cuando lo
+      // que se elige son dos cosas dibujadas.
+      final picked = await pump(tester);
+      await tester.tap(find.text('Coso y graderío'));
       await tester.pumpAndSettle();
-      expect(r.picked, ['puente']);
+      expect(picked, ['coso']);
+      expect(find.text('¿Qué construir?'), findsNothing);
     });
 
-    testWidgets('«que decidan ellos» decide, no aplaza', (tester) async {
-      // Si cerrar no escribiera nada, la crónica se quedaría un hueco corta
-      // hasta la pieza siguiente, y en ese hueco una actualización del
-      // catálogo podría cambiar la obra que está a punto de empezar.
-      final r = await pump(tester);
-      await tester.tap(find.text('Que decidan ellos'));
-      await tester.pumpAndSettle();
-      expect(r.picked, isEmpty);
-      expect(r.left.length, 1);
+    testWidgets('el título entra en un renglón hasta en el móvil más '
+        'estrecho', (tester) async {
+      // «¿Qué levantamos ahora?» partía en dos, y dos renglones de título
+      // encima de dos dibujos ocupan el sitio de los dibujos.
+      await pump(tester, size: const Size(320, 700));
+      final p = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.text('¿Qué construir?'),
+          matching: find.byType(RichText),
+        ),
+      );
+      expect(p.didExceedMaxLines, isFalse, reason: 'el título se cortó');
+      expect(p.size.height, lessThan(34), reason: '${p.size.height}px de alto');
+    });
+
+    testWidgets('se escribe con la letra de la app y sin subrayar', (
+      tester,
+    ) async {
+      // **El fallo que se vio en el teléfono.** Una tarjeta abierta con
+      // `showDialog` cuelga del pasillo de rutas, fuera del `Scaffold`, y
+      // arriba del todo no hay ningún `Material` del que heredar tipografía.
+      // Flutter entonces escribe con su letra de emergencia: monoespaciada y
+      // subrayada en amarillo doble. Salía así la tarjeta entera.
+      await pump(tester);
+      final malas = <String>[];
+      for (final e in find.byType(RichText).evaluate()) {
+        final style = (e.widget as RichText).text.style;
+        if (style == null) continue;
+        final texto = (e.widget as RichText).text.toPlainText();
+        if (style.decoration == TextDecoration.underline) {
+          malas.add('«$texto» subrayado');
+        }
+        if (style.fontFamily == 'monospace') {
+          malas.add('«$texto» en monoespaciada');
+        }
+      }
+      expect(malas, isEmpty, reason: malas.join(', '));
     });
 
     testWidgets('las dos obras salen con su nombre y su precio', (
       tester,
     ) async {
       await pump(tester);
-      expect(find.text('Acueducto'), findsOneWidget);
-      expect(find.text('Puente de piedra'), findsOneWidget);
-      for (final id in ['acueducto', 'puente']) {
+      expect(find.text('Catedral'), findsOneWidget);
+      expect(find.text('Coso y graderío'), findsOneWidget);
+      for (final id in ['catedral', 'coso']) {
         final m = landmarks.firstWhere((l) => l.id == id);
         expect(find.text('${m.cost}'), findsWidgets, reason: id);
       }
+    });
+
+    testWidgets('el dibujo manda sobre lo escrito', (tester) async {
+      // Lo que se está decidiendo es qué quiere uno ver en su valle, y eso se
+      // decide mirando: si el retrato no es con diferencia lo más grande de
+      // la columna, la tarjeta vuelve a ser una lista con una miniatura al
+      // lado, que es de donde venía.
+      //
+      // El listón está en el 45% y no en la mitad por la letra de las
+      // pruebas: aquí cada letra es un cuadrado del alto de la línea, así que
+      // un párrafo mide casi el doble de renglones que en un teléfono. Con
+      // una letra de verdad esto pasa del sesenta por ciento; con una
+      // miniatura de ochenta y dos píxeles —lo que había antes— daría
+      // veinticinco.
+      await pump(tester);
+      final retrato = find
+          .byWidgetPredicate(
+            (w) => w is CustomPaint && w.painter is WorkPortrait,
+          )
+          .first;
+      final alto = tester.getSize(retrato).height;
+      final columna = tester
+          .getSize(
+            find
+                .ancestor(
+                  of: find.text('Catedral'),
+                  matching: find.byType(Column),
+                )
+                .first,
+          )
+          .height;
+      expect(alto, greaterThan(columna * 0.45), reason: '$alto de $columna');
     });
   });
 
@@ -533,11 +791,19 @@ void main() {
       expect(otros, isNot(iguales));
     });
 
-    test('pero se pregunta poco: es una decisión, no un trámite', () {
-      // Una app de un solo botón no puede estar preguntando cada semana. Con
-      // seiscientas piezas —más de un año a una diaria— son un puñado.
-      final asks = _grow(600).asks;
-      expect(asks.length, inInclusiveRange(4, 12), reason: '${asks.length}');
+    test('y se pregunta por cada obra, chica o grande', () {
+      // Ninguna obra del catálogo se empieza sin que se elija entre dos: un
+      // colmenar tampoco. Cada hito de la crónica es una pregunta contestada.
+      final g = _grow(600);
+      final hitos = [
+        for (final id in g.chronicle)
+          if (TownPlan.landmarkOf(id) != null) id,
+      ];
+      expect(g.asks.length, hitos.length);
+      expect(g.asks.map((a) => a.taken).toList(), hitos);
+      for (final a in g.asks) {
+        expect(a.options.length, 2);
+      }
     });
   });
 }

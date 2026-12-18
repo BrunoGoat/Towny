@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../core/math3.dart';
 import '../engine/board_plan.dart';
 import '../model/appearance.dart';
 import '../model/notice.dart';
@@ -26,34 +27,17 @@ import 'note_font.dart';
 /// el titular espaciado con su raya debajo, y tinta parda.
 class PaperInk {
   PaperInk(this.notice, {NoteFont? font, double? scale})
-    : font = _resolve(
-        notice,
-        font ??
-            NoteFont.porNombre(switch (notice.kind) {
-              NoticeKind.pueblo => Appearance.villageFont,
-              // La tuya siempre la misma, y no una de las de «varias manos»:
-              // todo lo que clavás lo escribe la misma persona, que sos vos.
-              NoticeKind.mine => NoteFont.rotulador.name,
-              _ => Appearance.noteFont,
-            }) ??
-            NoteFont.sistema,
-      ),
-      scale =
-          scale ??
-          (notice.kind == NoticeKind.pueblo
-              ? Appearance.villageScale
-              : Appearance.noteScale) {
+    : font =
+          font ??
+          NoteFont.porNombre(switch (notice.kind) {
+            // Todo lo que clavás lo escribe la misma persona, que sos vos.
+            NoticeKind.mine => NoteFont.rotulador.name,
+            _ => Appearance.noteFont,
+          }) ??
+          NoteFont.sistema,
+      scale = scale ?? Appearance.noteScale {
     _lay();
   }
-
-  /// «Varias manos» no es una letra: es que a cada papel le toque la suya.
-  ///
-  /// Un tablón de plaza lo escriben veinte vecinos, y con una sola letra para
-  /// todo se lee como veinte copias de la misma nota. La mano sale del nombre
-  /// del papel, igual que su hueco y su inclinación, así que la de la cabra
-  /// está siempre escrita por la misma persona.
-  static NoteFont _resolve(Notice n, NoteFont pedida) =>
-      pedida == NoteFont.varias ? NoteFont.handFor(n) : pedida;
 
   final Notice notice;
 
@@ -63,20 +47,17 @@ class PaperInk {
   final NoteFont font;
   final double scale;
 
-  /// Un bando del pueblo se lee de corrido y no como un titular con su
-  /// remate.
+  /// Una nota tuya se lee de corrido y no como un titular con su remate.
   ///
-  /// «Se perdió una cabra» y «atiende por Nube» no son una afirmación y su
-  /// prueba: son una sola frase que alguien escribió en un papel y partió en
-  /// dos porque cabía mejor. Las notas del tablón sí son lo otro —lo que el
-  /// pueblo dice de vos, y debajo las cuentas de las que lo sacó— y ahí la
-  /// raya separa dos cosas que de verdad son distintas.
-  ///
-  /// Y una nota tuya también: «comprar cal» no es una afirmación con su
-  /// prueba debajo. Lo que va en el sitio de las cuentas es desde cuándo está
+  /// Las notas del tablón son lo que el pueblo dice de vos, y debajo las
+  /// cuentas de las que lo sacó: ahí la raya separa dos cosas que de verdad
+  /// son distintas. «Comprar cal» no es una afirmación con su prueba debajo. Lo que va en el sitio de las cuentas es desde cuándo está
   /// clavada, que se lee al descolgarla y no desde el tablón.
-  bool get corrido =>
-      notice.kind == NoticeKind.pueblo || notice.kind == NoticeKind.mine;
+  ///
+  /// Salvo que le hayas escrito un renglón debajo: entonces tiene titular y
+  /// algo más, y se escribe como las otras. Ésas llevan el día en
+  /// [Notice.more] — ver `myNotices`.
+  bool get corrido => notice.kind == NoticeKind.mine && notice.more == null;
 
   /// El rectángulo en el que se maqueta. Su proporción es la de la hoja
   /// ([BoardPlan.paperW] contra [BoardPlan.paperH]), o el texto saldría
@@ -86,13 +67,18 @@ class PaperInk {
 
   /// Cómo se maqueta, en un solo sitio.
   ///
-  /// Público porque hay un test que mide si a los cientos de bandos escritos a
-  /// mano les cabe lo que dicen, y para que esa medida signifique algo tiene
-  /// que hacerse con estos números y no con unos parecidos. Un bando que no
-  /// cabe sale recortado con puntos suspensivos, y con un catálogo que crece a
-  /// mano no hay manera de verlo a ojo.
+  /// Público porque hay un test que mide si a las notas escritas a mano les
+  /// cabe lo que dicen, y para que esa medida signifique algo tiene que
+  /// hacerse con estos números y no con unos parecidos. Una nota que no cabe
+  /// sale recortada con puntos suspensivos.
   static const double saidSize = 15.5, becauseSize = 10.5;
-  static const int saidLines = 4, becauseLines = 4;
+  static const int saidLines = 4;
+
+  /// Los renglones de debajo del titular. Eran cuatro, y una nota que pedía
+  /// cinco no se partía en cinco: se encogía entera hasta que la frase
+  /// entrara en cuatro, y salía a un cuarto de su tamaño con el papel medio
+  /// vacío. Lo que de verdad limita es el alto del papel.
+  static const int becauseLines = 10;
 
   /// Y el de corrido, que es todo el papel para una sola frase.
   static const double plainSize = 13, plainLines = 8;
@@ -109,10 +95,9 @@ class PaperInk {
   void _lay() {
     // Se maqueta, y si no entra se busca el tamaño más grande que sí entre.
     //
-    // Hace falta desde que la letra y el cuerpo los elige quien usa la app:
-    // una manuscrita de caja alta al máximo del deslizador puede pedir el
-    // triple de sitio que la de fábrica, y sin esto la mitad de los bandos
-    // saldrían cortados con puntos suspensivos. Un papel de un tablón se
+    // Una nota larga en una letra manuscrita puede pedir mucho más sitio
+    // que el que hay, y sin esto saldría cortada con puntos suspensivos. Un
+    // papel de un tablón se
     // escribe más chico cuando hay mucho que decir, que es exactamente esto.
     //
     // Se busca por mitades y no bajando a ojo. Bajar a ojo se pasa de largo
@@ -122,15 +107,26 @@ class PaperInk {
     // chico que a media altura. Buscando por mitades, el tamaño que sale es
     // siempre el mayor que cabe, así que subir el deslizador nunca puede
     // escribir más chico.
+    //
+    // Y no cabe de dos maneras, no de una: puede pasarse de alto, o puede
+    // pasarse de renglones y salir cortado con puntos suspensivos aunque sobre
+    // papel por abajo. Las dos son «no cabe». Mirando sólo el alto, un titular
+    // largo se recortaba y ahí se quedaba —el alto ya estaba bien, porque lo
+    // que no entraba estaba tirado— y eso es lo que le pasaba a la frase que
+    // escribe el usuario: «este pueblo es de alguien que entrena antes de que
+    // empiece el día» acababa en «…» con media hoja en blanco debajo.
     _layAt(1);
     shrunk = 1;
-    if (_alto <= textHeight) return;
+    if (_cabe) {
+      _grow();
+      return;
+    }
 
     var lo = 0.0, hi = 1.0;
     for (var i = 0; i < 8; i++) {
       final k = (lo + hi) / 2;
       _layAt(k);
-      if (_alto <= textHeight) {
+      if (_cabe) {
         lo = k;
       } else {
         hi = k;
@@ -141,6 +137,41 @@ class PaperInk {
     _layAt(lo);
     shrunk = lo;
   }
+
+  /// **Y si sobra papel, se escribe más grande.** Una nota que es sólo texto
+  /// —sin gráfico debajo— y corta dejaba media hoja en blanco con la letra
+  /// enana arriba: la de bienvenida del tablón, la del plan. Un cartel de
+  /// plaza se escribe del tamaño del papel. Se busca igual que al encoger,
+  /// por mitades, hasta casi el doble.
+  ///
+  /// Sólo esas: una nota tuya ya se escribe de corrido con todo el papel, y una nota con gráfico necesita el sitio
+  /// para el gráfico.
+  void _grow() {
+    if (corrido || notice.bars.isNotEmpty) return;
+    var lo = 1.0, hi = maxGrow;
+    _layAt(hi);
+    if (_cabe) {
+      grown = hi;
+      return;
+    }
+    for (var i = 0; i < 8; i++) {
+      final k = (lo + hi) / 2;
+      _layAt(k);
+      if (_cabe) {
+        lo = k;
+      } else {
+        hi = k;
+      }
+    }
+    _layAt(lo);
+    grown = lo;
+  }
+
+  /// Hasta cuánto se agranda una nota de sólo texto que tiene sitio.
+  static const double maxGrow = 1.9;
+
+  /// Cuánto se agrandó: 1 es que se quedó como estaba.
+  double grown = 1;
 
   /// Cuánto hubo que encoger el texto para que entrara: 1 es que entró tal
   /// cual. Sirve para saber si el deslizador del tamaño todavía hace algo o si
@@ -166,9 +197,6 @@ class PaperInk {
       ? 0
       : chartGap + (notice.ticks.isEmpty ? chartHeight : chartWithTicks);
 
-  @visibleForTesting
-  double get usedHeight => _alto;
-
   /// El alto que le queda de verdad al gráfico al pintar.
   ///
   /// Cero es que no hay gráfico o que no cabe ninguno. Normalmente es lo que
@@ -188,6 +216,13 @@ class PaperInk {
 
   double get _alto =>
       _said.height + (corrido ? 0 : 13 + _because.height) + _chart;
+
+  /// Si lo maquetado ahora mismo entra en el papel: ni se pasa de alto ni se
+  /// queda ningún renglón fuera.
+  bool get _cabe =>
+      _alto <= textHeight &&
+      !_said.didExceedMaxLines &&
+      !_because.didExceedMaxLines;
 
   void _layAt(double k) {
     final ancho = textWidth;
@@ -249,11 +284,14 @@ class PaperInk {
     ellipsis: '…',
   )..layout(maxWidth: width);
 
+  /// El cuerpo de letra con que quedó el titular, y el del renglón de
+  /// debajo, en píxeles del rectángulo [box]: lo que usa la hoja en blanco
+  /// para escribir del mismo tamaño que la nota que después se clava.
+  double get saidFontSize => _said.text?.style?.fontSize ?? saidSize;
+  double get becauseFontSize => _because.text?.style?.fontSize ?? becauseSize;
+
   /// Si al papel no le cabe lo que lleva escrito, ni encogiéndolo.
-  bool get overflows =>
-      _said.didExceedMaxLines ||
-      _because.didExceedMaxLines ||
-      _alto > textHeight;
+  bool get overflows => !_cabe;
 
   /// Pinta la hoja. [detail] dice cuánto texto se gana a la distancia a la que
   /// está: de lejos una hoja es una mancha clara sobre madera, que es lo que es
@@ -347,9 +385,24 @@ class PaperInk {
       Paint()..color = BoardPlan.ink.withValues(alpha: 0.2),
     );
     if (!rotula) return;
+    // Cada rótulo, centrado bajo su barra y con todo el sitio que le dejan
+    // libre los de al lado: con veinticuatro horas o un mes de días cada
+    // barra es un hilo, y un «18» o un «1/11» que tenía que caber en el ancho
+    // de una barra salía cortado en «1…», que no se entendía.
+    final paso = w + hueco;
     for (var i = 0; i < bars.length; i++) {
       final text = notice.ticks[i];
       if (text.isEmpty) continue;
+      var libre = 1;
+      for (var j = i + 1; j < bars.length && notice.ticks[j].isEmpty; j++) {
+        libre++;
+      }
+      var antes = 1;
+      for (var j = i - 1; j >= 0 && notice.ticks[j].isEmpty; j--) {
+        antes++;
+      }
+      final cabe =
+          paso * math.min(libre, antes).clamp(1, 6).toDouble() * 2 - hueco;
       final on =
           notice.mark >= 0 && i >= notice.mark && i < notice.mark + notice.span;
       final tp = TextPainter(
@@ -363,9 +416,13 @@ class PaperInk {
         ),
         textDirection: TextDirection.ltr,
         maxLines: 1,
-        ellipsis: '…',
-      )..layout(maxWidth: w * (bars.length > 8 ? 1.0 : 1.6));
-      tp.paint(canvas, Offset(i * (w + hueco) + (w - tp.width) / 2, h + 5));
+      )..layout(maxWidth: math.max(cabe, w * 1.6));
+      final x = clampD(
+        i * paso + (w - tp.width) / 2,
+        0,
+        math.max(0.0, size.width - tp.width),
+      );
+      tp.paint(canvas, Offset(x, h + 5));
     }
   }
 }

@@ -25,19 +25,26 @@ Map<String, List<String>> _arbol() {
     if (f is! File || !f.path.endsWith('.dart')) continue;
     final dentro = <String>[];
     for (final l in f.readAsLinesSync()) {
-      final m = RegExp("^import\\s+'([^']+)'").firstMatch(l);
+      // Los `export` también, y las dos ramas de uno condicional —la del
+      // teléfono y la de la web—: las dos se usan, según dónde corra.
+      final m = RegExp("^(?:import|export)\\s+'([^']+)'").firstMatch(l);
       if (m == null) continue;
-      final to = m.group(1)!;
-      if (to.startsWith('dart:') ||
-          (to.startsWith('package:') &&
-              !to.startsWith('package:la_muralla/'))) {
-        continue;
+      final todos = [
+        m.group(1)!,
+        for (final c in RegExp("if \\([^)]*\\)\\s*'([^']+)'").allMatches(l))
+          c.group(1)!,
+      ];
+      for (final to in todos) {
+        if (to.startsWith('dart:') ||
+            (to.startsWith('package:') && !to.startsWith('package:towny/'))) {
+          continue;
+        }
+        dentro.add(
+          to.startsWith('package:towny/')
+              ? 'lib/${to.substring('package:towny/'.length)}'
+              : _normalize('${File(f.path).parent.path}/$to'),
+        );
       }
-      dentro.add(
-        to.startsWith('package:la_muralla/')
-            ? 'lib/${to.substring('package:la_muralla/'.length)}'
-            : _normalize('${File(f.path).parent.path}/$to'),
-      );
     }
     out[f.path] = dentro;
   }
@@ -69,8 +76,15 @@ void main() {
         if (!visto.add(p)) continue;
         pila.addAll(arbol[p] ?? const []);
       }
-      final huerfanos = arbol.keys.where((p) => !visto.contains(p)).toList()
-        ..sort();
+      // Menos `lib/sync/`, que está a propósito sin enchufar: es lo que hará
+      // falta el día que se conecte Supabase, y lo prueba `sync_test.dart`.
+      // Ver PENDIENTES.md. Cuando se conecte, esta excepción sobra.
+      final huerfanos =
+          arbol.keys
+              .where((p) => !visto.contains(p))
+              .where((p) => !p.startsWith('lib/sync/'))
+              .toList()
+            ..sort();
       expect(
         huerfanos,
         isEmpty,

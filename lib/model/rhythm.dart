@@ -11,6 +11,8 @@
 /// va toda la app, y es lo que sustituyó a la racha.
 library;
 
+import 'dart:math' as math;
+
 import 'habit.dart';
 import 'piece.dart';
 
@@ -32,6 +34,19 @@ List<DateTime> daysOf(Habit h) {
   }
   final list = set.values.toList()..sort();
   return list;
+}
+
+/// Desde qué día cuenta un hábito para su ritmo: el de su primera pieza.
+///
+/// No el día en que se fundó. Un hábito nuevo se funda casi siempre el día que
+/// se desbloquea, con las ganas de lo nuevo, y ese día o los siguientes muchas
+/// veces no tocaba: contarlos como días sin pieza era empezar con fallos que no
+/// lo eran. El hábito arranca de verdad con su primera pieza, y desde ahí se
+/// cuenta todo —lo que se lleva y lo que se afloja—. Sin piezas, nulo: todavía
+/// no cuenta nada.
+DateTime? countsFrom(Habit h) {
+  final dias = daysOf(h);
+  return dias.isEmpty ? null : dias.first;
 }
 
 /// Qué fue de un día del calendario.
@@ -57,15 +72,15 @@ List<Was> gridOf(Habit h, DateTime now) {
   final days = daysOf(h);
   if (days.isEmpty) return const [];
   final today = dayStart(now);
-  final edge = today.subtract(const Duration(days: lookBack));
+  final edge = shiftDays(today, -lookBack);
   final first = days.first.isAfter(edge) ? days.first : edge;
-  final span = today.difference(first).inDays;
+  final span = daysBetween(first, today);
   if (span < 0) return const [];
   final on = <int>{for (final d in days) dayKey(d)};
   return [
     for (var i = 0; i <= span; i++)
       () {
-        final d = first.add(Duration(days: i));
+        final d = shiftDays(first, i);
         // Una pieza puesta durante una pausa cuenta igual. Volver antes de
         // tiempo no es hacer trampa, es volver — y si el día tiene pieza, lo
         // último que la app tiene que hacer es no contarla.
@@ -88,9 +103,9 @@ List<int> gapsOf(Habit h) {
   for (var i = 1; i < days.length; i++) {
     var missed = 0;
     for (
-      var d = days[i - 1].add(const Duration(days: 1));
+      var d = shiftDays(days[i - 1], 1);
       d.isBefore(days[i]);
-      d = d.add(const Duration(days: 1))
+      d = shiftDays(d, 1)
     ) {
       if (!h.restedOn(d)) missed++;
     }
@@ -120,7 +135,7 @@ int? typicalReturn(Habit h) {
 /// hoy no. Esto dice lo que pasó de verdad, y admite imperfección, que es
 /// justamente lo que hace falta para medir algo sostenible.
 class Consistency {
-  const Consistency(this.done, this.of);
+  const Consistency(this.done, this.of, [int? span]) : span = span ?? of;
 
   /// Días con pieza.
   final int done;
@@ -129,13 +144,18 @@ class Consistency {
   /// anteriores al hábito, menos hoy si todavía está sin empezar.
   final int of;
 
+  /// Los días de calendario que contaban, sin llevarlos a ningún ritmo. Es lo
+  /// mismo que [of] para un hábito de todos los días.
+  final int span;
+
   double get rate => of <= 0 ? 0 : done / of;
 
   /// Con menos de dos semanas de las que hablar, no se habla.
   ///
   /// Una consistencia de «1 de 1» el primer día no es una medida de nada, y
-  /// esta app prefiere callarse a inventar.
-  bool get enough => of >= 14;
+  /// esta app prefiere callarse a inventar. Dos semanas de calendario y no
+  /// catorce días esperados: un hábito de los domingos no llegaría nunca.
+  bool get enough => span >= 14;
 
   static const int window = 30;
 }
@@ -145,23 +165,26 @@ class Consistency {
 /// Hoy no cuenta en contra mientras esté en blanco. El día no terminó, y
 /// descontar por él a las nueve de la mañana es exactamente el castigo que
 /// esto vino a quitar; en cuanto cae una pieza, cuenta.
-Consistency consistencyOf(Habit h, {DateTime? at}) {
+///
+/// Con [perWeek] se mide contra ese ritmo y no contra todos los días: lo
+/// esperado es la parte de los días que contaban que le toca a ese ritmo, y lo
+/// hecho no pasa de ahí. Tres días de cuatro para quien va tres veces por
+/// semana es todo, no la mitad de una semana.
+Consistency consistencyOf(Habit h, {DateTime? at, double perWeek = 7}) {
   final now = at ?? DateTime.now();
   final today = dayStart(now);
   final days = daysOf(h);
   if (days.isEmpty) return const Consistency(0, 0);
 
-  var from = today.subtract(const Duration(days: Consistency.window - 1));
-  // Ni antes de que existiera el hábito ni antes de su primera pieza: repartir
-  // tus piezas entre días en los que no había dónde ponerlas es inventarse
-  // fallos.
-  var born = dayStart(h.createdAt);
-  if (days.first.isBefore(born)) born = days.first;
+  var from = shiftDays(today, -(Consistency.window - 1));
+  // Desde su primera pieza ([countsFrom]): repartir tus piezas entre días en
+  // los que el hábito todavía no había arrancado es inventarse fallos.
+  final born = days.first;
   if (born.isAfter(from)) from = born;
 
   final on = <int>{for (final d in days) dayKey(d)};
   var done = 0, counted = 0;
-  for (var d = from; !d.isAfter(today); d = d.add(const Duration(days: 1))) {
+  for (var d = from; !d.isAfter(today); d = shiftDays(d, 1)) {
     final hecho = on.contains(dayKey(d));
     if (hecho) {
       done++;
@@ -172,16 +195,18 @@ Consistency consistencyOf(Habit h, {DateTime? at}) {
     if (d == today) continue;
     counted++;
   }
-  return Consistency(done, counted);
+  if (perWeek >= 7) return Consistency(done, counted);
+  final of = math.max(1, (counted * perWeek / 7).round());
+  return Consistency(math.min(done, of), of, counted);
 }
 
 /// Un día por barra, de [from] a [today], contra el día más cargado.
 List<double> dailyOf(Habit h, DateTime from, DateTime today) {
-  final span = today.difference(from).inDays;
+  final span = daysBetween(from, today);
   if (span < 0) return const [];
   final counts = List<double>.filled(span + 1, 0);
   for (final p in h.pieces) {
-    final at = dayStart(p.placedAt).difference(from).inDays;
+    final at = daysBetween(from, p.placedAt);
     if (at >= 0 && at <= span) counts[at] += 1;
   }
   var top = 1.0;
@@ -196,7 +221,7 @@ List<double> weeksOf(Habit h, DateTime now, int n) {
   final counts = List<double>.filled(n, 0);
   final today = dayStart(now);
   for (final p in h.pieces) {
-    final back = today.difference(dayStart(p.placedAt)).inDays;
+    final back = daysBetween(p.placedAt, today);
     if (back < 0) continue;
     final week = back ~/ 7;
     if (week < n) counts[n - 1 - week] += 1;

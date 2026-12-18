@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import '../core/math3.dart';
 import '../core/rng.dart';
+import 'landscape.dart';
 import 'palette.dart';
 import 'season.dart';
 import 'solid.dart';
@@ -61,30 +62,10 @@ import 'solid.dart';
 /// Blended by how much of a day it is rather than by whether the sun is up,
 /// because the second of those changes colour in a single frame.
 Color meadowTone(Palette pal) {
-  final day = pal.daylight;
-  // El verde de siempre, sin año: el año entra una sola vez, más abajo.
-  // Entrando aquí también, se aplicaba dos veces —una con el peso de la
-  // mezcla y otra entera— y el otoño salía rojo ladrillo en vez de ocre.
-  final green = Color.lerp(
-    const Color(0xFF204D53),
-    grassOfYear(Season.none),
-    day,
-  )!;
-  var prado = Color.lerp(pal.ground, green, 0.32 + 0.115 * day)!;
-  // El año otra vez, ahora sobre la mezcla ya hecha.
-  //
-  // Hace falta las dos veces. El verde entra en la mezcla pesando poco menos
-  // de la mitad —el resto es el tono del suelo de esa hora, que no sabe nada
-  // del año—, así que teñir sólo el verde dejaba septiembre y junio casi del
-  // mismo color.
-  //
-  // Pero **multiplicando y no mezclando**. Mezclar con el verde de la
-  // estación es mezclar con un color de mediodía: a las dos de la mañana el
-  // prado se aclaraba un tercio hacia un verde de mediodía y la noche dejaba
-  // de ser noche. Multiplicar por lo que la estación le hizo al verde mueve
-  // el tono y deja la luz en paz — y con el año apagado la razón es uno y
-  // esto no hace absolutamente nada, que es la otra mitad de por qué así.
-  prado = tintedLike(prado, grassOfYear(Season.none), grassOfYear(pal.season));
+  // El verde de siempre, sin año: el año entra una sola vez, dentro.
+  // Entrando dos, se aplicaba doble —una con el peso de la mezcla y otra
+  // entera— y el otoño salía rojo ladrillo en vez de ocre.
+  final prado = meadowUnderSnow(pal);
   // Y encima, la nieve. Va después de todo lo demás porque tapa: un prado
   // nevado no es un prado de otro color, es un prado que no se ve.
   //
@@ -92,14 +73,79 @@ Color meadowTone(Palette pal) {
   // que hay claro en un paisaje oscuro—. El tono ya sigue a la luz de la
   // hora, así que de noche sale azulada sola.
   //
-  // Y no la misma nieve que los tejados, sino algo más apagada: un prado
+  // Y no la misma nieve que los tejados, sino un punto más apagada: un prado
   // nevado se mira de canto y un tejado de frente, así que el prado devuelve
   // menos luz. Con la misma de los dos, el suelo salía exactamente del gris
   // de la bruma y el horizonte desaparecía — el valle entero era una sola
   // mancha pálida sin línea que separase la tierra del cielo.
-  final manto = Color.lerp(snowTone(pal), pal.ground, 0.22)!;
-  return Color.lerp(prado, manto, pal.season.snow * 0.66)!;
+  //
+  // Era un 22% hacia el suelo, y de ahí salía una nieve gris. Lo que separa
+  // la tierra del cielo no hace falta que sea medio tono de gris: con el 10%
+  // el horizonte sigue leyéndose —el cielo de un día de nieve es más oscuro
+  // que la nieve, no más claro— y lo de abajo por fin parece nieve.
+  //
+  // Y tapando casi todo. Con tres cuartos de nieve y un cuarto de prado el
+  // manto salía gris sucio —un prado verde con un velo encima, no un campo
+  // nevado— y lo que hace que el valle parezca invierno es que el blanco sea
+  // blanco. Lo que rompe la sábana son las matas y los ventisqueros
+  // ([Backdrop.drawTufts]), no un gris parejo.
+  final manto = Color.lerp(snowTone(pal), pal.ground, 0.06)!;
+  return Color.lerp(prado, manto, snowCover(pal.season) * 0.92)!;
 }
+
+/// Cuánto del prado tapa la nieve, de cero a uno.
+///
+/// Sube más rápido que [Season.snow]: en cuanto la nieve cuaja, el campo es
+/// blanco, y lo que dice que todavía es poca son los claros
+/// ([Backdrop.drawTufts]), que entonces son más. Con el manto a la par de la
+/// nieve, las semanas en que llega y se va el valle entero era de un gris
+/// barroso —ni prado ni nieve—, que es justo lo que no hace la nieve: se
+/// posa a parches blancos, no en un velo parejo.
+double snowCover(Season s) => smoothstep(0.08, 0.20, s.snow);
+
+/// El prado de esta hora **sin la nieve encima**: lo que asoma por los claros.
+///
+/// Es [meadowTone] parado un paso antes del manto. Lo usan las matas de hierba
+/// que se ven entre la nieve, que no son otro verde sino el mismo prado de
+/// debajo asomando.
+/// [year] es cuánto del año se le aplica: uno es el prado que toca hoy, cero
+/// el verde de siempre a esta misma hora. Las matas que asoman entre la nieve
+/// piden menos de uno — ver [tuftTone].
+Color meadowUnderSnow(Palette pal, {double year = 1}) {
+  final day = pal.daylight;
+  final green = Color.lerp(
+    const Color(0xFF204D53),
+    grassOfYear(Season.none),
+    day,
+  )!;
+  final prado = Color.lerp(pal.ground, green, 0.32 + 0.115 * day)!;
+  if (year <= 0.001) return prado;
+  // El año, sobre la mezcla ya hecha y no sólo sobre el verde: el verde pesa
+  // poco menos de la mitad —el resto es el tono del suelo de esa hora, que no
+  // sabe nada del año— así que tiñendo sólo el verde, septiembre y junio
+  // salían casi del mismo color.
+  //
+  // Y **multiplicando, no mezclando**. Mezclar con el verde de la estación es
+  // mezclar con un color de mediodía: a las dos de la mañana el prado se
+  // aclaraba un tercio hacia un verde de mediodía y la noche dejaba de ser
+  // noche. Multiplicar por lo que la estación le hizo al verde mueve el tono
+  // y deja la luz en paz — y con el año apagado la razón es uno y esto no
+  // hace absolutamente nada, que es la otra mitad de por qué así.
+  final delAno = tintedLike(
+    prado,
+    grassOfYear(Season.none),
+    grassOfYear(pal.season),
+  );
+  return year >= 0.999 ? delAno : Color.lerp(prado, delAno, year)!;
+}
+
+/// El verde de las matas que asoman por los claros de la nieve.
+///
+/// Es el prado de debajo, pero tirado hacia el verde de siempre. Lo que hay
+/// bajo la nieve es hierba dormida y con el pardo entero del invierno encima
+/// los claros se leían como manchas de barro —o peor, como sombras sueltas en
+/// la nieve— en vez de como hierba. A un tercio del año se lee lo que es.
+Color tuftTone(Palette pal) => meadowUnderSnow(pal, year: 0.3);
 
 /// Mueve [c] lo mismo que [from] se movió hasta [to].
 ///
@@ -159,15 +205,51 @@ Color grassOfYear(Season s) {
 /// la hora, la nieve del amanecer sale rosada y la de la noche azul, que es
 /// lo que hace la nieve de verdad y lo que la mete dentro de la escena.
 Color snowTone(Palette pal) {
-  final luz = Color.lerp(pal.sun, pal.skyLight, 0.45)!;
+  final luz = Color.lerp(pal.sun, pal.skyLight, 0.55)!;
   // De noche se hunde más en la luz de la hora que de día. Una nieve casi
   // blanca en un paisaje nocturno es un agujero recortado: lo único que se
   // ve, y encima plano.
+  //
+  // Y de día, fría. Con el sol pesando casi la mitad, al mediodía la nieve
+  // salía color hueso: el sol de la paleta es amarillo, que es lo que tiene
+  // que ser para las paredes, pero la nieve devuelve sobre todo el cielo.
   return Color.lerp(
-    const Color(0xFFEDF1F5),
+    const Color(0xFFF0F4F8),
     luz,
-    0.30 + 0.40 * (1 - pal.daylight),
+    0.22 + 0.48 * (1 - pal.daylight),
   )!;
+}
+
+/// El aire de un día de nieve: lo mismo de [c], tirado hacia el azul.
+///
+/// En invierno la bruma no es del color del polvo de agosto sino fría y
+/// clara, y es la que tiñe todo lo que está lejos. Sin esto las sierras y la
+/// franja del horizonte seguían color arena con el valle blanco delante, y
+/// el paisaje se leía como un verano con la nieve pegada encima.
+///
+/// Por razón y no por mezcla, como [tintedLike]: lo que cambia es el tono y
+/// no la luz, así que de noche sigue siendo de noche.
+Color winterAir(Color c, Palette pal) {
+  final frio = snowCover(pal.season);
+  if (frio < 0.004) return c;
+  return Color.lerp(
+    c,
+    tintedLike(c, const Color(0xFFC9C3AE), const Color(0xFFBCC8D4)),
+    frio * 0.85,
+  )!;
+}
+
+/// La bruma del horizonte en un día de nieve: fría y, de día, clara.
+///
+/// Con sólo [winterAir] la franja donde el valle se junta con las sierras
+/// quedaba más oscura que la nieve de delante y de detrás, y se leía como un
+/// muro o un lago. De día el aire sobre un campo nevado está lleno de la luz
+/// que devuelve la nieve.
+Color winterHaze(Palette pal) {
+  final aire = winterAir(pal.haze, pal);
+  final frio = snowCover(pal.season);
+  if (frio < 0.004) return aire;
+  return Color.lerp(aire, snowTone(pal), frio * 0.55 * pal.daylight)!;
 }
 
 // ------------------------------------------------------------------ town
@@ -303,18 +385,41 @@ bool darkSky(Palette pal) {
     const Color(0xFF000000),
     lerpD(0.54 * lejos, 0.52 + 0.28 * lejos, noche),
   )!;
-  // En invierno las cumbres se ven blancas desde el valle, y empiezan a
-  // verse antes que la nieve de abajo: arriba hace más frío. Se aclara la
-  // sierra entera y no sólo su borde —a esta distancia una cordillera es una
-  // silueta plana— y con menos fuerza cuanto más lejos está, porque lo que
-  // está lejos lo tapa la bruma y no la nieve.
-  final alto = clampD(pal.season.winter * 1.45 - 0.30, 0.0, 1.0);
-  if (alto > 0.004) {
-    body = Color.lerp(
-      body,
-      snowTone(pal),
-      alto * (0.22 + 0.26 * near01) * (0.35 + 0.65 * pal.daylight),
-    )!;
-  }
-  return (body, Color.lerp(body, pal.haze, 0.30 + 0.15 * near01)!);
+  // La nieve de las cumbres no tiñe la sierra entera: va aparte, maciza,
+  // encima de la roca ([snowCap]). Antes además se aclaraba toda la sierra, y
+  // salía color barro claro.
+  body = winterAir(body, pal);
+  return (body, Color.lerp(body, winterHaze(pal), 0.30 + 0.15 * near01)!);
+}
+
+/// La nieve de las cumbres de una sierra: de qué color es y hasta qué
+/// altura baja.
+///
+/// Devuelve el color —opaco: es nieve, no una luz— y la línea de nieve como
+/// una altura en las unidades de la propia sierra ([RidgeLayer]), así que la
+/// nieve es la parte de la montaña que pasa de ahí. Nada si no hace frío.
+///
+/// Va con lo frío que está la tierra y no con el calendario del sol, como la
+/// nieve del valle: empieza en lo más alto de las cumbres a fin de otoño,
+/// baja poco a poco hasta lo más crudo del invierno y se retira igual de
+/// despacio en primavera. Más abajo en las lomas de delante, que son del
+/// mismo valle nevado, y sólo las puntas en las del fondo.
+(Color, double)? snowCap(Palette pal, int li, int of) {
+  // Cuánto invierno hay en las cumbres: nada hasta que el suelo empieza a
+  // enfriarse de verdad —fin de octubre—, la mitad en noviembre, todo en
+  // diciembre y enero, y de vuelta a nada en abril.
+  final frio = smoothstep(0.58, 1.0, pal.season.chill);
+  if (frio < 0.01) return null;
+  final near01 = of <= 1 ? 1.0 : (of - 1 - li) / (of - 1);
+  final layer = Landscape.ridges[li.clamp(0, Landscape.ridges.length - 1)];
+  // Lo lejano, con algo del aire encima: la nieve del fondo no es tan blanca
+  // como la de delante. Pero sólida: el aire la tiñe, no la transparenta.
+  final (body, _) = rangeTone(pal, li, of);
+  final nieve = Color.lerp(snowTone(pal), body, 0.12 + 0.22 * (1 - near01))!;
+  // La línea de nieve, en fracción del alto nominal de la sierra. Las
+  // cumbres de verdad no pasan de poco más de la mitad de ese alto (el ruido
+  // rara vez llega arriba), así que 0,56 es «ni las puntas» y en pleno
+  // invierno la línea queda por debajo de la mitad de la montaña.
+  final hasta = lerpD(0.56, 0.24 + 0.08 * (1 - near01), frio);
+  return (nieve, layer.base + layer.height * hasta);
 }

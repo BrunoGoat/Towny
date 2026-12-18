@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:la_muralla/data/character.dart';
-import 'package:la_muralla/model/habit.dart';
-import 'package:la_muralla/model/store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:towny/data/character.dart';
+import 'package:towny/model/habit.dart';
+import 'package:towny/model/store.dart';
 
 Future<Store> freshStore() async {
   SharedPreferences.setMockInitialValues({});
@@ -26,19 +26,17 @@ String shapeOf(Habit h) => [
   // Al milisegundo, que es la resolución que el guardado tiene desde siempre:
   // una copia conserva exactamente lo mismo que conserva cerrar la app y
   // volver a abrirla, ni más ni menos.
-  for (final p in h.pieces)
-    '${p.index}@${p.placedAt.millisecondsSinceEpoch}:${p.label ?? ''}',
+  for (final p in h.pieces) '${p.index}@${p.placedAt.millisecondsSinceEpoch}',
 ].join('|');
 
 /// Un valle con algo dentro, para tener qué perder.
 Future<Store> lived() async {
   final s = await freshStore();
-  s.renameHabit(0, name: 'Leer', symbol: 'libro');
+  s.renameHabit(0, name: 'Leer', symbol: 'book');
   for (var i = 0; i < 5; i++) {
     s.placePiece();
   }
-  s.setLabel(2, 'el día que llovía');
-  s.addHabit('Correr', 'carrera', character: TownCharacter.all[3].order);
+  s.addHabit('Correr', 'run', character: TownCharacter.all[3].order);
   for (var i = 0; i < 3; i++) {
     s.placePiece();
   }
@@ -120,33 +118,16 @@ void main() {
     test('más pueblos de los que el valle tiene sitio', () async {
       final many = List.generate(
         Habit.maxSlots + 1,
-        (i) => '{"id":"h$i","n":"P$i","s":"libro","slot":$i,"c":0,"p":[]}',
+        (i) => '{"id":"h$i","n":"P$i","s":"book","slot":$i,"c":0,"p":[]}',
       ).join(',');
       await refuses('{"h":[$many]}', because: 'un pueblo más de los que caben');
     });
   });
 
-  group('una copia vieja sigue entrando', () {
-    test('sin región elegida, sin símbolo dibujado y sin etiquetas', () async {
-      // Lo que habría escrito una versión anterior: sin `ch`, con un emoji
-      // donde ahora va una marca, y sin `l` en las piezas.
-      const old =
-          '{"v":1,"a":0,"h":[{"id":"h0","n":"Leer","s":"📖","slot":0,'
-          '"c":1700000000000,"p":[{"i":0,"t":1700000000000},'
-          '{"i":1,"t":1700086400000}]}]}';
-      final s = await freshStore();
-      expect(s.importSave(old), isNull);
-      expect(s.habits.single.total, 2);
-      expect(s.habits.single.name, 'Leer');
-      // El emoji se lee como la marca que significa lo mismo.
-      expect(s.habits.single.symbol, isNot('📖'));
-      // Y sin región guardada se queda con la que su parcela tenía.
-      expect(s.habits.single.character, TownCharacter.forSlot(0).order);
-    });
-
+  group('una copia con huecos sigue entrando', () {
     test('piezas con huecos en la numeración se renumeran', () async {
       const gappy =
-          '{"h":[{"id":"h0","n":"Leer","s":"libro","slot":0,"c":0,'
+          '{"h":[{"id":"h0","n":"Leer","s":"book","slot":0,"c":0,'
           '"p":[{"i":9,"t":3},{"i":0,"t":1},{"i":4,"t":2}]}]}';
       final s = await freshStore();
       expect(s.importSave(gappy), isNull);
@@ -164,7 +145,7 @@ void main() {
       s.placePiece();
       expect(s.describe(), '1 pieza en 1 pueblo');
       s.placePiece();
-      s.addHabit('Correr', 'carrera');
+      s.addHabit('Correr', 'run');
       expect(s.describe(), '2 piezas en 2 pueblos');
     });
   });

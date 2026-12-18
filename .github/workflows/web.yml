@@ -3,7 +3,7 @@ name: Web
 on:
   push:
     branches:
-      - claude/la-muralla-habit-app-odxnfn
+      - claude/sustainable-habits-design-snpxyb
   workflow_dispatch:
 
 permissions:
@@ -39,9 +39,16 @@ jobs:
         # sus archivos en el lugar equivocado.
         # BUILD es el mismo número que la APK, para que en *Ajustes* se pueda
         # ver qué versión tiene abierta el iPhone.
+        # Y con todo dentro: sin `--no-web-resources-cdn`, el motor gráfico
+        # —CanvasKit, varios megas— se baja de `gstatic.com` en cada visita en
+        # vez de salir de aquí al lado. Ya viene en el propio build, así que
+        # servirlo de Pages es una dependencia menos y una carga más rápida.
         run: |
           flutter build web --release \
+            --no-web-resources-cdn \
             --base-href /Towny/ \
+            --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} \
+            --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }} \
             --dart-define=BUILD=${{ github.run_number }}
 
       - uses: actions/upload-pages-artifact@v3

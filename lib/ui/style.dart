@@ -1,9 +1,12 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../core/math3.dart';
 import '../engine/palette.dart';
+import '../model/perf_guard.dart';
 
 /// UI chrome derived from whatever the sky is doing right now, so the interface
 /// belongs to the scene instead of sitting on top of it.
@@ -23,27 +26,33 @@ class UiTheme {
     /// Cuánta noche hay ahí arriba, de cero a uno. Sólo para el matiz.
     night = clampD(1 - (luz - 0.16) / 0.40, 0, 1);
 
-    // El paso de una tinta a la otra: suave, pero **corto**, y donde toca.
+    // El paso de una tinta a la otra: **un salto, y en el punto exacto.**
     //
-    // Donde toca es mientras el cielo todavía aguanta las dos: por encima de
-    // 0,44 de luz el pardo se separa de sobra, y por debajo de 0,43 el crema
-    // se separa mucho más. En medio hay un dedo de cielo en el que ninguna de
-    // las dos va holgada, y por eso se cruza justo ahí y deprisa —un cuarto de
-    // hora de reloj— en vez de esperar a que anochezca del todo.
+    // Esto se desvanecía de pardo a crema en un cuarto de hora de reloj, y a
+    // mitad del desvanecido la tinta es un gris medio. Medido contra el cielo
+    // de ese mismo minuto: **1,14 a 1** a las cinco y treinta y cinco de la
+    // tarde. Uno a uno es texto invisible; 1,14 es lo mismo con otro nombre.
+    // O sea que el arreglo suave costaba ocho minutos de rótulos borrados dos
+    // veces al día, justo a la hora en que alguien mira la app al salir del
+    // trabajo. Ningún degradado vale eso.
     //
-    // Y corto porque a medio camino la tinta es un gris medio, y en ese mismo
-    // dedo el cielo también: gris medio sobre gris medio no se lee. Un
-    // degradado largo y bonito de dos horas serían dos horas de texto perdido,
-    // que es exactamente lo que se quería arreglar. El halo se refuerza
-    // mientras dura el cruce, que es lo que sostiene esos minutos.
-    final paso = _suave(clampD((0.435 - luz) / 0.008, 0, 1));
+    // Así que se salta. Y el sitio por donde saltar no se elige a ojo: es el
+    // cielo en el que las dos tintas se leen **igual de bien**. Por encima de
+    // él el pardo va mejor, por debajo el crema, y ahí mismo las dos van a
+    // 3,47 a 1 — el mejor peor caso que hay, porque cualquier otro punto del
+    // cielo le pide a una de las dos que aguante más allá de donde aguanta.
+    // Medido sobre este mismo código: `luz` 0,4589, que con el reloj de
+    // verano cae sobre las cinco y diez de la tarde.
+    //
+    // El salto se ve una vez al atardecer y otra al amanecer, y dura un
+    // fotograma. Lo otro duraba ocho minutos.
+    const cruce = 0.4589;
+    final noche = luz < cruce;
 
-    // La materia de los paneles cambia con él, un pelo antes. Un panel no
-    // puede ir a medio camino —a mitad de un desvanecido es gris medio y la
-    // letra encima también— así que salta; y salta pronto para que el peor
-    // instante del cruce sea tinta media sobre un panel ya oscuro, que se lee,
-    // y no tinta media sobre crema, que no.
-    dark = paso > 0.40;
+    // Los paneles saltan con ella, en el mismo instante y no antes: ahora que
+    // la tinta no pasa por el medio, no hay ningún momento malo del que haya
+    // que adelantarse.
+    dark = noche;
 
     // **Lo que sí cambia hora a hora es la tinta dentro de su propio lado.**
     // De día va del pardo frío de mediodía a uno más cálido y un punto más
@@ -61,9 +70,13 @@ class UiTheme {
       const Color(0xFFF3EEE3),
       clampD((night - 0.45) / 0.55, 0, 1),
     )!;
-    fg = Color.lerp(pardo, crema, paso)!;
+    fg = noche ? crema : pardo;
 
-    _cruce = 1 - (paso * 2 - 1).abs();
+    // Cerca del salto ninguna de las dos va holgada —3,47 a 1 es lo que hay—
+    // así que el halo se refuerza durante los minutos de alrededor. Ya no
+    // sostiene un gris imposible; sostiene una tinta buena sobre el cielo que
+    // peor la trata.
+    _cruce = clampD(1 - (luz - cruce).abs() / 0.045, 0, 1);
     fgSoft = fg.withValues(alpha: 0.62);
     fgFaint = fg.withValues(alpha: 0.34);
     // Deliberately faint. A panel here should read as a change in the air,
@@ -96,15 +109,47 @@ class UiTheme {
   /// Lo clara que es una franja de cielo, de cero a uno.
   static double _luz(Color c) => c.r * 0.3 + c.g * 0.55 + c.b * 0.15;
 
-  /// Una ese suave, para que el cambio de tinta no tenga esquinas.
-  static double _suave(double t) => t * t * (3 - 2 * t);
-
   TextStyle get label => TextStyle(
     color: fgSoft,
     fontSize: 9.5,
     letterSpacing: 2.4,
     fontWeight: FontWeight.w600,
   );
+
+  /// La tinta de lo que va **sobre el prado**, que no es la de lo que va sobre
+  /// el cielo.
+  ///
+  /// Toda la interfaz saca su tinta de `skyTop` —el techo del cielo— y eso es
+  /// lo correcto para los rótulos de arriba y los botones del costado, que es
+  /// lo que tienen detrás. Pero el botón de poner y la fila de hábitos viven
+  /// abajo del todo, y lo que tienen detrás es el prado. A las cinco y media
+  /// de la tarde el cielo todavía es claro, así que la tinta sale parda
+  /// oscura, y parda oscura sobre un verde de pradera al treinta por ciento de
+  /// opacidad es exactamente lo que se vio en un teléfono: no se lee nada.
+  ///
+  /// Un prado es verde medio o verde oscuro a cualquier hora del día, así que
+  /// aquí no hay dos casos ni cruce que respetar: va tinta clara y un aliento
+  /// oscuro detrás, siempre.
+  ///
+  /// **Y clara de verdad, no «la del lado claro».** El primer intento fue
+  /// pedírsela a [SheetInk], que contesta la misma pregunta para las hojas; y
+  /// [SheetInk] de noche escribe con [fg], que es la tinta que cruza de pardo
+  /// a crema en un cuarto de hora. Medido: a las cinco y media larga de la
+  /// tarde, en mitad de ese cruce, salía un gris medio —luminancia 0,26— que
+  /// contra un prado de 0,13 va a uno coma siete a uno. Sobre el vidrio
+  /// ahumado de una hoja ese gris se lee igual, porque el vidrio es mucho más
+  /// oscuro que el prado; aquí no hay vidrio.
+  ///
+  /// El cruce existe porque el cielo cambia. El prado no.
+  Color get grassInk =>
+      Color.lerp(const Color(0xFFF3EEE3), palette.accent, 0.14)!;
+
+  /// Y el aliento oscuro que la despega del prado. Oscuro a cualquier hora,
+  /// por lo mismo.
+  List<Shadow> get grassHalo => const [
+    Shadow(color: Color(0x9E14130E), blurRadius: 10),
+    Shadow(color: Color(0x6B14130E), blurRadius: 22),
+  ];
 
   /// A soft halo so type can sit straight on the scene without a card behind
   /// it and still be legible over stone, grass or sky.
@@ -195,6 +240,88 @@ class SheetSurface extends StatelessWidget {
 }
 
 /// A frosted panel used for every floating surface in the app.
+/// La tinta de una hoja puesta sobre el pueblo: de qué color es el vidrio y
+/// de qué color se escribe encima.
+///
+/// Vivía dentro de la hoja de hábitos, que es donde se encontró. Está aquí
+/// porque la usan dos pantallas y **tienen que verse iguales**: una hoja
+/// ahumada con letra crema y una tarjeta de papel blanco en la misma app son
+/// dos apps.
+///
+/// De noche es siempre lo mismo —oscuro sobre oscuro, que es lo que funciona—
+/// y de día es lo mismo también: vidrio **ahumado**. Se probaron quince
+/// maneras de hacerlo claro —crema, prado, cielo, escarcha, miel, musgo,
+/// pizarra y ocho vidrios de distinta transparencia— y ninguna sobrevivió a un
+/// mediodía verde y brillante: una crema casi opaca sobre un prado no es aire
+/// espesándose, es un papel puesto encima. Oscurecer separa mejor que aclarar,
+/// que es justo lo que ya funcionaba a las once de la noche, y así la hoja se
+/// ve igual a cualquier hora en vez de darse la vuelta a las siete de la tarde.
+class SheetInk {
+  const SheetInk({
+    required this.tinte,
+    required this.tapa,
+    required this.bruma,
+    required this.cuerpo,
+    this.oscuro = false,
+  });
+
+  /// La de esta hora, que es la de siempre con dos números distintos.
+  factory SheetInk.of(UiTheme t) {
+    final p = t.palette;
+    // De noche: oscuro sobre oscuro al noventa y cinco por ciento, que es el
+    // número al que se llegó probándolo con un deslizador.
+    if (t.dark) {
+      return SheetInk(tinte: t.panelStrong, tapa: 0.95, bruma: 0, cuerpo: t.fg);
+    }
+    // Y de día, ahumado. La tinta va clara encima, y no blanca: crema con una
+    // gota del color del pueblo. El blanco de papel sobre esto es lo único que
+    // se sigue viendo de fuera.
+    return SheetInk(
+      tinte: Color.lerp(p.ink, Colors.black, 0.30)!,
+      tapa: 0.72,
+      bruma: 18,
+      cuerpo: Color.lerp(const Color(0xFFF3EEE3), p.accent, 0.16)!,
+      oscuro: true,
+    );
+  }
+
+  /// De qué color está teñido el vidrio.
+  final Color tinte;
+
+  /// Y cuánto pinta: cero es un cristal limpio, uno es una pared.
+  final double tapa;
+
+  /// Cuánto desenfoca lo que queda debajo. En estos diez es lo que hace el
+  /// trabajo, más que la pintura.
+  final double bruma;
+
+  /// La tinta de todo lo que se escribe encima.
+  final Color cuerpo;
+
+  /// Si el vidrio oscurece el pueblo en vez de aclararlo. Cambia el rojo del
+  /// botón de borrar, que es lo único que no sale de [cuerpo].
+  final bool oscuro;
+
+  /// Lo mismo, apagado: para lo que acompaña y no es el nombre.
+  Color get suave => cuerpo.withValues(alpha: 0.66);
+
+  /// Y más apagado todavía, para lo que sólo rotula.
+  Color get tenue => cuerpo.withValues(alpha: 0.46);
+
+  /// El canto del vidrio, cuando hace falta dibujarlo.
+  Color get canto => cuerpo.withValues(alpha: 0.18);
+
+  /// El aliento que va detrás de las letras: el propio color del velo, soplado
+  /// alrededor. El velo es casi transparente —es un vidrio, esa es la gracia—
+  /// así que el texto cae encima de la plaza y se pierde entre una fuente y
+  /// medio tejado. Esto espesa el velo **sólo donde hay letra**: no se lee como
+  /// una sombra, se lee como que ahí el cristal está un poco más empañado.
+  List<Shadow> get aliento => [
+    Shadow(color: tinte.withValues(alpha: 0.95), blurRadius: 10),
+    Shadow(color: tinte.withValues(alpha: 0.75), blurRadius: 22),
+  ];
+}
+
 class Frosted extends StatelessWidget {
   const Frosted({
     super.key,
@@ -249,7 +376,12 @@ class GhostButton extends StatefulWidget {
     required this.onTap,
     this.tooltip,
     this.dot,
+    this.on = false,
   }) : assert(icon != null || glyph != null, 'un botón sin nada dentro');
+
+  /// Encendido: lo que el botón pide es lo que se está viendo ahora. Va del
+  /// color de la hora, entero, en vez del gris de los demás.
+  final bool on;
 
   /// Un punto arriba a la derecha, de este color. Null es sin punto.
   ///
@@ -327,12 +459,95 @@ class _GhostButtonState extends State<GhostButton> {
         : Tooltip(message: widget.tooltip!, child: b);
   }
 
-  Widget _dentro(UiTheme t) => widget.glyph != null
-      ? widget.glyph!(t.fg.withValues(alpha: _down ? 0.95 : 0.62))
-      : Icon(
-          widget.icon,
-          size: 20,
-          color: t.fg.withValues(alpha: _down ? 0.95 : 0.62),
-          shadows: t.halo,
-        );
+  Widget _dentro(UiTheme t) {
+    final color = widget.on
+        ? t.accent
+        : t.fg.withValues(alpha: _down ? 0.95 : 0.62);
+    return widget.glyph != null
+        ? widget.glyph!(color)
+        : Icon(widget.icon, size: 20, color: color, shadows: t.halo);
+  }
+}
+
+/// Si se está en un teléfono, sea la app o la web abierta en él: ahí lo que
+/// cuesta mucho de dibujar —desenfocar la pantalla entera, cientos de
+/// degradados por fotograma— se hace más simple, que el teléfono no llega.
+bool get isPhone =>
+    defaultTargetPlatform == TargetPlatform.android ||
+    defaultTargetPlatform == TargetPlatform.iOS;
+
+/// Cuántas veces por segundo se vuelve a dibujar lo que se mueve solo, en
+/// el teléfono.
+///
+/// Los teléfonos de ahora refrescan noventa o ciento veinte veces por
+/// segundo, y cada una de esas veces el pueblo, el viento o el viejo se
+/// vuelven a calcular enteros. Con el dedo en la pantalla el teléfono sube
+/// el procesador y llega; al soltar lo baja para ahorrar batería y no llega,
+/// y se traba. A treinta se ve igual de suelto y es un tercio del trabajo.
+double get phoneFps => PerfGuard.instance.fps;
+
+/// Si lo que se mueve solo va con tope de [phoneFps]: en el teléfono
+/// siempre, y en cualquier sitio si el defensor de rendimiento lo bajó.
+bool get paced => isPhone || PerfGuard.instance.off('cuadros');
+
+/// Como un `AnimatedBuilder`, pero en el teléfono se rehace como mucho
+/// [fps] veces por segundo. Mide con el reloj de los fotogramas, que en las
+/// pruebas es el fingido, así que las pruebas ven lo mismo que el teléfono.
+class Paced extends StatefulWidget {
+  const Paced({
+    super.key,
+    required this.animation,
+    required this.builder,
+    this.fps,
+  });
+
+  final Listenable animation;
+  final WidgetBuilder builder;
+  final double? fps;
+
+  @override
+  State<Paced> createState() => _PacedState();
+}
+
+class _PacedState extends State<Paced> {
+  Duration? _ultimo;
+
+  void _cambio() {
+    if (!paced) {
+      setState(() {});
+      return;
+    }
+    final ahora = SchedulerBinding.instance.currentFrameTimeStamp;
+    final antes = _ultimo;
+    final paso = Duration(
+      microseconds: (1e6 / (widget.fps ?? phoneFps)).round() - 2000,
+    );
+    if (antes != null && ahora - antes < paso && ahora >= antes) return;
+    _ultimo = ahora;
+    setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.animation.addListener(_cambio);
+  }
+
+  @override
+  void didUpdateWidget(Paced old) {
+    super.didUpdateWidget(old);
+    if (old.animation != widget.animation) {
+      old.animation.removeListener(_cambio);
+      widget.animation.addListener(_cambio);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.animation.removeListener(_cambio);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
 }

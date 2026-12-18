@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../engine/town.dart';
+import '../l10n/lang.dart';
 import '../model/appearance.dart';
 import '../model/piece.dart';
 import '../model/store.dart';
@@ -41,11 +42,6 @@ class TopBar extends StatelessWidget {
     final t = theme;
     final habit = store.habit;
     final asleep = habit.resting;
-    final decaying = store.isDecaying && !asleep;
-    // Lo que sustituyó a la racha: de los días que contaban, en cuántos hubo
-    // pieza. Un número que una mala semana baja un poco y no tira al suelo, y
-    // que por lo tanto se puede mirar un día malo sin que duela mirarlo.
-    final firme = store.consistency;
     final hoy = store.today;
     final ultima = store.lastPlacedAt;
     // Two doors, because there are two different things behind them: the
@@ -55,84 +51,72 @@ class TopBar extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // La cuenta no lleva a ninguna parte. Llevaba a una hoja con el pueblo,
-        // los hitos y las leyendas, y lo del pueblo lo cuenta ya su tablón —que
+        // y los hitos, y lo del pueblo lo cuenta ya su tablón —que
         // es donde tiene que estar, escrito en un papel y no en una lista.
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(
-                    '${store.total}',
-                    style: t.number.copyWith(shadows: t.halo),
-                  ),
-                  const SizedBox(width: 8),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: Text(
-                      'PIEZAS',
-                      style: t.label.copyWith(shadows: t.halo),
+              // Si no entra —un pueblo de cuatro cifras con la consistencia y
+              // lo de hoy al lado, en un teléfono angosto— se achica entero en
+              // vez de cortarse por la derecha. Cuando entra, no cambia nada.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      '${store.total}',
+                      style: t.number.copyWith(shadows: t.halo),
                     ),
-                  ),
-                  // Acá iba la racha. Ahora va cuántos de los días que
-                  // contaban tienen pieza, que es lo mismo que preguntaba la
-                  // racha contestado de una manera que admite un mal día. No
-                  // se dice hasta que hay dos semanas de las que hablar: «1 de
-                  // 1» el primer día no es una medida de nada.
-                  if (firme.enough) ...[
-                    const SizedBox(width: 14),
+                    const SizedBox(width: 8),
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 1),
+                      padding: const EdgeInsets.only(bottom: 2),
                       child: Text(
-                        '${firme.done}/${firme.of} DÍAS',
-                        style: t.label.copyWith(
-                          shadows: t.halo,
-                          color: t.fg.withValues(alpha: 0.44),
-                        ),
+                        tr('PIEZAS', 'PIECES'),
+                        style: t.label.copyWith(shadows: t.halo),
                       ),
                     ),
-                  ],
-                  // Lo de hoy, al lado de la racha y con el mismo peso: son la
-                  // misma clase de cosa —cuánto llevás— vista de cerca y de
-                  // lejos. Cuando todavía no hay ninguna no se dice «0 HOY»:
-                  // eso ya lo cuenta la línea de abajo diciendo que la última
-                  // fue ayer, y mejor callado que con un cero en la cara.
-                  if (hoy > 0) ...[
-                    const SizedBox(width: 14),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 1),
-                      child: Text(
-                        '$hoy HOY',
-                        style: t.label.copyWith(
-                          shadows: t.halo,
-                          color: t.fg.withValues(alpha: 0.44),
+                    // Acá iba cuántos días de los que contaban tenían pieza.
+                    // Fuera: no decía nada que no esté ya en el tablón y en la
+                    // hoja de desbloquear el pueblo siguiente.
+                    // Lo de hoy, al lado de la racha y con el mismo peso: son la
+                    // misma clase de cosa —cuánto llevás— vista de cerca y de
+                    // lejos. Cuando todavía no hay ninguna no se dice «0 HOY»:
+                    // eso ya lo cuenta la línea de abajo diciendo que la última
+                    // fue ayer, y mejor callado que con un cero en la cara.
+                    if (hoy > 0) ...[
+                      const SizedBox(width: 14),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 1),
+                        child: Text(
+                          tr('$hoy HOY', '$hoy TODAY'),
+                          style: t.label.copyWith(
+                            shadows: t.halo,
+                            color: t.fg.withValues(alpha: 0.44),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
               const SizedBox(height: 5),
               Text(
                 asleep
-                    ? 'El pueblo duerme · ${sleepUntil(habit.wakesAt!)}'
-                    : decaying
-                    // Lo mismo que decía antes, dicho sin contar los días que
-                    // faltaste. La información útil es idéntica —está a
-                    // oscuras, una pieza lo arregla— y la contabilidad de la
-                    // culpa no hacía falta para darla.
-                    ? 'Una pieza y vuelven las luces'
+                    ? tr(
+                        'El pueblo duerme · ${sleepUntil(habit.wakesAt!)}',
+                        'The town is asleep · ${sleepUntil(habit.wakesAt!)}',
+                      )
                     : store.nextEventLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  color: decaying
-                      ? const Color(0xFFE0A055)
-                      : t.fg.withValues(alpha: asleep ? 0.40 : 0.50),
+                  color: t.fg.withValues(alpha: asleep ? 0.40 : 0.50),
                   fontSize: 12,
                   letterSpacing: 0.1,
                   shadows: t.halo,
@@ -144,7 +128,10 @@ class TopBar extends StatelessWidget {
               if (ultima != null) ...[
                 const SizedBox(height: 2),
                 Text(
-                  'última pieza · ${StoneCard.formatWhen(ultima)}',
+                  tr(
+                    'última pieza · ${StoneCard.formatWhen(ultima)}',
+                    'last piece · ${StoneCard.formatWhen(ultima)}',
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -178,10 +165,10 @@ class TopBar extends StatelessWidget {
 
 /// Hasta cuándo duerme, dicho como se dice en voz alta.
 String sleepUntil(DateTime until) {
-  final dias = dayStart(until).difference(dayStart(DateTime.now())).inDays;
-  if (dias <= 0) return 'despierta hoy';
-  if (dias == 1) return 'despierta mañana';
-  return 'despierta en $dias días';
+  final dias = daysBetween(DateTime.now(), until);
+  if (dias <= 0) return tr('despierta hoy', 'wakes today');
+  if (dias == 1) return tr('despierta mañana', 'wakes tomorrow');
+  return tr('despierta en $dias días', 'wakes in $dias days');
 }
 
 class BottomDeck extends StatelessWidget {
@@ -268,7 +255,10 @@ class PreviewBanner extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'VISTA DE ${store.shownTotal} PIEZAS',
+              tr(
+                'VISTA DE ${store.shownTotal} PIEZAS',
+                'PREVIEW OF ${store.shownTotal} PIECES',
+              ),
               style: TextStyle(
                 color: t.accent,
                 fontSize: 10.5,

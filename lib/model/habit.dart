@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../core/rng.dart';
 import '../data/character.dart';
 import '../data/symbols.dart';
+import '../l10n/lang.dart';
 import 'piece.dart';
 
 /// One habit, and the town it is building.
@@ -22,18 +23,34 @@ class Habit {
     int? character,
     this.why,
     this.floor,
+    this.vowHour,
+    this.vowPlace,
+    this.identity,
+    this.identityWonAt,
+    this.identityAt,
+    this.planIf,
+    this.planThen,
+    this.perWeek,
+    this.cadenceAskedAt,
+    this.cadenceLaterAt,
     this.askedAt,
+    this.nudgedAt,
+    this.nudgesIgnored = 0,
     List<Piece>? pieces,
     List<String>? chronicle,
     List<String>? folk,
     List<String>? notes,
     List<String>? rests,
+    List<String>? stumbles,
+    List<String>? paces,
   }) : character = character ?? TownCharacter.forSlot(slot).order,
        pieces = pieces ?? [],
        chronicle = chronicle ?? [],
        folk = folk ?? [],
        notes = notes ?? [],
-       rests = rests ?? [];
+       rests = rests ?? [],
+       stumbles = stumbles ?? [],
+       paces = paces ?? [];
 
   /// Never reused and never changed: it is what a saved town is filed under.
   final String id;
@@ -61,8 +78,9 @@ class Habit {
   /// cualquier premio.
   ///
   /// Por eso no se enseña en un día bueno. Está en la hoja del hábito para
-  /// quien vaya a buscarlo, y sale solo en los dos momentos en que sirve: al
-  /// volver de un hueco largo y cuando el pueblo pregunta si seguimos.
+  /// quien vaya a buscarlo, y sale solo en los momentos en que sirve: al
+  /// volver de un hueco largo, cuando el pueblo pregunta si seguimos, y
+  /// cuando el consejero habla de un tropiezo.
   String? why;
 
   /// Qué es lo más chico que todavía cuenta como una pieza.
@@ -77,13 +95,138 @@ class Habit {
   /// Se lee en los mismos dos momentos que [why]. Escribirlo es opcional.
   String? floor;
 
+  /// A qué hora vas a hacerlo, de 0 a 23.
+  ///
+  /// La mitad del plan. «Voy a leer» es una intención y se olvida; «voy a leer
+  /// a las diez, en la cama» es una decisión ya tomada, y lo único que queda
+  /// por hacer es cumplirla. La diferencia entre las dos cosas está medida:
+  /// quien escribe cuándo y dónde lo hace más del doble de veces que quien sólo
+  /// dice que quiere.
+  ///
+  /// La hora va en un número y no dentro de la frase a propósito. Es lo que
+  /// permite comparar lo que dijiste con lo que hacés —el pueblo ve a qué hora
+  /// caen tus piezas— y avisarte cuando el plan escrito hace meses ya no es el
+  /// tuyo. Una frase entera no se puede comparar con nada.
+  int? vowHour;
+
+  /// Y en qué sitio. La otra mitad.
+  ///
+  /// El sitio importa tanto como la hora, y por la misma razón: un hábito se
+  /// engancha a lo que ya está ahí. «En la cama», «en la cocina», «de camino al
+  /// trabajo» son cosas que pasan todos los días sin que haya que acordarse de
+  /// ellas, y eso es de donde el hábito nuevo saca el recordatorio.
+  String? vowPlace;
+
+  /// En quién te convierte esto. Sin el «alguien que»: sólo `alguien que lee
+  /// todos los días`, y el pueblo pone el resto de la frase.
+  ///
+  /// Es la única de las cuatro líneas que no habla de la acción sino de vos.
+  /// Un hábito que se sostiene no se sostiene por la meta —la meta se cumple y
+  /// se acaba el hábito— sino porque te lo crees: cada pieza es un voto a favor
+  /// de esa frase, y el pueblo entero es el recuento. Por eso el tablón la
+  /// devuelve con los días que lleva siéndolo debajo, que es la prueba.
+  String? identity;
+
+  /// El día que el pueblo empezó a llamarte así, o nulo si todavía no.
+  ///
+  /// **El título se gana una vez y no se pierde.** Se apunta el día en que una
+  /// pieza completa las trece semanas cumpliendo tu ritmo, y desde entonces la
+  /// frase está en el tablón para siempre: un mal mes no te quita lo que fuiste
+  /// tres meses, igual que una racha rota no borra cuarenta días.
+  ///
+  /// Guardarlo —en vez de calcularlo cada vez que se abre el tablón— es lo que
+  /// evita lo peor que podía pasarle a esto: que la frase apareciera y
+  /// desapareciera sola según cómo hubiera ido la última semana.
+  DateTime? identityWonAt;
+
+  /// Desde cuándo vale la frase de [identity]: el día que se escribió o que
+  /// se volvió a confirmar. Nulo en lo de antes, y entonces vale desde que se
+  /// fundó.
+  ///
+  /// Es lo que hace que el consejero pregunte, de vez en cuando, si todavía
+  /// es la persona que querés ser: la gente cambia, y una frase escrita hace
+  /// un año puede ser de otro.
+  DateTime? identityAt;
+
+  /// El plan de «cuando pase esto, voy a hacer aquello», en dos mitades.
+  ///
+  /// La hora y el sitio son un plan para lo que se quiere empezar; esto sirve
+  /// también para lo que se quiere dejar, que no tiene hora: tiene un
+  /// disparador —«cuando me aburra en el sillón»— y algo que va en su lugar
+  /// —«salgo a caminar diez minutos»—. Un mal hábito no se arranca, se
+  /// sustituye, y esto es por qué cosa.
+  ///
+  /// Lo propone el consejero cuando hace falta —un olvido, una tentación— y
+  /// se cambia después en la hoja del hábito.
+  String? planIf;
+  String? planThen;
+
+  /// Los tropiezos: los días en que el pueblo se quedó sin piedra fuera de
+  /// tu ritmo, y qué se interpuso, `milisegundos|causa`. Ver
+  /// `model/stumble.dart`.
+  ///
+  /// Se guarda la causa y no el día suelto porque lo que sirve es el
+  /// patrón: a la tercera vez el consejero puede decir que tus caídas
+  /// vienen casi siempre del cansancio, o que caen en lunes.
+  final List<String> stumbles;
+
+  /// Cuántas veces por semana, si lo dijiste. Ver `model/cadence.dart`.
+  ///
+  /// Casi siempre un entero de 1 a 7, pero no siempre: «cada dos días» son
+  /// tres y media, y «cada dos semanas», media. Por eso es un número con
+  /// decimales y no un recuento de días.
+  ///
+  /// No se pregunta al fundar: el primer día sólo se habla de para qué y de
+  /// en quién te convierte. Lo pregunta el pueblo al cumplir una semana, con
+  /// lo que ya ve marcado, y se puede cambiar después en la hoja del hábito.
+  /// Nulo es no haberlo dicho, y entonces vale lo que se ve.
+  double? perWeek;
+
+  /// Desde cuándo valió cada ritmo, `milisegundos|veces` y vacío detrás de la
+  /// raya para «sin decir», del más viejo al más nuevo. Vacía si nunca se
+  /// cambió: entonces vale [perWeek] para todo el pueblo.
+  ///
+  /// Existe para el candado. Un ritmo nuevo vale desde el día que se cambia, y
+  /// los días de antes se miden con el que tenían: si no, bajar el ritmo justo
+  /// antes de mirar abría la puerta con días que no la merecían.
+  final List<String> paces;
+
+  /// El ritmo que valía ese día del calendario, en veces por semana. Sin decir,
+  /// todos los días.
+  double paceOn(DateTime day) {
+    double? vale = perWeek;
+    var hay = false;
+    for (final linea in paces) {
+      final cut = linea.indexOf('|');
+      final ms = cut > 0 ? int.tryParse(linea.substring(0, cut)) : null;
+      if (ms == null) continue;
+      final desde = DateTime.fromMillisecondsSinceEpoch(ms);
+      final v = double.tryParse(linea.substring(cut + 1));
+      // Lo que vale antes del primer cambio es lo que ese cambio dejó atrás,
+      // que se apunta con la fecha de fundación.
+      if (!hay || !DateTime(desde.year, desde.month, desde.day).isAfter(day)) {
+        vale = v;
+        hay = true;
+      }
+    }
+    return vale ?? 7.0;
+  }
+
+  /// Cuándo se contestó la pregunta por la frecuencia. Una vez contestada no
+  /// se vuelve a hacer.
+  DateTime? cadenceAskedAt;
+
+  /// Cuándo se dijo «ahora no» a esa pregunta: hasta el día siguiente no se
+  /// vuelve a hacer.
+  DateTime? cadenceLaterAt;
+
   /// What kind of place this habit builds, chosen the day it was founded.
   ///
-  /// Never changed afterwards, and there is no way to: the character decides
-  /// how wide the plots are and in what order the hundred and twelve arrive,
-  /// so changing it would move pieces that were laid years ago. The one
-  /// promise this app makes is that a piece stays where it was put.
-  final int character;
+  /// Se puede cambiar, también con el pueblo hecho, sin mover ni perder una
+  /// pieza: lo que cuesta cada obra es igual en todas las comarcas y lo
+  /// empezado está escrito en la crónica, así que lo único que cambia es la
+  /// cara del pueblo. Ver [Store.changeRegion].
+  int character;
 
   TownCharacter get place => TownCharacter.byOrder(character);
 
@@ -145,6 +288,21 @@ class Habit {
   /// más rápida de que se desinstale.
   DateTime? askedAt;
 
+  /// Cuándo salió el último aviso al teléfono por este hábito.
+  ///
+  /// Lo mismo que [askedAt] y por lo mismo: un aviso caduca cuando vuelve a
+  /// caer una pieza, porque entonces empieza un hueco nuevo. Mientras no
+  /// caiga, el hueco ya tiene su aviso dado y no hay nada más que decir.
+  DateTime? nudgedAt;
+
+  /// Cuántos avisos seguidos no trajeron ninguna pieza.
+  ///
+  /// Es lo que hace que las notificaciones se callen solas. Si tres seguidos
+  /// no sirvieron de nada, el cuarto tampoco va a servir: lo único que
+  /// consigue insistir es que se desinstale la app, y eso es peor que no hacer
+  /// el hábito. Se pone a cero en cuanto cae una pieza.
+  int nudgesIgnored;
+
   /// Los tramos, ya leídos. Un renglón roto se salta.
   Iterable<Rest> get sleeps sync* {
     for (final line in rests) {
@@ -194,9 +352,17 @@ class Habit {
 
   DateTime? get lastPlacedAt => pieces.isEmpty ? null : pieces.last.placedAt;
 
-  /// The most towns the valley holds. Six is as many as can be told apart at a
-  /// glance, and a person with seven habits has a different problem.
-  static const int maxSlots = 6;
+  /// Cuántos pueblos caben en el valle: quince. El del medio, cinco
+  /// alrededor y nueve en un anillo de más afuera (ver [centreOf]).
+  ///
+  /// Eran seis, «los que se distinguen de un vistazo». Pero cada pueblo
+  /// nuevo se gana sosteniendo todos los anteriores a la vez, así que el tope
+  /// de verdad lo pone eso y no un número: quien llega a diez está
+  /// sosteniendo nueve, y no hay por qué cerrarle la puerta.
+  static const int maxSlots = 15;
+
+  /// Cuántos solares hay en el primer anillo, alrededor del pueblo del medio.
+  static const int _inner = 5;
 
   /// Where a slot's town stands. Slot zero is the middle of the valley — el
   /// primer hábito es la capital— y los demás lo rodean.
@@ -220,9 +386,21 @@ class Habit {
   /// separa.
   static (double, double) centreOf(int slot) {
     if (slot <= 0) return (0.0, 0.0);
-    const ring = 124.0;
-    final k = (slot - 1) % (maxSlots - 1);
-    final a = -math.pi / 2 + k * 2 * math.pi / (maxSlots - 1);
+    // Los cinco primeros, en el anillo de siempre: los que ya existían no se
+    // mueven de sitio.
+    if (slot <= _inner) {
+      const ring = 124.0;
+      final a = -math.pi / 2 + (slot - 1) * 2 * math.pi / _inner;
+      return (math.cos(a) * ring, math.sin(a) * ring);
+    }
+    // Y los otros nueve, más afuera y corridos medio paso: entre dos
+    // pueblos del primer anillo y no detrás de ninguno, que tapados desde el
+    // medio no se verían. A doscientos treinta caben con holgura aun los
+    // más grandes, que llegan a unos cincuenta de radio.
+    const ring = 230.0;
+    const fuera = maxSlots - 1 - _inner;
+    final k = (slot - 1 - _inner) % fuera;
+    final a = -math.pi / 2 + (k + 0.5) * 2 * math.pi / fuera;
     return (math.cos(a) * ring, math.sin(a) * ring);
   }
 
@@ -239,8 +417,24 @@ class Habit {
     'm': notes,
     if (why != null && why!.isNotEmpty) 'y': why,
     if (floor != null && floor!.isNotEmpty) 'q': floor,
+    if (vowHour != null) 'vh': vowHour,
+    if (vowPlace != null && vowPlace!.isNotEmpty) 'vp': vowPlace,
+    if (identity != null && identity!.isNotEmpty) 'qn': identity,
+    if (identityWonAt != null) 'iw': identityWonAt!.millisecondsSinceEpoch,
+    if (identityAt != null) 'ia': identityAt!.millisecondsSinceEpoch,
+    if (planIf != null && planIf!.isNotEmpty) 'pi': planIf,
+    if (planThen != null && planThen!.isNotEmpty) 'pt': planThen,
+    if (stumbles.isNotEmpty) 'tr': stumbles,
+    // Entero cuando es entero: así lo lee igual una copia de antes, y el
+    // archivo no cambia de forma al ir y volver.
+    if (perWeek != null) 'pw': perWeek! % 1 == 0 ? perWeek!.round() : perWeek,
+    if (cadenceAskedAt != null) 'ca': cadenceAskedAt!.millisecondsSinceEpoch,
+    if (cadenceLaterAt != null) 'cl': cadenceLaterAt!.millisecondsSinceEpoch,
     if (rests.isNotEmpty) 'r': rests,
+    if (paces.isNotEmpty) 'pc': paces,
     if (askedAt != null) 'k': askedAt!.millisecondsSinceEpoch,
+    if (nudgedAt != null) 'g': nudgedAt!.millisecondsSinceEpoch,
+    if (nudgesIgnored > 0) 'gi': nudgesIgnored,
   };
 
   static Habit fromJson(Map<String, dynamic> j) {
@@ -253,40 +447,58 @@ class Habit {
     // save with gaps in it is renumbered rather than refused.
     for (var i = 0; i < list.length; i++) {
       if (list[i].index != i) {
-        list[i] = Piece(
-          index: i,
-          placedAt: list[i].placedAt,
-          label: list[i].label,
-        );
+        list[i] = Piece(index: i, placedAt: list[i].placedAt);
       }
     }
     return Habit(
       id: j['id'] as String? ?? 'h0',
-      name: j['n'] as String? ?? 'Mi hábito',
-      // Older saves hold an emoji here. They are read back as the mark that
-      // means the same thing, so nobody's habit changes what it is about.
+      name: j['n'] as String? ?? tr('Mi hábito', 'My habit'),
       symbol: resolveHabitSymbol(j['s'] as String?),
       slot: (j['slot'] as num?)?.toInt() ?? 0,
-      // Una copia vieja no la trae: se rellena al cargar, a partir del
-      // catálogo de hoy, y desde entonces queda escrita.
       chronicle: [for (final e in (j['w'] as List?) ?? []) e.toString()],
-      // Una copia vieja tampoco lo trae: se rellena al cargar con las fechas
-      // de las piezas que remataron cada casa, así que nadie pierde su
-      // cumpleaños por haber empezado a usar la app antes de que existiera.
       folk: [for (final e in (j['f'] as List?) ?? []) e.toString()],
       notes: [for (final e in (j['m'] as List?) ?? []) e.toString()],
-      // Tres cosas que una copia vieja no trae y que valen lo mismo vacías: un
-      // hábito sin motivo escrito es un hábito sin motivo escrito, y un pueblo
-      // que nunca durmió no tiene tramos. Nadie pierde nada por venir de antes.
       why: (j['y'] as String?)?.trim(),
       floor: (j['q'] as String?)?.trim(),
+      // La hora se guarda sólo si es una hora: un número de fuera del reloj
+      // —un archivo tocado a mano— se lee como que no hay plan.
+      vowHour: switch ((j['vh'] as num?)?.toInt()) {
+        final int v when v >= 0 && v <= 23 => v,
+        _ => null,
+      },
+      vowPlace: (j['vp'] as String?)?.trim(),
+      identity: (j['qn'] as String?)?.trim(),
+      identityWonAt: (j['iw'] as num?) == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch((j['iw'] as num).toInt()),
+      identityAt: (j['ia'] as num?) == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch((j['ia'] as num).toInt()),
+      planIf: (j['pi'] as String?)?.trim(),
+      planThen: (j['pt'] as String?)?.trim(),
+      stumbles: [for (final e in (j['tr'] as List?) ?? []) e.toString()],
+      // Una frecuencia fuera de la semana —un archivo tocado a mano— se lee
+      // como que no se dijo.
+      perWeek: switch ((j['pw'] as num?)?.toDouble()) {
+        final double v when v >= 0.5 && v <= 7 => v,
+        _ => null,
+      },
+      cadenceAskedAt: (j['ca'] as num?) == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch((j['ca'] as num).toInt()),
+      cadenceLaterAt: (j['cl'] as num?) == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch((j['cl'] as num).toInt()),
       rests: [for (final e in (j['r'] as List?) ?? []) e.toString()],
+      paces: [for (final e in (j['pc'] as List?) ?? []) e.toString()],
       askedAt: (j['k'] as num?) == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch((j['k'] as num).toInt()),
-      // A save from before towns could be chosen keeps the one its plot was
-      // given, so nobody's town changes shape under them.
       character: (j['ch'] as num?)?.toInt(),
+      nudgedAt: (j['g'] as num?) == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch((j['g'] as num).toInt()),
+      nudgesIgnored: (j['gi'] as num?)?.toInt() ?? 0,
       createdAt: DateTime.fromMillisecondsSinceEpoch(
         (j['c'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
       ),

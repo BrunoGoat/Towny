@@ -1,6 +1,10 @@
+import 'dart:isolate';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import '../core/math3.dart';
+import '../data/character.dart';
 import 'bsp.dart';
 import 'solid.dart';
 import 'solids.dart';
@@ -17,9 +21,8 @@ class BuiltCluster {
   BuiltCluster(this.key, this.bounds, this.tree, this.members, this.source)
     : faces = tree.facets;
 
-  /// The achievements it is made of. A name to look a knot up by and nothing
-  /// more: two different knots can be made of the same achievements, so what
-  /// says one has not changed since the last piece was laid is its faces.
+  /// The achievements it is made of, which is also what says a cluster has not
+  /// changed since the last piece was laid and can be kept as it is.
   final String key;
 
   final Aabb bounds;
@@ -44,21 +47,12 @@ class BuiltCluster {
 /// order on each side of it.
 sealed class Order {
   Aabb get bounds;
-
-  /// Si de aquí para abajo hay algo de obra y no sólo cosas que mueve el
-  /// viento. Es lo que dice por qué rama se va la pieza que está en el aire
-  /// cuando no hay plano que lo decida: con la mampostería, que es contra lo
-  /// que hay que ordenarla.
-  bool get masonry;
 }
 
 class OrderLeaf extends Order {
   OrderLeaf(this.bounds, {this.cluster, this.weather = -1});
   @override
   final Aabb bounds;
-
-  @override
-  bool get masonry => cluster != null;
 
   /// Masonry, or -1 and a piece index for the things that move with the wind.
   final BuiltCluster? cluster;
@@ -73,15 +67,12 @@ class OrderLeaf extends Order {
 /// hide each other in a ring — which is a real thing that happens with boxes,
 /// and which the old distance sort had no answer to at all.
 class OrderSplit extends Order {
-  OrderSplit(this.axis, this.at, this.low, this.high, this.bounds)
-    : masonry = low.masonry || high.masonry;
+  OrderSplit(this.axis, this.at, this.low, this.high, this.bounds);
   final int axis;
   final double at;
   final Order low, high;
   @override
   final Aabb bounds;
-  @override
-  final bool masonry;
 }
 
 /// Two things with no plane to put between them, painted one after the other.
@@ -93,13 +84,10 @@ class OrderSplit extends Order {
 /// water and the flags, which lie flat on the ground or fly over the roofs and
 /// do not hide one another.
 class OrderBoth extends Order {
-  OrderBoth(this.first, this.then, this.bounds)
-    : masonry = first.masonry || then.masonry;
+  OrderBoth(this.first, this.then, this.bounds);
   final Order first, then;
   @override
   final Aabb bounds;
-  @override
-  final bool masonry;
 }
 
 /// A town's masonry, cut and filed once for the count of pieces it holds.
@@ -113,7 +101,32 @@ class BuiltTown {
     this.placed,
     this.sign, {
     this.knots = const [],
+    this.solid = const [],
+    this.board = const [],
+    this.notices = const [],
+    this.casters = const [],
   });
+
+  /// La sombra de todo lo que se archivó como mueble —la plaza, la fuente,
+  /// el tablón, los huertos, los árboles de las parcelas—, apuntada al
+  /// archivarlo. Ver [ShadowCaster]: lo que se archive mañana entra solo.
+  final List<ShadowCaster> casters;
+
+  /// Las caras de la plancha del tablón, que son las que llevan los papeles.
+  ///
+  /// Se guardan para poder cambiar los papeles de hueco sin volver a levantar
+  /// el pueblo: ver [renotice].
+  final List<Facet> board;
+
+  /// Qué papeles tiene puestos ahora mismo lo que está archivado.
+  List<int> notices;
+
+  /// Las cajas macizas archivadas hasta aquí, con la pieza que las puso.
+  ///
+  /// Se guardan para que el pueblo pueda seguir creciendo de a una pieza sin
+  /// perder lo que ya sabía: una cara nueva se mide contra todo lo que había
+  /// antes, y lo que había antes no se vuelve a levantar.
+  final List<Massive> solid;
   final Order? root;
   final List<BuiltCluster> clusters;
 
@@ -123,8 +136,7 @@ class BuiltTown {
   /// orden, y porque **son lo más caro que hay aquí**: cortar unos miles de
   /// caras en un solo árbol. Guardarlos es lo que hace que poner una pieza no
   /// vuelva a cortarlos todos: el mundo sólo crece, así que un enredo hecho de
-  /// las mismas caras es el mismo enredo y su árbol sigue valiendo. De las
-  /// mismas *caras*, no de las mismas piezas: ver [_knot].
+  /// las mismas piezas es el mismo enredo y su árbol sigue valiendo.
   final List<BuiltCluster> knots;
 
   /// The pieces that only blow in the wind, which carry no masonry and are
@@ -139,18 +151,181 @@ class BuiltTown {
   final int sign;
 }
 
+/// La llave para archivar también lo enterrado, que existe **para poder
+/// demostrar que no se nota**: la prueba levanta el mismo pueblo con ella y
+/// sin ella, lo pinta las dos veces y exige que no cambie ni un píxel. Fuera
+/// de esa prueba no la toca nadie.
+bool buryHidden = true;
+
+/// Tira los pueblos guardados. Sólo hace falta en las pruebas, que levantan
+/// el mismo pueblo dos veces con reglas distintas y no pueden quedarse con el
+/// de antes.
+void forgetTowns() => _cache.clear();
+
+/// Una caja maciza ya archivada, y de qué pieza es.
+class Massive {
+  const Massive(this.box, this.piece);
+  final Aabb box;
+  final int piece;
+}
+
+/// Si este sólido es una caja recta: seis caras y todas a escuadra.
+///
+/// Sólo contra ésas se mide lo que se tapa, y es a propósito. Un cuerpo recto
+/// **es** su caja envolvente, así que «esta cara está contra ella» quiere
+/// decir «esta cara está contra piedra maciza» y no hay que discutirlo. De un
+/// tejado a dos aguas o de un cuerpo cualquiera no se puede decir lo mismo con
+/// su caja, y de los que no se puede decir, no se dice.
+bool _straight(Solid s) {
+  if (s.faces.length != 6) return false;
+  for (final f in s.faces) {
+    final a = f.n.x.abs(), b = f.n.y.abs(), c = f.n.z.abs();
+    if (math.max(a, math.max(b, c)) < 0.999) return false;
+  }
+  return true;
+}
+
+/// Todo lo que hace falta para levantar un pueblo, y nada que no se pueda
+/// mandar a otro hilo.
+///
+/// Un plano no se puede mandar: lleva dentro el catálogo de obras, y una obra
+/// es una receta, o sea una función. Pero un plano **se deriva** de estos ocho
+/// datos y siempre sale el mismo, así que se manda el encargo y el plano se
+/// levanta del otro lado. Dos planos construidos con el mismo encargo son el
+/// mismo plano pieza por pieza, que es lo que permite que el pueblo que vuelve
+/// encaje con el que espera aquí.
+class TownOrder {
+  const TownOrder({
+    required this.placed,
+    required this.character,
+    required this.cx,
+    required this.cz,
+    required this.chronicle,
+    required this.folk,
+    required this.notices,
+    required this.seed,
+  });
+
+  final int placed;
+  final int character;
+  final double cx, cz;
+  final List<String> chronicle, folk;
+  final List<int> notices;
+  final int seed;
+
+  TownLayout get layout => TownLayout(
+    placed,
+    TownCharacter.byOrder(character),
+    cx: cx,
+    cz: cz,
+    chronicle: chronicle,
+    folk: folk,
+    notices: notices,
+    seed: seed,
+  );
+}
+
+/// Los encargos que están en el horno, para no pedir dos veces el mismo.
+final Map<String, Future<void>> _warming = {};
+
+/// Levanta el pueblo **en otro hilo** y lo deja guardado.
+///
+/// Cortar y ordenar un pueblo de doscientas piezas cuesta doscientos ochenta
+/// milisegundos, y hasta ahora se pagaban en el primer fotograma que lo pedía:
+/// al abrir la app, la pantalla se quedaba quieta ese rato. No hay forma de
+/// que eso sea barato —es la mitad del trabajo de todo el motor— pero sí de
+/// que no sea el hilo de la pantalla el que lo pague.
+///
+/// Cuando vuelve, queda en la misma caché de siempre, así que el primer
+/// fotograma que pregunte lo encuentra hecho y no construye nada. Si algo
+/// sale mal del otro lado no pasa nada: la caché sigue vacía y el fotograma
+/// lo levanta como lo levantaba antes.
+Future<void> warmTown(TownOrder order) {
+  final key = _keyOf(order.cx, order.cz, order.character);
+  final ya = _warming[key];
+  if (ya != null) return ya;
+  final hecho = _cache[key];
+  if (hecho != null && hecho.placed == order.placed) return Future.value();
+  // En la web no hay otros hilos: `Isolate.run` revienta en el acto, y
+  // reventaba el arranque entero —lo de después no llegaba a hacerse, sonido
+  // incluido—. Allí no se adelanta nada y el primer fotograma levanta el
+  // pueblo como lo levantaba antes.
+  if (kIsWeb) return Future.value();
+  // Y envuelto: si algún día falla al arrancar en vez de después, que caiga en
+  // el `catchError` de abajo y no en la cara de quien lo pidió.
+  final trabajo =
+      Future.sync(
+            () => Isolate.run(() => _build(order.layout, order.placed, null)),
+          )
+          .then((built) {
+            if (built.placed == order.placed) _cache[key] = built;
+          })
+          .catchError((Object _) {})
+          // **Con llaves, y no con flecha.** `_warming.remove` devuelve lo que
+          // quitó, que es este mismo futuro; y `whenComplete` espera al futuro
+          // que le devuelvan antes de completarse. Escrito con flecha, la
+          // limpieza se quedaba esperándose a sí misma y el encargo no volvía
+          // nunca. Tardó en aparecer porque no falla: se cuelga.
+          .whenComplete(() {
+            _warming.remove(key);
+          });
+  _warming[key] = trabajo;
+  return trabajo;
+}
+
 /// Kept from one achievement to the next, so laying a piece re-files that
 /// piece's own corner of the town and leaves the rest of it alone. Layouts are
 /// thrown away and rebuilt whenever their count moves, which is why the cache
 /// is keyed by where the town stands rather than by the object.
 final Map<String, BuiltTown> _cache = {};
 
+/// Bajo qué nombre se guarda un pueblo: dónde está y de qué comarca es.
+///
+/// Una sola función porque lo preguntan dos: el que lo levanta aquí y el que
+/// lo encarga a otro hilo. Con dos copias de la misma cadena, el día que una
+/// cambie el pueblo que vuelve del otro hilo se guardaría bajo un nombre que
+/// nadie busca — y no se rompería nada, que es lo peor que puede pasar.
+String _keyOf(double cx, double cz, int character) => '$cx,$cz,$character';
+
+/// Vuelve a clavar los papeles del tablón donde dice [layout], si se movieron.
+///
+/// **Por qué esto no rehace el pueblo.** Los papeles son calcomanías sobre la
+/// cara de la plancha: se pintan justo después de ella y no se ordenan contra
+/// nada, así que no tienen caja, no entran en ningún corte y no mueven un solo
+/// vértice. Mover uno de hueco es cambiar una lista de cuatro rectángulos.
+///
+/// Entraban en la firma del pueblo, y por eso arrastrar un papel volvía a
+/// cortar y ordenar el pueblo entero —ciento veinte milisegundos con cuarenta
+/// piezas, trescientos con trescientas— para enseñar lo mismo con dos
+/// rectángulos en otro sitio.
+void renotice(BuiltTown town, TownLayout layout) {
+  if (town.board.isEmpty) return;
+  final quiere = layout.notices;
+  final tiene = town.notices;
+  if (quiere.length == tiene.length) {
+    var igual = true;
+    for (var i = 0; i < quiere.length; i++) {
+      if (quiere[i] != tiene[i]) {
+        igual = false;
+        break;
+      }
+    }
+    if (igual) return;
+  }
+  final papeles = NoticeBoard.sheetsAt(layout.cx, layout.cz, quiere);
+  for (final f in town.board) {
+    f.decals = papeles;
+  }
+  town.notices = [...quiere];
+}
+
 BuiltTown builtTown(TownLayout layout, int placed) {
-  final key = '${layout.cx},${layout.cz},${layout.character.order}';
+  final key = _keyOf(layout.cx, layout.cz, layout.character.order);
   final had = _cache[key];
   if (had != null &&
       had.placed == placed &&
       had.sign == _sign(layout, placed)) {
+    renotice(had, layout);
     return had;
   }
   // Carried forward only when the town really is the same town one piece
@@ -165,6 +340,9 @@ BuiltTown builtTown(TownLayout layout, int placed) {
       ? had
       : null;
   final made = _build(layout, placed, seed);
+  // Un pueblo arrastrado del anterior se trae sus caras de tablón, que son las
+  // de antes: puede que los papeles ya no estén donde dicen.
+  renotice(made, layout);
   if (_cache.length > 24) _cache.clear();
   _cache[key] = made;
   return made;
@@ -180,12 +358,24 @@ int _sign(TownLayout layout, int upto) {
 
   final n = math.min(upto, layout.pieces.length);
   feed(n);
-  // Cuántas hojas hay clavadas es parte de cómo se ve el pueblo: si cambia,
-  // hay que volver a levantar el tablón de la plaza y no reusar el de antes.
-  for (final hueco in layout.notices) {
-    feed(hueco);
-  }
-  feed(layout.notices.length);
+  // Si esto es un pueblo o una estructura sola sobre su peana.
+  //
+  // Hacía falta desde que la plaza existe con cero piezas: el expositor planta
+  // lo suyo en el origen y el primer pueblo del valle también está en el
+  // origen, así que con la misma comarca y las mismas piezas compartían llave
+  // **y** firma, y el segundo en preguntar se llevaba el pueblo del primero.
+  // Antes daba igual porque con cero piezas los dos estaban vacíos. Lo
+  // encontró un test que no iba a esto.
+  feed(layout.solo ? 7919 : 104729);
+  // Los papeles del tablón **no** entran aquí, aunque se vean.
+  //
+  // Entraban, y por eso mover un papel de hueco volvía a cortar y a ordenar el
+  // pueblo entero: ciento veinte milisegundos con cuarenta piezas y trescientos
+  // con trescientas, cada vez que alguien arrastra un papel. Y no hacía falta
+  // para nada: los papeles son calcomanías sobre la cara de la plancha, así
+  // que mover uno no mueve ni un vértice ni cambia una sola caja. Lo que hay
+  // que rehacer es la lista de calcomanías de esa cara, y eso lo hace
+  // [renotice] en un pestañeo.
   for (var i = 0; i < n; i++) {
     final p = layout.pieces[i];
     feed(p.kind.index);
@@ -213,8 +403,10 @@ BuiltTown _build(TownLayout layout, int placed, BuiltTown? before) {
   final weather = <int>[];
   final weatherBox = <Aabb>[];
   var from = 0;
+  final sombras = <ShadowCaster>[];
   if (before != null && before.placed <= take && before.clusters.isNotEmpty) {
     from = before.placed;
+    sombras.addAll(before.casters);
     for (final c in before.clusters) {
       faces.add(c.source);
       bounds.add(c.bounds);
@@ -225,24 +417,156 @@ BuiltTown _build(TownLayout layout, int placed, BuiltTown? before) {
     weatherBox.addAll(before.weatherBox);
   }
 
+  // **Las caras que no se ven nunca no se archivan.**
+  //
+  // Un pueblo es piedra apilada: el suelo de un piso está contra el techo del
+  // de abajo, la casa apoya en su zócalo, el zócalo apoya en la tierra. Todas
+  // esas caras se cortaban, se ordenaban, se proyectaban y se pintaban, y
+  // ninguna se ha visto jamás. Medido sobre un pueblo de doscientas piezas
+  // son **una de cada cuatro**.
+  //
+  // Dos reglas, las dos exactas:
+  //
+  // 1. La cara que mira hacia abajo y está en la tierra. La cámara no baja del
+  //    horizonte —el ángulo está limitado por encima de cero— así que el culo
+  //    de lo que está apoyado en el suelo no se puede ver desde ningún sitio.
+  // 2. La cara pegada contra una caja maciza que la cubre entera. Si del otro
+  //    lado hay piedra hasta más allá de sus bordes, lo que la tapa es la
+  //    piedra, y da igual desde dónde se mire.
+  //
+  // **Y sólo tapa lo que es más viejo que ella.** No es una cautela: la pieza
+  // que está cayendo se dibuja aparte, levantada en el aire, y si hubiera
+  // dejado un agujero debajo al archivarse, ese agujero se vería durante todo
+  // el vuelo. La que cae es siempre la última, así que con esta regla nunca es
+  // la que tapa a nadie.
+  final macizos = <Massive>[];
+  final rejilla = <int, List<int>>{};
+  if (before != null && before.placed <= take) {
+    macizos.addAll(before.solid);
+  }
+  void indexar(int at) {
+    final b = macizos[at].box;
+    for (var x = (b.x0 / 6).floor(); x <= (b.x1 / 6).floor(); x++) {
+      for (var z = (b.z0 / 6).floor(); z <= (b.z1 / 6).floor(); z++) {
+        rejilla.putIfAbsent(x * 100003 + z, () => <int>[]).add(at);
+      }
+    }
+  }
+
+  for (var i = 0; i < macizos.length; i++) {
+    indexar(i);
+  }
+
+  /// Si esta cara está enterrada y no hace falta archivarla.
+  bool enterrada(Facet f, int piece) {
+    var x0 = double.infinity, y0 = double.infinity, z0 = double.infinity;
+    var x1 = -double.infinity, y1 = -double.infinity, z1 = -double.infinity;
+    for (final q in f.v) {
+      if (q.x < x0) x0 = q.x;
+      if (q.y < y0) y0 = q.y;
+      if (q.z < z0) z0 = q.z;
+      if (q.x > x1) x1 = q.x;
+      if (q.y > y1) y1 = q.y;
+      if (q.z > z1) z1 = q.z;
+    }
+    if (f.n.y < -0.999 && y1 <= 0.002) return true;
+    final eje = f.n.x.abs() > 0.999
+        ? 0
+        : f.n.y.abs() > 0.999
+        ? 1
+        : f.n.z.abs() > 0.999
+        ? 2
+        : -1;
+    if (eje < 0) return false;
+    final hacia = switch (eje) {
+      0 => f.n.x,
+      1 => f.n.y,
+      _ => f.n.z,
+    };
+    final plano = switch (eje) {
+      0 => x0,
+      1 => y0,
+      _ => z0,
+    };
+    final vistos = <int>{};
+    for (var cx = (x0 / 6).floor(); cx <= (x1 / 6).floor(); cx++) {
+      for (var cz = (z0 / 6).floor(); cz <= (z1 / 6).floor(); cz++) {
+        for (final at in rejilla[cx * 100003 + cz] ?? const <int>[]) {
+          if (!vistos.add(at)) continue;
+          final m = macizos[at];
+          if (m.piece > piece) continue;
+          final b = m.box;
+          final borde = hacia < 0
+              ? switch (eje) {
+                  0 => b.x1,
+                  1 => b.y1,
+                  _ => b.z1,
+                }
+              : switch (eje) {
+                  0 => b.x0,
+                  1 => b.y0,
+                  _ => b.z0,
+                };
+          if ((borde - plano).abs() > 1e-3) continue;
+          final cubre = switch (eje) {
+            0 =>
+              b.y0 <= y0 + 1e-4 &&
+                  b.y1 >= y1 - 1e-4 &&
+                  b.z0 <= z0 + 1e-4 &&
+                  b.z1 >= z1 - 1e-4,
+            1 =>
+              b.x0 <= x0 + 1e-4 &&
+                  b.x1 >= x1 - 1e-4 &&
+                  b.z0 <= z0 + 1e-4 &&
+                  b.z1 >= z1 - 1e-4,
+            _ =>
+              b.x0 <= x0 + 1e-4 &&
+                  b.x1 >= x1 - 1e-4 &&
+                  b.y0 <= y0 + 1e-4 &&
+                  b.y1 >= y1 - 1e-4,
+          };
+          if (cubre) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /// Archiva un sólido: poda lo que no se va a ver y apunta su caja.
+  void file(Solid solid, Aabb box, Set<int> mine) {
+    final visibles = buryHidden
+        ? <Facet>[
+            for (final f in solid.faces)
+              if (!enterrada(f, solid.piece)) f,
+          ]
+        : solid.faces;
+    if (_straight(solid)) {
+      macizos.add(Massive(box, solid.piece));
+      indexar(macizos.length - 1);
+    }
+    if (visibles.isEmpty) return;
+    faces.add(visibles);
+    bounds.add(box);
+    held.add(mine);
+    kept.add(null);
+  }
+
   /// Files one lot of furniture: not a piece, so it belongs to no achievement.
-  void furnish(List<Solid> solids) {
+  void furnish(
+    List<Solid> solids, {
+    bool board = false,
+    double Function(Aabb box)? tono,
+  }) {
     for (final solid in solids) {
       final box = Aabb.of(solid.faces);
       if (box == null) continue;
-      for (final f in solid.faces) {
-        f.piece = -1;
-        final d = f.decals;
-        if (d != null) {
-          for (final g in d) {
-            g.piece = -1;
-          }
-        }
+      asFurniture(solid, box);
+      if (board) asBoard(solid);
+      final sombra = casterOfSolid(solid);
+      if (sombra != null) {
+        sombras.add(tono == null ? sombra : (pts: sombra.pts, k: tono(box)));
       }
-      faces.add(solid.faces);
-      bounds.add(box);
-      held.add(const <int>{});
-      kept.add(null);
+      file(solid, box, const <int>{});
     }
   }
 
@@ -253,11 +577,44 @@ BuiltTown _build(TownLayout layout, int placed, BuiltTown? before) {
   //
   // El enlosado primero, que es lo que dice dónde está el centro desde
   // cualquier punto del pueblo; después el tablón, que es lo que el pueblo
-  // dice de vos; y el atril, que es lo que dijiste vos.
-  if (from == 0 && take > 0 && !layout.solo) {
-    furnish(Plaza.solidsAt(layout.cx, layout.cz, TownLayout.plazaReach));
-    furnish(NoticeBoard.solidsAt(layout.cx, layout.cz, sheets: layout.notices));
-    furnish(Lectern.solidsAt(layout.cx, layout.cz));
+  // dice de vos.
+  //
+  // **Desde que se funda, no desde la primera pieza.** Antes hacía falta que
+  // hubiera al menos una pieza puesta, y eso era una plaza que aparecía de la
+  // nada a la vez que la primera casa. Un pueblo se funda con su plaza: es el
+  // claro alrededor del cual se reparten los solares, y existe antes que
+  // cualquier cosa que se levante en ellos.
+  // Las caras que llevan los papeles, apuntadas al pasar: es lo que permite
+  // cambiarlos de hueco después sin tocar nada más. Ver [renotice].
+  var tablon = before?.board ?? const <Facet>[];
+  if (from == 0 && !layout.solo) {
+    furnish(
+      Plaza.solidsAt(
+        layout.cx,
+        layout.cz,
+        TownLayout.plazaReach,
+        grass: layout.character.lawn.toARGB32(),
+        mata: layout.character.order,
+      ),
+      // La fuente echa dos sombras: oscura la del pilón de abajo, y clara
+      // —la misma que la del agua— la de lo que asoma por encima: el pilar,
+      // la taza y el caño, que se leen junto con el agua que cae.
+      tono: (b) => Plaza.isFountainTop(b, layout.cx, layout.cz)
+          ? Plaza.waterShadow
+          : 1.0,
+    );
+    furnish(PlazaBench.solidsAt(layout.cx, layout.cz));
+    final board = NoticeBoard.solidsAt(
+      layout.cx,
+      layout.cz,
+      sheets: layout.notices,
+    );
+    tablon = [
+      for (final s in board)
+        for (final f in s.faces)
+          if (f.decals != null) f,
+    ];
+    furnish(board, board: true);
   }
 
   for (var i = from; i < take; i++) {
@@ -280,21 +637,57 @@ BuiltTown _build(TownLayout layout, int placed, BuiltTown? before) {
       }
     }
     if (hasWeather(piece.kind)) {
-      final reach =
-          piece.kind == PieceKind.banner || piece.kind == PieceKind.sail
-          ? math.max(piece.w, piece.y1 - piece.y0)
-          : 0.0;
       weather.add(i);
-      weatherBox.add(
-        Aabb(
-          piece.x0 - reach,
-          piece.y0,
-          piece.z0 - reach,
-          piece.x1 + reach,
-          piece.y1,
-          piece.z1 + reach,
-        ),
-      );
+      if (piece.kind == PieceKind.sail) {
+        // **Las aspas son un disco plano, y con esto se ordenan como tal.**
+        //
+        // Aquí estaba el fallo que se veía desde detrás del molino: la caja
+        // con la que se ordenan las aspas se inflaba lo que miden de ancho en
+        // las dos direcciones del suelo, así que un aspa de cuatro metros
+        // llevaba una caja de doce por doce alrededor de la torre. Una caja
+        // que se traga al edificio no se puede separar de él con ningún
+        // plano, y sin plano que los separe el orden entre los dos lo decide
+        // el azar: de frente salía bien y de espaldas las aspas se pintaban
+        // **encima** de la torre, cruzándola de lado a lado.
+        //
+        // Lo que se dibuja es un disco en un plano, a dieciséis centímetros
+        // por delante del centro de la pieza. Ésa es su caja: ancha y alta
+        // como el disco, y **plana**, porque las cuatro aspas se dibujan con
+        // los cuatro vértices en la misma zeta y no hay nada fuera de ese
+        // plano. Con eso sí hay plano que las separe de la torre, y desde
+        // atrás la torre las tapa.
+        //
+        // Delgada además por una razón de dibujo: cuanto más fina la caja, más
+        // cerca de la pared se pueden poner las aspas sin que se pierda el
+        // plano que las separa — y unas aspas que giran a medio metro de la
+        // torre son unas aspas volando.
+        const grosor = 0.06;
+        final cz = (piece.z0 + piece.z1) / 2 - 0.16;
+        weatherBox.add(
+          Aabb(
+            piece.x0,
+            piece.y0,
+            cz - grosor,
+            piece.x1,
+            piece.y1,
+            cz + grosor,
+          ),
+        );
+      } else {
+        final reach = piece.kind == PieceKind.banner
+            ? math.max(piece.w, piece.y1 - piece.y0)
+            : 0.0;
+        weatherBox.add(
+          Aabb(
+            piece.x0 - reach,
+            piece.y0,
+            piece.z0 - reach,
+            piece.x1 + reach,
+            piece.y1,
+            piece.z1 + reach,
+          ),
+        );
+      }
     }
     for (final solid in solidsOf(piece, place: layout.character)) {
       final b = Aabb.of(solid.faces);
@@ -308,10 +701,7 @@ BuiltTown _build(TownLayout layout, int placed, BuiltTown? before) {
           }
         }
       }
-      faces.add(solid.faces);
-      bounds.add(b);
-      held.add({solid.piece});
-      kept.add(null);
+      file(solid, b, {solid.piece});
     }
   }
   if (faces.isEmpty && weather.isEmpty) {
@@ -323,6 +713,10 @@ BuiltTown _build(TownLayout layout, int placed, BuiltTown? before) {
       null,
       placed,
       _sign(layout, take),
+      solid: macizos,
+      board: tablon,
+      notices: [...layout.notices],
+      casters: sombras,
     );
   }
 
@@ -410,10 +804,9 @@ BuiltTown _build(TownLayout layout, int placed, BuiltTown? before) {
     whole = whole.union(l.bounds);
   }
   final knots = <BuiltCluster>[];
-  final again = <String, List<BuiltCluster>>{};
-  for (final c in before?.knots ?? const <BuiltCluster>[]) {
-    (again[c.key] ??= []).add(c);
-  }
+  final again = <String, BuiltCluster>{
+    for (final c in before?.knots ?? const <BuiltCluster>[]) c.key: c,
+  };
   return BuiltTown(
     _order(leaves, again, knots),
     clusters,
@@ -423,6 +816,10 @@ BuiltTown _build(TownLayout layout, int placed, BuiltTown? before) {
     placed,
     _sign(layout, take),
     knots: knots,
+    solid: macizos,
+    board: tablon,
+    notices: [...layout.notices],
+    casters: sombras,
   );
 }
 
@@ -436,7 +833,7 @@ BuiltTown _build(TownLayout layout, int placed, BuiltTown? before) {
 /// thought about again.
 Order _order(
   List<OrderLeaf> leaves,
-  Map<String, List<BuiltCluster>> again,
+  Map<String, BuiltCluster> again,
   List<BuiltCluster> knots,
 ) {
   if (leaves.length == 1) return leaves.first;
@@ -474,6 +871,14 @@ Order _order(
       }
     }
 
+    // Y si nadie se enreda con nadie y aun así no hay plano, es un molinete:
+    // cada edificio tapa la calle del de al lado, como las aspas, y ninguna
+    // recta cruza el pueblo sin pisar alguno. Fundirlo todo en un árbol era
+    // cortar cuarenta mil caras —dos segundos— con cada pieza que caía. Basta
+    // con cortar en dos los pocos edificios que pisa la mejor recta.
+    final cuna = _wedge(leaves, b, again, knots);
+    if (cuna != null) return cuna;
+
     // No plane separates them: they interleave, so they are filed into one
     // tree, which settles it exactly at the cost of some cutting. Built from
     // whole faces rather than from anybody's offcuts.
@@ -503,8 +908,12 @@ Order _order(
       // Esto era lo caro de todo el archivado, y se pagaba entero en cada
       // pieza: cortar unos miles de caras en un solo árbol BSP, otra vez, para
       // llegar al mismo resultado. El mundo sólo crece, así que un enredo
-      // hecho exactamente de las mismas caras no puede haber cambiado.
-      final made = _knot(b, members, source, again);
+      // hecho exactamente de las mismas piezas no puede haber cambiado.
+      final list = members.toList()..sort();
+      final key = list.join(',');
+      final made =
+          again[key] ??
+          BuiltCluster(key, b, BspTree.build(source), members, source);
       knots.add(made);
       after(OrderLeaf(made.bounds, cluster: made));
     }
@@ -567,7 +976,7 @@ List<List<OrderLeaf>> _knots(List<OrderLeaf> leaves) {
 /// Un nudo, cortado en un solo árbol — o el que ya se cortó la vez pasada.
 OrderLeaf _tie(
   List<OrderLeaf> knot,
-  Map<String, List<BuiltCluster>> again,
+  Map<String, BuiltCluster> again,
   List<BuiltCluster> knots,
 ) {
   var b = knot.first.bounds;
@@ -579,51 +988,125 @@ OrderLeaf _tie(
     source.addAll(c.source);
     members.addAll(c.members);
   }
-  final made = _knot(b, members, source, again);
+  final list = members.toList()..sort();
+  final key = list.join(',');
+  final made =
+      again[key] ??
+      BuiltCluster(key, b, BspTree.build(source), members, source);
   knots.add(made);
   return OrderLeaf(made.bounds, cluster: made);
 }
 
-/// El árbol de un enredo: el de la última vez si es **el mismo enredo**, y si
-/// no, uno nuevo.
+/// Un plano que casi nada pisa, con lo poco que pisa cortado en dos por él.
 ///
-/// «El mismo» quería decir «hecho de las mismas piezas», y eso no alcanza. Una
-/// pieza no es un sólido: una empalizada son trece estacas, y cada estaca va a
-/// parar al grupo del sembrado que tiene al lado. En el huerto de los monjes
-/// la misma empalizada se enreda con dos sembrados distintos, uno a cada lado
-/// de la puerta, y los dos nudos se llamaban igual — «9». Al poner la pieza
-/// siguiente los dos pedían «el nudo 9 de antes» y a los dos se les daba el
-/// mismo: cinco estacas pintadas dos veces, las otras cinco ninguna, y las
-/// repetidas en el turno de las que faltaban, o sea por delante de lo que
-/// tenían delante. Sólo pasaba levantando el pueblo pieza a pieza, que es como
-/// se levanta de verdad; de una vez no hay «antes» y salía bien, y de una vez
-/// es como lo miraba el barrido de ángulos.
-///
-/// Lo mismo le pasa a un nudo que se traga un árbol del jardín de al lado: el
-/// árbol no es de ninguna pieza, así que el nudo crece sin cambiar de nombre.
-///
-/// Así que el nombre sólo sirve para buscar, y lo que decide son las caras:
-/// tienen que ser exactamente las mismas, una por una. Las caras de lo que ya
-/// está puesto no se vuelven a crear nunca —el mundo sólo crece—, así que
-/// «las mismas» es identidad y no hay que comparar ni un vértice.
-BuiltCluster _knot(
-  Aabb bounds,
-  Set<int> members,
-  List<Facet> source,
-  Map<String, List<BuiltCluster>> again,
+/// Para cuando no hay ninguno que no pise nada. Los edificios que lo cruzan se
+/// parten por el plano —sólo ellos, que son dos o tres— y cada mitad va a su
+/// lado: el orden sigue siendo exacto, porque a cada lado del plano no queda
+/// nada que lo cruce. Lo que no es mampostería y cruza (un sembrado, una
+/// bandera) va debajo o encima de todo, como en un nudo.
+Order? _wedge(
+  List<OrderLeaf> leaves,
+  Aabb b,
+  Map<String, BuiltCluster> again,
+  List<BuiltCluster> knots,
 ) {
-  final list = members.toList()..sort();
-  final key = list.join(',');
-  final had = again[key];
-  if (had != null) {
-    Set<Facet>? mine;
-    for (final c in had) {
-      if (c.source.length != source.length) continue;
-      mine ??= Set<Facet>.identity()..addAll(source);
-      if (c.source.every(mine.contains)) return c;
+  final solid = [
+    for (final l in leaves)
+      if (l.cluster != null) l,
+  ];
+  final n = solid.length;
+  if (n < 6) return null;
+  double lo(Aabb q, int axis) => axis == 0 ? q.x0 : q.z0;
+  double hi(Aabb q, int axis) => axis == 0 ? q.x1 : q.z1;
+  int below(List<double> sorted, double v, {required bool orEqual}) {
+    var a = 0, z = sorted.length;
+    while (a < z) {
+      final m = (a + z) >> 1;
+      if (orEqual ? sorted[m] <= v : sorted[m] < v) {
+        a = m + 1;
+      } else {
+        z = m;
+      }
+    }
+    return a;
+  }
+
+  int? bestAxis;
+  var bestAt = 0.0, bestScore = double.infinity;
+  final most = math.max(3, n ~/ 20), least = math.max(2, n ~/ 6);
+  for (final axis in const [0, 2]) {
+    final los = [for (final l in solid) lo(l.bounds, axis)]..sort();
+    final his = [for (final l in solid) hi(l.bounds, axis)]..sort();
+    for (final at in his) {
+      // Los que quedan enteros abajo, enteros arriba, y los que pisa.
+      final low = below(his, at, orEqual: true);
+      final high = n - below(los, at, orEqual: false);
+      final cross = n - low - high;
+      if (cross > most || low < least || high < least) continue;
+      final score = cross * 1000.0 + (low - high).abs();
+      if (score < bestScore) {
+        bestScore = score;
+        bestAxis = axis;
+        bestAt = at;
+      }
     }
   }
-  return BuiltCluster(key, bounds, BspTree.build(source), members, source);
+  final axis = bestAxis;
+  if (axis == null) return null;
+  final at = bestAt;
+  final normal = axis == 0 ? const V3(1, 0, 0) : const V3(0, 0, 1);
+
+  final low = <OrderLeaf>[], high = <OrderLeaf>[];
+  final under = <OrderLeaf>[], over = <OrderLeaf>[];
+  for (final l in leaves) {
+    final q = l.bounds;
+    if (hi(q, axis) <= at) {
+      low.add(l);
+      continue;
+    }
+    if (lo(q, axis) >= at) {
+      high.add(l);
+      continue;
+    }
+    final c = l.cluster;
+    if (c == null) {
+      (q.y1 <= 0.35 ? under : over).add(l);
+      continue;
+    }
+    final (front, back) = splitFacets(c.source, normal, at);
+    for (final (half, side, list) in [(back, 'lo', low), (front, 'hi', high)]) {
+      if (half.isEmpty) continue;
+      final key = '${c.key}|$axis@${at.toStringAsFixed(4)}$side';
+      final box = Aabb(
+        axis == 0 && side == 'lo' ? q.x0 : (axis == 0 ? at : q.x0),
+        q.y0,
+        axis == 2 && side == 'lo' ? q.z0 : (axis == 2 ? at : q.z0),
+        axis == 0 && side == 'hi' ? q.x1 : (axis == 0 ? at : q.x1),
+        q.y1,
+        axis == 2 && side == 'hi' ? q.z1 : (axis == 2 ? at : q.z1),
+      );
+      final made =
+          again[key] ??
+          BuiltCluster(key, box, BspTree.build(half), c.members, half);
+      knots.add(made);
+      list.add(OrderLeaf(made.bounds, cluster: made));
+    }
+  }
+  if (low.isEmpty || high.isEmpty) return null;
+  Order out = OrderSplit(
+    axis,
+    at,
+    _order(low, again, knots),
+    _order(high, again, knots),
+    b,
+  );
+  for (final l in under.reversed) {
+    out = OrderBoth(l, out, b);
+  }
+  for (final l in over) {
+    out = OrderBoth(out, l, b);
+  }
+  return out;
 }
 
 /// The most even plane that nothing straddles, or null when there is none.
@@ -686,7 +1169,63 @@ void walkOrder(Order node, V3 eye, void Function(OrderLeaf) visit) {
   walkOrder(near, eye, visit);
 }
 
-/// Lo mismo, pero llevando de la mano cosas que se mueven.
+/// Si [f] y la caja [box] se separan por un plano de los ejes, y de qué lado
+/// queda el ojo: 1 si la cara está del lado del ojo (la caja, detrás), -1 si
+/// la caja está del lado del ojo (la cara, detrás), 0 si no se separan.
+///
+/// Y 2 si se separan por dos planos que dicen cosas contrarias. No es un
+/// empate: quiere decir que **ninguna de las dos puede tapar a la otra** —
+/// para tapar hay que estar del lado del ojo de todos los planos que las
+/// separan—, así que da igual cuál se pinte antes.
+int _facing(Facet f, Aabb box, V3 eye) {
+  var x0 = double.infinity, y0 = double.infinity, z0 = double.infinity;
+  var x1 = -double.infinity, y1 = -double.infinity, z1 = -double.infinity;
+  for (final q in f.v) {
+    if (q.x < x0) x0 = q.x;
+    if (q.x > x1) x1 = q.x;
+    if (q.y < y0) y0 = q.y;
+    if (q.y > y1) y1 = q.y;
+    if (q.z < z0) z0 = q.z;
+    if (q.z > z1) z1 = q.z;
+  }
+  const e = 1e-4;
+  int side(double lo, double hi, double b0, double b1, double eye) {
+    // La cara entera por debajo de la caja: el plano es b0.
+    if (hi <= b0 + e) return eye < b0 ? 1 : -1;
+    // Entera por encima: el plano es b1.
+    if (lo >= b1 - e) return eye > b1 ? 1 : -1;
+    return 0;
+  }
+
+  var delante = false, detras = false;
+  for (final s in [
+    side(x0, x1, box.x0, box.x1, eye.x),
+    side(y0, y1, box.y0, box.y1, eye.y),
+    side(z0, z1, box.z0, box.z1, eye.z),
+  ]) {
+    if (s == 1) delante = true;
+    if (s == -1) detras = true;
+  }
+  if (delante && detras) return 2;
+  return delante ? 1 : (detras ? -1 : 0);
+}
+
+/// Si el centro de [f] cae dentro de [box], mirándolo en planta.
+bool _centreIn(Facet f, Aabb box) {
+  var x = 0.0, z = 0.0;
+  for (final q in f.v) {
+    x += q.x;
+    z += q.z;
+  }
+  x /= f.v.length;
+  z /= f.v.length;
+  return x >= box.x0 - 0.5 &&
+      x <= box.x1 + 0.5 &&
+      z >= box.z0 - 0.5 &&
+      z <= box.z1 + 0.5;
+}
+
+/// Lo mismo, pero llevando de la mano las caras de lo que se mueve.
 ///
 /// El árbol de orden se corta y se archiva cuando cae una pieza, y los vecinos
 /// no están en él: andan. Meterlos dentro querría decir volver a cortarlo
@@ -695,189 +1234,113 @@ void walkOrder(Order node, V3 eye, void Function(OrderLeaf) visit) {
 ///
 /// Pero tampoco hace falta. El árbol no es una lista ordenada: es una pila de
 /// planos que **parten el espacio**, y un plano que parte el espacio parte
-/// también lo que anda por él. Un vecino que está del lado bajo de un plano se
-/// pinta con todo lo del lado bajo, y eso es exacto — no es una aproximación
-/// ni un orden por distancia: es el mismo criterio con el que se ordenó la
-/// mampostería, aplicado a un punto.
-///
-/// Así que bajan con el recorrido, repartiéndose en cada plano, y salen por la
-/// hoja que les toca. Cuesta un reparto por vecino y por plano, que para
-/// cuarenta vecinos y un árbol de diez de fondo son cuatrocientas
-/// comparaciones por fotograma.
-/// Si lo que va montado cae dentro de una caja, mirándolo en planta.
-///
-/// En planta y no en tres dimensiones porque lo que va montado son personas:
-/// están de pie en el suelo y lo que dice con cuál de dos cosas van es dónde
-/// pisan, no a qué altura tienen la cabeza.
-bool _within<T>(Aabb box, T rider, (double, double) Function(T, int) span) {
-  final x = span(rider, 0).$1, z = span(rider, 2).$1;
-  return x >= box.x0 - 0.5 &&
-      x <= box.x1 + 0.5 &&
-      z >= box.z0 - 0.5 &&
-      z <= box.z1 + 0.5;
-}
-
-///
-/// **Y la pieza que se está colocando**, que es lo otro que se mueve. Sus caras
-/// van en [adrift] y bajan igual, con una diferencia: una cara no es un punto,
-/// así que la que cruza un plano se corta en él y cada mitad sigue por su
-/// lado. Mientras cae pasa por delante y por detrás de lo que tiene alrededor,
-/// y con esto cada trozo sale por la hoja de lo que tiene de verdad al lado —
-/// no por la de su propio edificio, que es donde va a acabar y no donde está.
-/// Tienen que llegar en un orden de pintor válido entre ellas; ver
-/// [adriftFaces].
-void walkOrderWith<T>(
+/// también lo que anda por él. Cada cara de una persona baja con el
+/// recorrido, repartiéndose en cada plano —y partiéndose si lo cruza—, y sale
+/// por la hoja que le toca. Ver [BspTree.paintRiders], que hace lo mismo
+/// dentro de cada edificio.
+void walkOrderRiders(
   Order node,
   V3 eye,
-  List<T> riders,
-  (double lo, double hi) Function(T rider, int axis) span,
-  void Function(OrderLeaf leaf, List<T> here, List<Facet> adrift) visit, {
-  List<Facet> adrift = const [],
-}) {
+  List<Rider> riders,
+  void Function(OrderLeaf leaf, List<Rider> here) visit,
+) {
   if (node is OrderLeaf) {
-    visit(node, riders, adrift);
+    visit(node, riders);
     return;
   }
   if (node is OrderBoth) {
-    // Sin plano que los separe no hay reparto exacto, pero **volcarlos a todos
-    // en la segunda rama es lo peor que se puede hacer**, y es lo que hacía.
-    // Aquí llegan los sembrados, el agua y las banderas; al no separar a nadie,
-    // toda la gente del pueblo caía en la misma hoja —la penúltima de ciento
-    // cincuenta y cinco— y se pintaba encima de casi todo. Con cuatro vecinos
-    // se veía de vez en cuando; con sesenta, gente de pie en los tejados en
-    // todos los fotogramas.
-    //
-    // Sin plano queda la caja: cada uno se va con la rama en cuya caja cae, y
-    // el que no cae en ninguna se queda con la segunda, que es lo de antes.
-    List<T> unos = const [], otros = riders;
-    if (riders.isNotEmpty) {
-      final a = <T>[], b = <T>[];
-      for (final r in riders) {
-        (_within(node.first.bounds, r, span) ? a : b).add(r);
+    // Sin plano que parta las dos ramas: se pintan una y después la otra, y
+    // cada cara tiene que ir con la que la deje bien. Lo que lo decide es de
+    // qué lado está el ojo: una cara que tiene **toda la segunda rama por
+    // delante** va con la primera, que se pinta antes; una que tiene **toda
+    // la primera por detrás** va con la segunda. Sólo cuando ninguna caja se
+    // separa de ella por un eje se mira dónde cae, como antes.
+    final unos = <Rider>[], otros = <Rider>[];
+    final a = node.first.bounds, b = node.then.bounds;
+    void reparte(Rider r, int cortes) {
+      final fb = _facing(r.f, b, eye), fa = _facing(r.f, a, eye);
+      // Dentro de una sola de las dos cajas: va con ésa. Lo que la puede
+      // tapar o ser tapado por ella de verdad es lo que tiene pegado —la
+      // pared de al lado—, no lo de la otra caja, que está a un lado o a
+      // metros por encima y en pantalla casi nunca se le cruza.
+      if (fa == 0 && fb != 0) {
+        unos.add(r);
+        return;
       }
-      unos = a;
-      otros = b;
+      if (fb == 0 && fa != 0) {
+        otros.add(r);
+        return;
+      }
+      // Fuera de las dos: manda lo que obliga —la segunda tapándola, o la
+      // primera tapada por ella— y después lo que deja.
+      if (fa != 0 && fb != 0) {
+        final primera = switch ((fa, fb)) {
+          (_, -1) => true,
+          (1, _) => false,
+          (-1, _) => true,
+          (_, 1) => false,
+          (2, _) => false,
+          _ => true,
+        };
+        (primera ? unos : otros).add(r);
+        return;
+      }
+      // Y dentro de las dos: se parte por los planos de las cajas, y cada
+      // trozo que quede fuera de alguna se decide como arriba.
+      if (cortes < 12) {
+        for (final box in [b, a]) {
+          for (final (n, d) in [
+            (const V3(1, 0, 0), box.x0),
+            (const V3(1, 0, 0), box.x1),
+            (const V3(0, 1, 0), box.y0),
+            (const V3(0, 1, 0), box.y1),
+            (const V3(0, 0, 1), box.z0),
+            (const V3(0, 0, 1), box.z1),
+          ]) {
+            final (delante, detras) = sortRiders([r], n, d, true);
+            if (delante.isEmpty || detras.isEmpty) continue;
+            for (final q in [...delante, ...detras]) {
+              reparte(q, cortes + 1);
+            }
+            return;
+          }
+        }
+      }
+      (_centreIn(r.f, a) ? unos : otros).add(r);
     }
-    // Y lo que está en el aire, con la obra. Aquí se juntan lo que va por el
-    // suelo, un enredo de mampostería y lo que vuela por encima, en ese orden;
-    // la pieza tiene que ordenarse contra la mampostería, que es lo único de
-    // los tres que puede taparla de verdad.
-    final conLaPrimera = node.first.masonry;
-    walkOrderWith<T>(
-      node.first,
-      eye,
-      unos,
-      span,
-      visit,
-      adrift: conLaPrimera ? adrift : const [],
-    );
-    walkOrderWith(
-      node.then,
-      eye,
-      otros,
-      span,
-      visit,
-      adrift: conLaPrimera ? const [] : adrift,
-    );
+
+    for (final r in riders) {
+      reparte(r, 0);
+    }
+    walkOrderRiders(node.first, eye, unos, visit);
+    walkOrderRiders(node.then, eye, otros, visit);
     return;
   }
   final split = node as OrderSplit;
+  final n = switch (split.axis) {
+    0 => const V3(1, 0, 0),
+    1 => const V3(0, 1, 0),
+    _ => const V3(0, 0, 1),
+  };
   final e = switch (split.axis) {
     0 => eye.x,
     1 => eye.y,
     _ => eye.z,
   };
   final nearFirst = e >= split.at;
-  List<T> low = const [], high = const [];
-  if (riders.isNotEmpty) {
-    final lo = <T>[], hi = <T>[];
-    for (final r in riders) {
-      final (a, b) = span(r, split.axis);
-      // Lo que va montado **ocupa sitio**, no es un punto, y por eso hay tres
-      // casos y no dos. Una persona mide lo suyo de alto: contra un plano
-      // horizontal a media altura no está a un lado, está en los dos.
-      //
-      // Y cuando está en los dos no hay orden correcto, así que se elige el
-      // que menos duele: el lado del ojo, que se pinta el último. Lo que pasa
-      // entonces es que se dibuja por delante de un escalón; al revés, lo que
-      // pasaba es que media casa le caía encima y se le veían los pies.
-      if (b < split.at) {
-        lo.add(r);
-      } else if (a > split.at) {
-        hi.add(r);
-      } else {
-        (nearFirst ? hi : lo).add(r);
-      }
-    }
-    low = lo;
-    high = hi;
-  }
-  var adriftLow = const <Facet>[], adriftHigh = const <Facet>[];
-  if (adrift.isNotEmpty) {
-    final lo = <Facet>[], hi = <Facet>[];
-    partAdrift(adrift, _axes[split.axis], split.at, hi, lo);
-    adriftLow = lo;
-    adriftHigh = hi;
-  }
-  walkOrderWith(
+  final (high, low) = sortRiders(riders, n, split.at, nearFirst);
+  walkOrderRiders(
     nearFirst ? split.low : split.high,
     eye,
     nearFirst ? low : high,
-    span,
     visit,
-    adrift: nearFirst ? adriftLow : adriftHigh,
   );
-  walkOrderWith(
+  walkOrderRiders(
     nearFirst ? split.high : split.low,
     eye,
     nearFirst ? high : low,
-    span,
     visit,
-    adrift: nearFirst ? adriftHigh : adriftLow,
   );
-}
-
-const List<V3> _axes = [V3(1, 0, 0), V3(0, 1, 0), V3(0, 0, 1)];
-
-/// Las caras de una pieza que está en el aire, en el orden en que hay que
-/// pintarlas vistas desde [eye].
-///
-/// Es la pieza [piece] levantada [lift] sobre su sitio y aplastada [squash],
-/// que es todo lo que la animación le hace. Va por su propio árbol para que
-/// el orden entre sus caras sea exacto, y de ahí sale la lista que después se
-/// reparte por el pueblo con [walkOrderWith] y por cada edificio con
-/// [BspTree.paintWith].
-///
-/// Está aquí y no en el pintor para que el pintor y [paintSequence] saquen la
-/// pieza del mismo sitio: lo que mide el test es lo que se pinta.
-List<Facet> adriftFaces(
-  TownLayout layout,
-  int piece,
-  V3 eye, {
-  double lift = 0,
-  double squash = 1.0,
-}) {
-  final flying = <Facet>[];
-  for (final solid in solidsOf(
-    layout.pieces[piece],
-    place: layout.character,
-    lift: lift,
-    squash: squash,
-  )) {
-    for (final f in solid.faces) {
-      f.piece = solid.piece;
-      final d = f.decals;
-      if (d != null) {
-        for (final g in d) {
-          g.piece = solid.piece;
-        }
-      }
-      flying.add(f);
-    }
-  }
-  final out = <Facet>[];
-  BspTree.build(flying).paint(eye, out.add);
-  return out;
 }
 
 /// Every face of a town in the exact order it will be painted, culled the way
@@ -887,63 +1350,26 @@ List<Facet> adriftFaces(
 /// pulled out here it is what the angle test drives, so "does anything come
 /// out in front of something it is behind?" is a question a machine answers on
 /// every build instead of an eye catching it three releases later.
-///
-/// Con [flying] la pieza de ese índice no está en su sitio sino en el aire,
-/// levantada [lift] y aplastada [squash]: sus caras archivadas se saltan y las
-/// que se mueven se reparten por el recorrido, igual que hace el pintor
-/// mientras dura la colocación.
-List<Facet> paintSequence(
-  TownLayout layout,
-  int placed,
-  V3 eye, {
-  int flying = -1,
-  double lift = 0,
-  double squash = 1.0,
-}) {
+List<Facet> paintSequence(TownLayout layout, int placed, V3 eye) {
   final built = builtTown(layout, placed);
   final out = <Facet>[];
   final root = built.root;
   if (root == null) return out;
-  void show(Facet f) {
-    final a = f.v[0];
-    if ((eye.x - a.x) * f.n.x + (eye.y - a.y) * f.n.y + (eye.z - a.z) * f.n.z <=
-        0) {
-      return;
-    }
-    out.add(f);
-    final d = f.decals;
-    if (d != null) out.addAll(d);
-  }
-
-  if (flying < 0) {
-    walkOrder(root, eye, (leaf) => leaf.cluster?.tree.paint(eye, show));
-    return out;
-  }
-  walkOrderWith<Never>(
-    root,
-    eye,
-    const [],
-    (_, _) => (0, 0),
-    (leaf, _, adrift) {
-      final c = leaf.cluster;
-      if (c == null) {
-        adrift.forEach(show);
+  walkOrder(root, eye, (leaf) {
+    final c = leaf.cluster;
+    if (c == null) return;
+    c.tree.paint(eye, (f) {
+      final a = f.v[0];
+      if ((eye.x - a.x) * f.n.x +
+              (eye.y - a.y) * f.n.y +
+              (eye.z - a.z) * f.n.z <=
+          0) {
         return;
       }
-      c.tree.paintWith<Never>(
-        eye,
-        const [],
-        (_, _, _) => (0, 0),
-        (f) {
-          if (f.piece >= 0 && f.piece == flying) return;
-          show(f);
-        },
-        (_) {},
-        adrift: adrift,
-        emitAdrift: show,
-      );
-    },
-    adrift: adriftFaces(layout, flying, eye, lift: lift, squash: squash),
-  );
+      out.add(f);
+      final d = f.decals;
+      if (d != null) out.addAll(d);
+    });
+  });
   return out;
 }

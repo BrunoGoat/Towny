@@ -1,9 +1,8 @@
 name: APK
 
 on:
-  push:
-    branches:
-      - claude/la-muralla-habit-app-odxnfn
+  # Apagado por ahora: sólo se publica la web. Para volver a armar el .apk en
+  # cada push, devolverle el bloque `push` con la rama.
   workflow_dispatch:
 
 permissions:
@@ -47,6 +46,8 @@ jobs:
         run: |
           flutter build apk --release \
             --build-number=${{ github.run_number }} \
+            --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} \
+            --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }} \
             --dart-define=BUILD=${{ github.run_number }}
 
       - name: Check it is signed with the key we meant
@@ -65,12 +66,12 @@ jobs:
           fi
           "$APKSIGNER" verify --print-certs \
             build/app/outputs/flutter-apk/app-release.apk | tee certs.txt
-          # El CN del certificado sigue diciendo «La Muralla» y tiene que
-          # seguir diciéndolo: la app se llama Towny ahora, pero la clave es
-          # la misma de siempre a propósito, que es lo único que permite
-          # instalar encima sin perder los pueblos. Cambiar el nombre del
-          # certificado sería cambiar de clave.
-          grep -qi "CN=La Muralla" certs.txt || {
+          # El certificado dice «Towny» desde que se cambió la clave, y lo que
+          # se comprueba es que siga siendo **la misma**: dos builds firmadas
+          # con claves distintas no se actualizan entre sí, hay que desinstalar,
+          # y desinstalar borra los pueblos. Ya pasó una vez sin que nada
+          # avisara, y por eso esto está aquí.
+          grep -qi "CN=Towny" certs.txt || {
             echo "::error::La APK no está firmada con la clave de siempre."
             exit 1
           }

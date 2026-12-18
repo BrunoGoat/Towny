@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../core/math3.dart';
+import '../core/rng.dart';
 
 /// What a facet is made of.
 ///
@@ -136,15 +137,40 @@ class Facet {
   /// Faces lying exactly on this one, painted straight after it and never
   /// sorted against it. A window cannot fight its own wall for depth if the
   /// question is never asked.
-  final List<Facet>? decals;
+  ///
+  /// Se puede cambiar después de archivada la cara, y hay una sola cosa que lo
+  /// hace: los papeles del tablón. Mover un papel de hueco no mueve ni un
+  /// vértice del pueblo —son calcomanías sobre la plancha, no geometría— así
+  /// que volver a cortar y ordenar el pueblo entero por eso costaría entre
+  /// ciento veinte y trescientos milisegundos para cambiar de sitio dos
+  /// rectángulos. Ver `renotice` en `world.dart`.
+  List<Facet>? decals;
 
-  /// Which window, which plank. Only the surfaces that need it read it.
+  /// Which window, which plank, which plant. Only the surfaces that need it
+  /// read it.
+  ///
+  /// Para una hoja es **de qué mata es**, y eso decide qué día se dora: las
+  /// caras de un mismo seto tienen que dorarse todas a la vez, y las del seto
+  /// de al lado otro día. Lo pone [asFurniture], que es quien ve el sólido
+  /// entero; una cara suelta no sabe de qué es.
   int data = 0;
 
   /// The achievement that laid the piece this face belongs to. Carried on the
   /// face itself because once the faces are filed into a tree they no longer
   /// arrive piece by piece, and the colour of a wall belongs to its house.
   int piece = 0;
+
+  /// La cara entera de la que salió ésta, si es un pedazo: el árbol de planos
+  /// corta paredes, y con ellas las ventanas que llevan colgadas. Nula en una
+  /// cara sin cortar, que es entera ella misma ([whole]).
+  ///
+  /// Hace falta para la luz de las ventanas: cada pedazo de una ventana
+  /// cortada encendía su propio halo, y una ventana partida en tres
+  /// brillaba el triple que su vecina.
+  Facet? _whole;
+
+  /// La cara entera: ésta, o aquella de la que es un pedazo.
+  Facet get whole => _whole ?? this;
 
   V3 get centroid {
     var x = 0.0, y = 0.0, z = 0.0;
@@ -161,20 +187,89 @@ class Facet {
   /// `n · p = d`.
   double get planeD => n.dot(v[0]);
 
+  /// La misma cara, [dy] más arriba. Con lo que lleve colgado, que si no un
+  /// tablón sube y sus papeles se quedan clavados en el aire.
+  Facet lifted(double dy) =>
+      Facet(
+          [for (final q in v) V3(q.x, q.y + dy, q.z)],
+          n,
+          surface,
+          ao: ao,
+          tint: tint,
+          decals: decals == null
+              ? null
+              : [for (final g in decals!) g.lifted(dy)],
+        )
+        ..data = data
+        ..piece = piece;
+
   Facet withVerts(List<V3> nv, {List<Facet>? carrying}) =>
       Facet(nv, n, surface, ao: ao, tint: tint, decals: carrying)
         ..data = data
-        ..piece = piece;
+        ..piece = piece
+        .._whole = whole;
+}
+
+/// Lo que vale [Facet.piece] en las caras del tablón: un mueble, como la
+/// plaza, pero uno que se puede tocar, y el dedo tiene que saber cuándo lo
+/// que tiene debajo es él.
+const int boardPiece = -2;
+
+/// Marca como tablón un sólido que ya es mueble.
+void asBoard(Solid solid) {
+  for (final f in solid.faces) {
+    f.piece = boardPiece;
+    for (final g in f.decals ?? const <Facet>[]) {
+      g.piece = boardPiece;
+    }
+  }
+}
+
+/// Deja un sólido marcado como mueble del pueblo, y no como pieza de nadie.
+///
+/// Dos cosas, y las dos se olvidan en cuanto alguien arma los sólidos a mano
+/// en vez de pasar por acá:
+///
+///  * **No es pieza de nadie.** [Facet.piece] vale cero mientras nadie diga
+///    otra cosa, y cero es una pieza de verdad: la primera. Un mueble sin
+///    marcar se pinta con el color y el desgaste del primer logro del pueblo.
+///  * **Es una sola mata.** El día en que una hoja se dora sale de su semilla,
+///    y la semilla tiene que ser la del bulto entero y no la de cada cara: con
+///    una por cara, en octubre el césped de la plaza salía con un ocre
+///    distinto por cada lado del octógono y otro por arriba. Sale del centro
+///    de su caja, así que dos setos vecinos siguen dorándose días distintos,
+///    que es de donde venía la idea.
+void asFurniture(Solid solid, [Aabb? box]) {
+  final caja = box ?? Aabb.of(solid.faces);
+  final mata =
+      solid.mata ??
+      (caja == null
+          ? 0
+          : hash32((caja.cx * 64).round(), (caja.cz * 64).round(), 5));
+  for (final f in solid.faces) {
+    f.piece = -1;
+    if (f.surface == Surface.leaf) f.data = mata;
+    for (final g in f.decals ?? const <Facet>[]) {
+      g.piece = -1;
+      if (g.surface == Surface.leaf) g.data = mata;
+    }
+  }
 }
 
 /// A closed thing that has been built. One piece of a building is one or more
 /// of these.
 class Solid {
-  Solid(this.piece, this.faces);
+  Solid(this.piece, this.faces, {this.mata});
 
   /// The achievement that laid it, so a tap can be resolved back to a day.
   final int piece;
   final List<Facet> faces;
+
+  /// De qué mata es, si lo dice quien lo arma. Nulo, lo decide
+  /// [asFurniture] por dónde está. Lo dice el césped de la plaza: su mata es
+  /// la de su comarca, y así se dora en otoño hacia el tono de la comarca y
+  /// no hacia uno al azar.
+  final int? mata;
 }
 
 /// An axis-aligned bounding box, which is how two things that do not touch are
@@ -232,4 +327,37 @@ class Aabb {
     final dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
     return math.sqrt(dx * dx + dy * dy + dz * dz) / 2;
   }
+}
+
+/// Algo que echa sombra: sus puntos en el mundo, y cuánto tapa la luz —uno
+/// lo macizo, menos lo que se transparenta, como el agua—.
+///
+/// **Toda la sombra sale de aquí.** No hay una sombra por cosa: lo que se
+/// archiva como mueble del pueblo deja su sombra al archivarse, y lo que se
+/// mueve —la gente, los pájaros, el agua— la deja por el solo hecho de
+/// pintarse. Lo que se añada mañana tiene sombra sin que nadie se acuerde de
+/// dársela. Ver `castShadowPath` y `plazaShadows`.
+typedef ShadowCaster = ({List<V3> pts, double k});
+
+/// Lo que echa sombra de una cara: sus esquinas, y lo opaca que es por su
+/// color —un tinte transparente, como el del agua, tapa menos—.
+ShadowCaster casterOf(Facet f) {
+  final t = f.tint;
+  final a = t == null ? 1.0 : ((t >> 24) & 0xFF) / 255.0;
+  return (pts: f.v, k: a >= 0.99 ? 1.0 : 0.35 + 0.4 * a);
+}
+
+/// Lo que echa sombra de un sólido: todas sus esquinas, o nada si no se
+/// levanta del suelo lo bastante como para que se vea.
+ShadowCaster? casterOfSolid(Solid s, {double over = 0.12}) {
+  final pts = <V3>[];
+  var top = -double.infinity;
+  for (final f in s.faces) {
+    for (final v in f.v) {
+      pts.add(v);
+      if (v.y > top) top = v.y;
+    }
+  }
+  if (pts.length < 3 || top < over) return null;
+  return (pts: pts, k: 1.0);
 }

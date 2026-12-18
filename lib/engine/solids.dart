@@ -33,6 +33,26 @@ List<Solid> solidsOf(
       _hangWindows(faces, y0, y1, place);
       return [Solid(i, faces)];
 
+    case PieceKind.stonewall || PieceKind.cellar:
+      final piedra = boxFaces(
+        x0,
+        y0,
+        z0,
+        x1,
+        y1,
+        z1,
+        Surface.own,
+        tint: 0xFFD6C9AE,
+        ao: 0.97,
+      );
+      if (piece.kind == PieceKind.stonewall) {
+        _hangWindows(piedra, y0, y1, place);
+      }
+      return [Solid(i, piedra)];
+
+    case PieceKind.timber:
+      return [Solid(i, _entramado(x0, y0, z0, x1, y1, z1, place))];
+
     case PieceKind.porch:
       // Lo que queda de la palabra «porche» ahora que la puerta se fue: la
       // tarima de un soportal, el embarcadero de una barca, la visera sobre un
@@ -113,6 +133,133 @@ List<Solid> solidsOf(
 
     case PieceKind.arcade:
       return _arcade(piece, y0, y1);
+
+    case PieceKind.awning:
+      return _toldo(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.counter:
+      return _mostrador(i, s, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.sign:
+      return _cartel(i, x0, y0, z0, x1, y1, z1, piece.motif);
+
+    case PieceKind.barrel:
+      return _tonel(i, piece, y0, y1);
+
+    case PieceKind.haystack:
+      return _almiar(i, piece, y0, y1);
+
+    case PieceKind.cloth:
+      return _tendedero(i, x0, y0, z0, x1, y1, z1, piece.alongX);
+
+    case PieceKind.millstone:
+      return _muela(i, piece, y0, y1);
+
+    case PieceKind.hens:
+      return _gallinas(i, s, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.hive:
+      return _colmena(i, piece, y0, y1);
+
+    case PieceKind.kettle:
+      return _caldera(i, piece, y0, y1);
+
+    case PieceKind.sacks:
+      return _sacos(i, piece, y0, y1);
+
+    case PieceKind.table:
+      return _mesaTaberna(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.flowers:
+      return _flores(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.bed:
+      return _bancal(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.scarecrow:
+      return _espantapajaros(i, piece, y0, y1);
+
+    case PieceKind.bales:
+      return _fardos(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.strawroof:
+      return _techoPaja(i, piece, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.railfence:
+      return _cerca(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.sheep:
+      return _ovejas(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.shed:
+      return _cobertizo(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.leanto:
+      return [Solid(i, _faldon(x0, y0, z0, x1, y1, z1))];
+
+    case PieceKind.tools:
+      return _herramientas(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.adobe:
+      final adobe = boxFaces(
+        x0,
+        y0,
+        z0,
+        x1,
+        y1,
+        z1,
+        Surface.own,
+        ao: 0.97,
+        tint: 0xFFD9B88E,
+      );
+      _hangWindows(adobe, y0, y1, place);
+      return [Solid(i, adobe)];
+
+    case PieceKind.kiln:
+      return _hornoAlfar(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.pottery:
+      return _cacharros(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.basket:
+      return _canasto(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.well:
+      return _pozo(i, piece, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.windlass:
+      return _torno(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.woodpost:
+      // Asentado en una piedra redonda, un poco más ancha que el poste.
+      final pie = math.min(0.16, (y1 - y0) * 0.12);
+      return [
+        Solid(
+          i,
+          prismFaces(
+            Plaza.ring(piece.cx, piece.cz, (x1 - x0) * 0.95),
+            y0,
+            y0 + pie,
+            Surface.own,
+            ao: 0.94,
+            tint: 0xFFAFA38A,
+          ),
+        ),
+        Solid(
+          i,
+          boxFaces(
+            x0,
+            y0 + pie,
+            z0,
+            x1,
+            y1,
+            z1,
+            Surface.own,
+            ao: 0.92,
+            tint: _maderaPozo,
+          ),
+        ),
+      ];
 
     case PieceKind.tree:
       final ht = y1 - y0;
@@ -218,19 +365,34 @@ List<Solid> solidsOf(
       ];
 
     case PieceKind.sail:
+      // El eje: un madero que va **desde dentro de la torre hasta las aspas**.
+      //
+      // Era un dado de veintidós centímetros de fondo puesto en el plano de
+      // las aspas, y por eso lo que giraba parecía colgado del aire: entre el
+      // dado y la pared no había nada. Ahora es un madero que llega desde el
+      // disco hasta la pared de la torre.
+      //
+      // **Hasta la pared y ni un milímetro dentro.** Acá no hay z-buffer: el
+      // orden sale de cortar el pueblo por planos, y dos cuerpos que se
+      // interpenetran no tienen plano que los separe — el eje metido en la
+      // fábrica hacía que las aspas se pintaran por encima de la torre y se
+      // vieran a través de ella desde el otro lado, que es justo lo que vigila
+      // `sail_test.dart`. Así que se queda a cinco milímetros de la cara del
+      // último piso del fuste, que a esta escala no se ve y a la vez deja el
+      // plano libre.
       final r = (y1 - y0) / 2;
       final cy = y0 + r;
-      final cz = piece.cz - 0.16 + 0.06;
+      final disco = piece.cz - 0.16;
       return [
         Solid(
           i,
           boxFaces(
             piece.cx - r * 0.14,
             cy - r * 0.14,
-            cz - 0.11,
+            disco + 0.10,
             piece.cx + r * 0.14,
             cy + r * 0.14,
-            cz + 0.11,
+            disco + 0.52,
             Surface.own,
             ao: 0.88,
             tint: 0xFF5A4835,
@@ -449,8 +611,7 @@ List<Facet> boxFaces(
 /// Un prisma recto de base cualquiera, cerrado.
 ///
 /// La base va en sentido antihorario vista desde arriba. Sirve para lo que no
-/// es una caja y tampoco un tejado: el enlosado octogonal de la plaza, el pie
-/// de un atril. Se cierra con su tapa y su suelo como todo lo demás, que es lo
+/// es una caja y tampoco un tejado: el enlosado octogonal de la plaza. Se cierra con su tapa y su suelo como todo lo demás, que es lo
 /// que permite descartar las caras traseras sin mirar nada más.
 List<Facet> prismFaces(
   List<(double, double)> base,
@@ -521,6 +682,60 @@ V3 turnedAt(V3 v, double cx, double cz, double sinA, double cosA) {
 /// Se construye el mueble mirando a `+z`, como si estuviera solo en el mundo,
 /// y se gira al plantarlo. Escribir cada caja ya torcida habría sido escribir
 /// ocho veces la misma trigonometría.
+/// Un tronco de pirámide: [below] abajo, [above] arriba, del mismo número de
+/// lados y en el mismo orden. Una taza, un cuenco: lo que se abre al subir.
+List<Facet> frustumFaces(
+  List<(double, double)> below,
+  List<(double, double)> above,
+  double y0,
+  double y1,
+  Surface s, {
+  double ao = 1.0,
+  int? tint,
+}) {
+  var mx = 0.0, mz = 0.0;
+  for (final (x, z) in above) {
+    mx += x;
+    mz += z;
+  }
+  final mid = V3(mx / above.length, (y0 + y1) / 2, mz / above.length);
+  final out = <Facet>[
+    Facet(
+      [for (final (x, z) in above) V3(x, y1, z)],
+      const V3(0, 1, 0),
+      s,
+      ao: ao,
+      tint: tint,
+    ),
+    Facet(
+      [for (final (x, z) in below.reversed) V3(x, y0, z)],
+      const V3(0, -1, 0),
+      s,
+      ao: ao * 0.55,
+      tint: tint,
+    ),
+  ];
+  for (var i = 0; i < below.length; i++) {
+    final j = (i + 1) % below.length;
+    final v = [
+      V3(below[i].$1, y0, below[i].$2),
+      V3(below[j].$1, y0, below[j].$2),
+      V3(above[j].$1, y1, above[j].$2),
+      V3(above[i].$1, y1, above[i].$2),
+    ];
+    out.add(
+      Facet(
+        v,
+        Facet.normalOf(v, away: mid),
+        s,
+        ao: ao * 0.80,
+        tint: tint,
+      ),
+    );
+  }
+  return out;
+}
+
 List<Solid> turnedSolids(
   List<Solid> solids,
   double cx,
@@ -563,9 +778,14 @@ List<Solid> ringSolids(
   int? tint,
 }) {
   final out = <Solid>[];
+  // Cada tramo se mete un pelo en el de al lado. Cara de junta contra cara de
+  // junta, en el mismo plano, el orden de pintado no sabía cuál iba delante y
+  // a veces la ponía sobre el césped: en cada vértice de la plaza asomaba una
+  // raya de piedra. Metida dentro del tramo vecino, la tapa él.
+  const solape = 0.004;
   for (var k = 0; k < sides; k++) {
-    final a0 = math.pi / sides + k * 2 * math.pi / sides;
-    final a1 = math.pi / sides + (k + 1) * 2 * math.pi / sides;
+    final a0 = math.pi / sides + k * 2 * math.pi / sides - solape;
+    final a1 = math.pi / sides + (k + 1) * 2 * math.pi / sides + solape;
     (double, double) at(double r, double a) =>
         (cx + r * math.cos(a), cz - r * math.sin(a));
     final (xi0, zi0) = at(rIn, a0);
@@ -600,8 +820,7 @@ List<Solid> ringSolids(
 ///
 /// Los cuatro primeros son la cara de abajo en sentido antihorario vista desde
 /// arriba, y los cuatro siguientes la de arriba, cada uno sobre el suyo. Es lo
-/// que hace falta para una tabla inclinada —el tablero de un atril, la hoja de
-/// un libro abierto—, que no es una caja y no vale fingir que lo es: una
+/// que hace falta para una tabla inclinada, que no es una caja y no vale fingir que lo es: una
 /// normal que no sea perpendicular a su propia cara es una mentira sobre dónde
 /// está el plano de la cara, y de eso cuelga todo el orden de pintado.
 List<Facet> hexFaces(
@@ -1248,9 +1467,6 @@ void _hangWindows(
   final filas = math.max(1, (h / 2.6).floor());
   final alto = h / filas;
   final hw = 0.15 * (1 - 0.28 * thick);
-  // How far the opening is set back into the wall, as the width of the shadow
-  // it throws around itself.
-  final jamb = 0.062 * thick;
   for (final f in faces) {
     if (f.n.y.abs() > 0.01) continue;
     final onZ = f.n.z.abs() > 0.5;
@@ -1276,17 +1492,9 @@ void _hangWindows(
         List<V3> rect(double a, double b, double p0, double p1) => onZ
             ? [V3(a, p0, out), V3(b, p0, out), V3(b, p1, out), V3(a, p1, out)]
             : [V3(out, p0, a), V3(out, p0, b), V3(out, p1, b), V3(out, p1, a)];
-        // The reveal first, so the opening is painted inside it: unlit, because
-        // the inside of a hole in a thick wall is a shadow and not a surface.
-        if (jamb > 0.002) {
-          decals.add(
-            Facet(
-              rect(c - hw - jamb, c + hw + jamb, wy0 - jamb, wy1 + jamb),
-              f.n,
-              Surface.hollow,
-            )..data = i,
-          );
-        }
+        // Sin el derrame alrededor: era un marco de un color casi igual al de
+        // la ventana, y de lejos ensuciaba más de lo que contaba. La ventana
+        // es un solo color.
         decals.add(
           Facet(rect(c - hw, c + hw, wy0, wy1), f.n, Surface.window)..data = i,
         );
@@ -1326,18 +1534,28 @@ void _hangWindows(
 /// the middle of the town and this stands in it, from the first achievement
 /// on. A town that made you pay an achievement for the place where it tells
 /// you things would be charging you to read your own handwriting.
+/// Las ocho esquinas de una caja medida en el origen, llevadas a su sitio.
+///
+/// Para el tablón: se levanta ya girado, así que
+/// una caja medida sobre el mueble puesto en el origen vale para el mismo
+/// mueble en cualquier plaza con sólo sumarle dónde está esa plaza.
+List<V3> _cornersOf(Aabb b, double cx, double cz) => [
+  for (final x in [b.x0 + cx, b.x1 + cx])
+    for (final y in [b.y0, b.y1])
+      for (final z in [b.z0 + cz, b.z1 + cz]) V3(x, y, z),
+];
+
 class NoticeBoard {
   /// Half the width of the plank people read.
   /// Two thirds of a metre across and shoulder high, near enough — smaller
   /// than a house wall and bigger than the thumb that has to find it.
-  static const double reach = 0.37;
-  static const double low = 0.52, high = 1.02;
-  static const double _post = 0.065, _top = 1.08;
+  static const double reach = 0.31;
+  static const double low = 0.50, high = 0.92;
+  static const double _post = 0.06, _top = 0.98;
 
   /// Dónde queda dentro de la plaza, medido desde su centro.
   ///
-  /// A un lado y no en medio: en medio está la fuente, y el atril está al otro
-  /// lado. El desplazamiento lo aplica esta clase y no quien la llama, así que
+  /// A un lado y no en medio: en medio está la fuente. El desplazamiento lo aplica esta clase y no quien la llama, así que
   /// todo el que pregunte por el tablón pasa el centro del pueblo y no tiene
   /// que saber nada de esto.
   /// A la izquierda de la fuente, mirando hacia afuera. Sale del radio de la
@@ -1373,6 +1591,25 @@ class NoticeBoard {
         turnedAt(v, x, z, sinA, cosA),
     ];
   }
+
+  /// Las ocho esquinas de la caja que ocupa el mueble **entero**: los postes
+  /// desde el suelo, la plancha y el tejadillo.
+  ///
+  /// La plancha sola no sirve para encontrarlo con el dedo. Mira a la fuente y
+  /// la cámara se planta en otro ángulo, así que de lo que se ve es el canto; y
+  /// además mide medio metro de alto, cuando el mueble mide uno. Entre las dos
+  /// cosas, en un pueblo crecido —la cámara se aleja con el radio— el blanco
+  /// bajaba de doce píxeles por los dos lados y se descartaba entero: desde las
+  /// seiscientas piezas el tablón no se podía tocar. La caja del mueble es el doble de alta y no depende de hacia
+  /// dónde mire.
+  ///
+  /// Se mide una sola vez, de un mueble levantado en el origen, y se mueve con
+  /// sumas: lo que ocupa no cambia nunca, sólo dónde está.
+  static final Aabb _extent = Aabb.of([
+    for (final s in solidsAt(0, 0)) ...s.faces,
+  ])!;
+
+  static List<V3> boxAt(double cx, double cz) => _cornersOf(_extent, cx, cz);
 
   /// Cuántas hojas caben en la plancha: dos filas de cinco, las mismas que
   /// tiene el tablón de cerca, para que la silueta se corresponda con lo que
@@ -1444,6 +1681,20 @@ class NoticeBoard {
     return faces;
   }
 
+  /// Sólo los papeles, ya girados con el tablón.
+  ///
+  /// Para poder cambiarlos de hueco sin tocar el pueblo: son calcomanías sobre
+  /// la cara de la plancha, así que mover uno no mueve geometría ninguna.
+  static List<Facet> sheetsAt(double cx, double cz, List<int> sheets) {
+    for (final s in solidsAt(cx, cz, sheets: sheets)) {
+      for (final f in s.faces) {
+        final d = f.decals;
+        if (d != null) return d;
+      }
+    }
+    return const [];
+  }
+
   static List<Solid> solidsAt(
     double cxIn,
     double czIn, {
@@ -1496,6 +1747,435 @@ class NoticeBoard {
   }
 }
 
+/// El banco de la plaza: del otro lado de la fuente, frente al tablón, y
+/// mirándola.
+///
+/// Lo puso el consejero, que es el único que se sienta en él a mirar el agua
+/// (ver `Townsfolk.sage`). Madera y nada más: un asiento, cuatro patas y un
+/// respaldo bajo. Se construye mirando a `+z` y se gira al plantarlo, igual
+/// que el tablón.
+class PlazaBench {
+  /// Lo que se aparta del centro de la plaza, en partes de su radio.
+  static const double out = 0.70;
+
+  /// Medio largo del asiento y medio fondo.
+  static const double half = 0.42, depth = 0.13;
+
+  /// A qué altura queda el asiento sobre el césped de la plaza.
+  static const double seat = 0.22;
+
+  static double get offX =>
+      TownLayout.plazaReach * out * math.cos(-math.pi / 4);
+  static double get offZ =>
+      TownLayout.plazaReach * out * math.sin(-math.pi / 4);
+  static double xAt(double cx) => cx + offX;
+  static double zAt(double cz) => cz + offZ;
+
+  /// Hacia dónde mira: a la fuente.
+  static double get turn => math.atan2(-offX, -offZ);
+
+  /// La altura del asiento en el mundo.
+  static double get seatY => Plaza.lawnTop + seat;
+
+  /// Dónde se sienta cada uno: [lado] -1 es la mitad izquierda —la del
+  /// consejero—, 1 la derecha —la del maestro de obras—, mirando desde el
+  /// banco hacia la fuente.
+  static (double, double) seatAt(double cx, double cz, int lado) {
+    const corre = 0.17;
+    final a = turn;
+    return (
+      xAt(cx) + math.cos(a) * corre * lado,
+      zAt(cz) - math.sin(a) * corre * lado,
+    );
+  }
+
+  /// El paso de delante de un asiento: donde se para al llegar y al irse.
+  static (double, double) frontOf((double, double) asiento) {
+    const delante = depth + 0.16;
+    return (
+      asiento.$1 + math.sin(turn) * delante,
+      asiento.$2 + math.cos(turn) * delante,
+    );
+  }
+
+  static List<Solid> solidsAt(double cxIn, double czIn) {
+    final cx = xAt(cxIn), cz = zAt(czIn);
+    const madera = 0xFF7A5E40;
+    const oscura = 0xFF5E4630;
+    final y0 = Plaza.lawnTop;
+    Solid caja(
+      double x0,
+      double ya,
+      double z0,
+      double x1,
+      double yb,
+      double z1,
+      int tint,
+      double ao,
+    ) => Solid(
+      -1,
+      boxFaces(
+        cx + x0,
+        ya,
+        cz + z0,
+        cx + x1,
+        yb,
+        cz + z1,
+        Surface.own,
+        ao: ao,
+        tint: tint,
+      ),
+    );
+    const pata = 0.035;
+    return turnedSolids(
+      [
+        for (final x in [-half + 0.06, half - 0.06])
+          for (final z in [-depth + 0.03, depth - 0.03])
+            caja(
+              x - pata,
+              y0,
+              z - pata,
+              x + pata,
+              y0 + seat - 0.035,
+              z + pata,
+              oscura,
+              0.86,
+            ),
+        // El asiento.
+        caja(
+          -half,
+          y0 + seat - 0.035,
+          -depth,
+          half,
+          y0 + seat,
+          depth,
+          madera,
+          1,
+        ),
+        // Los dos postes del respaldo, y la tabla.
+        for (final x in [-half + 0.06, half - 0.06])
+          caja(
+            x - pata,
+            y0 + seat,
+            -depth,
+            x + pata,
+            y0 + seat + 0.24,
+            -depth + 0.045,
+            oscura,
+            0.9,
+          ),
+        caja(
+          -half,
+          y0 + seat + 0.12,
+          -depth - 0.005,
+          half,
+          y0 + seat + 0.24,
+          -depth + 0.035,
+          madera,
+          0.96,
+        ),
+      ],
+      cx,
+      cz,
+      turn,
+    );
+  }
+}
+
+/// El taller del maestro de obras, en la plaza.
+///
+/// No es una pieza ni se gana: llega solo, el día en que el pueblo va a
+/// empezar su primera obra, y se queda. Es de donde sale el maestro con la
+/// carretilla cuando hay obra, y adonde vuelve a martillar cuando no la hay.
+///
+/// Un galpón chico de madera sobre un zócalo de piedra, con su techo a dos
+/// aguas y la puerta mirando a la fuente; a su derecha la mesa de trabajo,
+/// que es donde martilla. Del lado de la
+/// plaza en que no hay nada: el tablón y el banco están en la otra diagonal.
+class PlazaWorkshop {
+  /// Lo que se aparta del centro de la plaza, en partes de su radio: lo
+  /// justo para que quepa entero sobre la hierba, alero incluido. Más afuera
+  /// se pasaba del bordillo.
+  static const double out = 0.66;
+
+  /// En qué dirección, desde la fuente.
+  static const double _angulo = 225 * math.pi / 180;
+
+  /// Medio ancho y medio fondo del galpón, y alto de la pared y del caballete.
+  /// Un tercio más grande de lo que fue: al lado del tablón se perdía, y
+  /// es la casa de alguien.
+  static const double half = 0.50, depth = 0.32, wall = 0.80, ridge = 1.26;
+
+  /// Lo que sobresale el alero del tejado por los lados y por delante y
+  /// detrás.
+  static const double _aleroX = 0.08, _aleroZ = 0.08;
+
+  static double get offX => TownLayout.plazaReach * out * math.cos(_angulo);
+  static double get offZ => TownLayout.plazaReach * out * math.sin(_angulo);
+  static double xAt(double cx) => cx + offX;
+  static double zAt(double cz) => cz + offZ;
+
+  /// Hacia dónde mira: a la fuente.
+  static double get turn => math.atan2(-offX, -offZ);
+
+  /// La mesa de trabajo, en el sistema del galpón: a su derecha, un poco por
+  /// delante.
+  static const double _mesaX = half + 0.24, _mesaZ = -0.05;
+  static const double _mesaAncho = 0.17, _mesaFondo = 0.09, mesaAlto = 0.24;
+
+  /// Un punto del sistema del galpón —adelante en +z— llevado a la plaza.
+  static (double, double) _aPlaza(double cx, double cz, double x, double z) {
+    final a = turn, s = math.sin(a), c = math.cos(a);
+    final ox = xAt(cx), oz = zAt(cz);
+    return (ox + x * c + z * s, oz - x * s + z * c);
+  }
+
+  /// Dónde se para el maestro a martillar: del lado de afuera de la mesa,
+  /// mirándola y mirando al taller. Del lado de la fuente quedaba en el
+  /// camino del consejero, que se paraba a un palmo de él.
+  static (double, double) anvilAt(double cx, double cz) =>
+      _aPlaza(cx, cz, _mesaX + _mesaAncho + 0.17, _mesaZ);
+
+  /// Hacia dónde mira martillando: a la mesa y al taller.
+  static double get anvilFacing => turn - math.pi / 2;
+
+  /// Donde se para con la carretilla para meterse en el taller: un poco
+  /// más afuera que [doorAt], para que la carretilla, que va delante, no
+  /// atraviese la pared. Desde aquí entra andando y desaparece por la puerta.
+  static (double, double) barrowDoorAt(double cx, double cz) =>
+      _aPlaza(cx, cz, 0, depth + 0.32);
+
+  /// Lo que anda desde [barrowDoorAt] hasta perderse por la puerta.
+  static const double barrowWalkIn = 0.24;
+
+  /// La puerta, por fuera.
+  static (double, double) doorAt(double cx, double cz) =>
+      _aPlaza(cx, cz, 0, depth + 0.22);
+
+  /// Hacia dónde mira en la puerta: adentro.
+  static double get doorFacing => turn + math.pi;
+
+  static List<Solid> solidsAt(double cxIn, double czIn) {
+    final cx = xAt(cxIn), cz = zAt(czIn);
+    const piedra = 0xFF8C877C;
+    const tabla = 0xFF9A7650;
+    const viga = 0xFF5E4630;
+    const teja = 0xFF8E5A3C;
+    const hueco = 0xFF3A2C20;
+    const mesa = 0xFF7A5E40;
+    final y0 = Plaza.lawnTop;
+    Solid caja(
+      double x0,
+      double ya,
+      double z0,
+      double x1,
+      double yb,
+      double z1,
+      int tint,
+      double ao,
+    ) => Solid(
+      -1,
+      boxFaces(
+        cx + x0,
+        ya,
+        cz + z0,
+        cx + x1,
+        yb,
+        cz + z1,
+        Surface.own,
+        ao: ao,
+        tint: tint,
+      ),
+    );
+    const zocalo = 0.07;
+    return turnedSolids(
+      [
+        // El zócalo de piedra, un poco más ancho que el galpón.
+        caja(
+          -half - 0.03,
+          y0,
+          -depth - 0.03,
+          half + 0.03,
+          y0 + zocalo,
+          depth + 0.03,
+          piedra,
+          0.92,
+        ),
+        // Las paredes de tabla, y pintado sobre ellas lo que antes eran
+        // cajas sueltas: los postes de las esquinas, la puerta y su dintel,
+        // y las ventanas. Como cajas, los postes asomaban por encima del
+        // alero y el dintel, que sobresalía un dedo, se pintaba delante de
+        // quien estuviera en la puerta. Pintados, son la pared.
+        Solid(-1, _paredes(cx, cz, y0 + zocalo, tabla, viga, hueco)),
+        // El techo, con su alero.
+        Solid(
+          -1,
+          gableFaces(
+                cx - half - _aleroX,
+                wall,
+                cz - depth - _aleroZ,
+                cx + half + _aleroX,
+                ridge,
+                cz + depth + _aleroZ,
+                true,
+              )
+              .map((f) => Facet(f.v, f.n, Surface.own, ao: f.ao, tint: teja))
+              .toList(),
+        ),
+        // La mesa de trabajo: cuatro patas y el tablero.
+        for (final dx in [-_mesaAncho + 0.03, _mesaAncho - 0.03])
+          for (final dz in [-_mesaFondo + 0.03, _mesaFondo - 0.03])
+            caja(
+              _mesaX + dx - 0.022,
+              y0,
+              _mesaZ + dz - 0.022,
+              _mesaX + dx + 0.022,
+              y0 + mesaAlto - 0.035,
+              _mesaZ + dz + 0.022,
+              viga,
+              0.86,
+            ),
+        caja(
+          _mesaX - _mesaAncho,
+          y0 + mesaAlto - 0.035,
+          _mesaZ - _mesaFondo,
+          _mesaX + _mesaAncho,
+          y0 + mesaAlto,
+          _mesaZ + _mesaFondo,
+          mesa,
+          1,
+        ),
+        // El tejadillo sobre la mesa, de tabla, apoyado en la pared y en dos
+        // palos: es lo que dice taller y no cabaña —se trabaja fuera, a
+        // cubierto—.
+        caja(
+          half,
+          _tejadillo,
+          _mesaZ - _mesaFondo - 0.10,
+          _mesaX + _mesaAncho + 0.04,
+          _tejadillo + 0.03,
+          _mesaZ + _mesaFondo + 0.10,
+          viga,
+          0.92,
+        ),
+        for (final dz in [-_mesaFondo - 0.08, _mesaFondo + 0.08])
+          caja(
+            _mesaX + _mesaAncho + 0.005,
+            y0,
+            _mesaZ + dz - 0.018,
+            _mesaX + _mesaAncho + 0.04,
+            _tejadillo,
+            _mesaZ + dz + 0.018,
+            viga,
+            0.86,
+          ),
+      ],
+      cx,
+      cz,
+      turn,
+    );
+  }
+
+  /// A qué altura va el tejadillo de la mesa.
+  static const double _tejadillo = 0.62;
+
+  /// Las cuatro paredes del galpón, con lo que va pintado encima: los postes
+  /// de las esquinas, la puerta de dos hojas con su dintel delante, y una
+  /// ventana a cada lado, que de noche se enciende con el maestro dentro.
+  static List<Facet> _paredes(
+    double cx,
+    double cz,
+    double y0,
+    int tabla,
+    int viga,
+    int hueco,
+  ) {
+    const poste = 0.06, ras = 0.004;
+    final caras = boxFaces(
+      cx - half,
+      y0,
+      cz - depth,
+      cx + half,
+      wall,
+      cz + depth,
+      Surface.own,
+      tint: tabla,
+    );
+    // Un rectángulo sobre la cara [f], de [a] a [b] a lo largo de ella y de
+    // [ya] a [yb] de alto, contados desde su primera esquina.
+    Facet pinta(
+      Facet f,
+      double a,
+      double b,
+      double ya,
+      double yb,
+      Surface s,
+      int tint,
+    ) {
+      final p0 = f.v[0], p1 = f.v[1];
+      final dx = p1.x - p0.x, dz = p1.z - p0.z;
+      final l = math.sqrt(dx * dx + dz * dz);
+      final tx = dx / l, tz = dz / l;
+      final ox = p0.x + f.n.x * ras, oz = p0.z + f.n.z * ras;
+      V3 en(double u, double y) => V3(ox + tx * u, y, oz + tz * u);
+      return Facet(
+        [en(a, ya), en(b, ya), en(b, yb), en(a, yb)],
+        f.n,
+        s,
+        tint: tint,
+      );
+    }
+
+    for (final f in caras) {
+      if (f.n.y.abs() > 0.5) continue;
+      final ancho = f.n.z.abs() > 0.5 ? 2 * half : 2 * depth;
+      final d = <Facet>[
+        // Los postes, en los dos cantos.
+        pinta(f, 0, poste, y0, wall, Surface.own, viga),
+        pinta(f, ancho - poste, ancho, y0, wall, Surface.own, viga),
+      ];
+      if (f.n.z > 0.5) {
+        // De frente: la puerta ancha, de dos hojas, y el dintel encima.
+        final m = ancho / 2;
+        d
+          ..add(
+            pinta(f, m - 0.22, m - 0.01, y0, wall - 0.16, Surface.own, hueco),
+          )
+          ..add(
+            pinta(f, m + 0.01, m + 0.22, y0, wall - 0.16, Surface.own, hueco),
+          )
+          ..add(
+            pinta(
+              f,
+              m - 0.27,
+              m + 0.27,
+              wall - 0.16,
+              wall - 0.10,
+              Surface.own,
+              viga,
+            ),
+          );
+      } else if (f.n.x.abs() > 0.5) {
+        // A los lados, una ventana.
+        final m = ancho / 2;
+        d.add(
+          pinta(
+            f,
+            m - 0.09,
+            m + 0.09,
+            y0 + 0.36,
+            y0 + 0.54,
+            Surface.window,
+            hueco,
+          ),
+        );
+      }
+      f.decals = d;
+    }
+    return caras;
+  }
+}
+
 /// La plaza: el claro en el centro del pueblo.
 ///
 /// Existe por un motivo concreto y se ve en cuanto un pueblo pasa de diez
@@ -1507,8 +2187,8 @@ class NoticeBoard {
 ///
 /// Así que el pueblo se funda con una plaza y ningún solar puede meter la
 /// huella dentro. Y una plaza no es un claro: es un ejido de hierba con un
-/// bordillo de piedra alrededor, la fuente en medio, el tablón a un lado y el
-/// atril al otro. Desde cualquier punto del pueblo se sabe dónde está el
+/// bordillo de piedra alrededor, la fuente en medio y el tablón a un lado.
+/// Desde cualquier punto del pueblo se sabe dónde está el
 /// centro, y de cerca hay algo que mirar.
 ///
 /// Hierba y no enlosado, que es al revés de como empezó. Un disco de piedra
@@ -1523,6 +2203,10 @@ class Plaza {
   /// como suelo y no como el cimiento de algo.
   static const int _kerb = 0xFFB9AE97;
   static const int _edge = 0xFF9C917B;
+
+  /// Los tonos del bordillo y de su canto, para quien pinte encima de ellos:
+  /// las sombras de la plaza (ver `plazaShadows`).
+  static const int kerbTint = _kerb, edgeTint = _edge;
 
   /// La hierba de la plaza: la misma gama que la del prado y las huertas.
   static const int _grass = 0xFF6B7A42;
@@ -1554,21 +2238,88 @@ class Plaza {
   /// En proporción y no en metros: si mañana la plaza crece o mengua, la
   /// fuente y los muebles se mueven con ella en vez de quedarse amontonados en
   /// el medio.
-  static const double boardOut = 0.52, lecternOut = 0.52;
+  static const double boardOut = 0.52;
 
   /// Lo que ocupa la fuente, en proporción al radio de la plaza. Lo pregunta
   /// quien tenga que rodearla: la gente del pueblo no la atraviesa.
   static double basinOf(double reach) => reach * 0.27 * 1.14;
+
+  /// Lo que levantan del suelo el bordillo y la hierba.
+  ///
+  /// Con nombre porque los lee quien dibuja la plaza y quien anda por encima
+  /// de ella, y dos números iguales escritos en dos sitios son dos números que
+  /// un día dejan de serlo.
+  static const double kerbTop = 0.085, lawnTop = 0.055;
+
+  /// Cuánto por encima del suelo se pintan las sombras de la plaza: una capa
+  /// fina, del color del suelo oscurecido. Ver `plazaShadows`.
+  static const double shadowLift = 0.004;
+
+  /// Y cuánto por encima del suelo se apoya lo que está en la plaza: por
+  /// encima de las sombras, que si no le tapan los pies. Ver [floorAt].
+  static const double standLift = 0.01;
+
+  /// Hasta dónde llega la hierba, en proporción al radio.
+  static const double lawnOut = 0.905;
+
+  /// A qué altura se pisa la plaza en un punto, o cero si ahí no hay plaza.
+  ///
+  /// La usa la gente del pueblo, y parece una obviedad que no lo era: el ejido
+  /// tiene cinco centímetros de canto y los vecinos andaban con los pies a
+  /// cero, o sea **metidos dentro de la losa**. Dos cuerpos que se atraviesan
+  /// no tienen plano que los separe y por tanto no tienen orden; el que salía
+  /// era el de la losa, así que cualquiera que entraba en la plaza se borraba
+  /// entero al pisarla.
+  ///
+  /// **Y un pelo por encima de las sombras** ([standLift]). Las sombras de
+  /// la plaza son una capa del color del suelo oscurecido, cuatro milímetros
+  /// sobre él, y lo que se apoyaba justo en el suelo quedaba con los pies
+  /// dentro de esa capa: las migas del viejo, de un centímetro, desaparecían
+  /// enteras en su sombra, y las palomas parecían hundidas. Lo que se apoya
+  /// en la plaza —gente, palomas, migas, el viejo— pide su altura aquí, así
+  /// que con esto vale para todo lo que haya y lo que venga.
+  ///
+  /// Se mide con el círculo y no con el octágono. La diferencia son veinte
+  /// centímetros en los seis vértices, y lo que se juega ahí son los tres
+  /// centímetros que el bordillo le saca a la hierba: nada que nadie pueda
+  /// ver, contra ocho planos por vecino y por fotograma.
+  static double floorAt(
+    double x,
+    double z,
+    double cx,
+    double cz,
+    double reach,
+  ) {
+    final dx = x - cx, dz = z - cz;
+    final d = math.sqrt(dx * dx + dz * dz);
+    if (d > reach) return 0;
+    return (d > reach * lawnOut ? kerbTop : lawnTop) + standLift;
+  }
 
   /// La fuente: taza, brocal y el agua dentro.
   ///
   /// Pequeña a propósito. Hay un hito que es una fuente y cuesta sus piezas;
   /// ésta es el pilón de una plaza de pueblo, que es otra cosa y tiene que
   /// parecerlo: un brocal bajo con agua, sin surtidor ni figuras.
+  /// Cuánto tapa la luz la sombra clara de la fuente: la del agua y la de lo
+  /// que va por encima del pilón. La del pilón es entera (uno).
+  static const double waterShadow = 0.55;
+
+  /// Si [b] es de la fuente de la plaza de ([cx], [cz]) y asoma por encima
+  /// del brocal del pilón: el pilar, la taza, el caño.
+  static bool isFountainTop(Aabb b, double cx, double cz) {
+    final r = basinOf(TownLayout.plazaReach);
+    final mx = (b.x0 + b.x1) / 2 - cx, mz = (b.z0 + b.z1) / 2 - cz;
+    return mx * mx + mz * mz < r * r * 0.25 && b.y1 > _rimTop + 0.01;
+  }
+
+  /// Lo alto del brocal del pilón.
+  static const double _rimTop = 0.40;
+
   static List<Solid> _fountain(double cx, double cz, double r) {
     final taza = basinOf(r) / 1.14;
     const suelo = 0.035;
-    const alto = 0.40;
+    const alto = _rimTop;
     return [
       // El escalón sobre el que se apoya, que es lo que la levanta del
       // enlosado y le da sombra propia.
@@ -1608,24 +2359,62 @@ class Plaza {
           tint: _water,
         ),
       ),
-      // Y el pilar del caño en medio, que es lo que se ve de lejos.
+      // Y el pilar en medio, que es lo que se ve de lejos.
       Solid(
         -1,
         prismFaces(
-          ring(cx, cz, taza * 0.20, sides: 6),
-          alto - 0.055,
-          alto + 0.40,
+          ring(cx, cz, taza * 0.20, sides: 8),
+          poolLevel,
+          bowlFoot,
           Surface.stone,
           ao: 0.94,
           tint: _basin,
         ),
       ),
+      // La taza de arriba, como ⛲: un cuenco que se abre hacia arriba y del
+      // que rebosa el agua por todo el borde. Es lo que hace que sea una
+      // fuente y no un pilón con un caño.
+      Solid(
+        -1,
+        frustumFaces(
+          ring(cx, cz, taza * 0.17),
+          ring(cx, cz, taza * bowlOut),
+          bowlFoot,
+          bowlBase,
+          Surface.stone,
+          ao: 0.96,
+          tint: _basin,
+        ),
+      ),
+      ...ringSolids(
+        cx,
+        cz,
+        taza * (bowlOut - 0.06),
+        taza * bowlOut,
+        bowlBase,
+        bowlLip,
+        Surface.stone,
+        ao: 1.0,
+        tint: _rim,
+      ),
       Solid(
         -1,
         prismFaces(
-          ring(cx, cz, taza * 0.36, sides: 6),
-          alto + 0.40,
-          alto + 0.50,
+          ring(cx, cz, taza * (bowlOut - 0.055)),
+          bowlBase,
+          bowlWater,
+          Surface.own,
+          ao: 1.0,
+          tint: _water,
+        ),
+      ),
+      // Y el caño, que asoma del agua de la taza.
+      Solid(
+        -1,
+        prismFaces(
+          ring(cx, cz, taza * 0.05, sides: 6),
+          bowlWater,
+          spoutTop,
           Surface.stone,
           ao: 1.0,
           tint: _rim,
@@ -1634,13 +2423,40 @@ class Plaza {
     ];
   }
 
+  /// Las alturas de la fuente, que el agua tiene que saber para salir del
+  /// caño y caer donde hay agua: el pilón, el pie y el fondo de la taza de
+  /// arriba, su canto, su agua y la boca del caño.
+  static const double poolLevel = 0.345,
+      bowlFoot = 0.70,
+      bowlBase = 0.80,
+      bowlLip = 0.835,
+      bowlWater = 0.822,
+      spoutTop = 0.87;
+
+  /// Lo ancha que es la taza de arriba, en tazas del pilón.
+  static const double bowlOut = 0.50;
+
+  /// El radio del pilón por dentro, donde está el agua.
+  static double poolOf(double reach) => basinOf(reach) / 1.14 * 0.80;
+
+  /// El radio de la taza de arriba por fuera.
+  static double bowlOf(double reach) => basinOf(reach) / 1.14 * bowlOut;
+
   /// Todo lo que hay en el suelo de la plaza.
   ///
   /// El ejido es un sólido de verdad y no una mancha pintada en el suelo:
   /// tiene canto, y ese canto —más el bordillo que lo rodea, que asoma un
   /// dedo por encima— es lo que hace que de perfil se vea que el suelo está
   /// levantado y no que alguien cambió el color de la hierba.
-  static List<Solid> solidsAt(double cx, double cz, double reach) => [
+  /// [grass] es el césped de la comarca ([TownCharacter.lawn]), y [mata] de
+  /// qué mata es, que es lo que decide hacia qué tono se dora en otoño.
+  static List<Solid> solidsAt(
+    double cx,
+    double cz,
+    double reach, {
+    int grass = _grass,
+    int? mata,
+  }) => [
     // El bordillo: un anillo de piedra, no un disco. Un disco debajo de la
     // hierba es un disco que no se ve.
     ...ringSolids(
@@ -1649,7 +2465,7 @@ class Plaza {
       reach * 0.90,
       reach,
       0,
-      0.085,
+      kerbTop,
       Surface.stone,
       ao: 1.0,
       tint: _kerb,
@@ -1662,8 +2478,8 @@ class Plaza {
       cz,
       reach * 0.975,
       reach,
-      0.085,
-      0.105,
+      kerbTop,
+      kerbTop + 0.02,
       Surface.stone,
       ao: 0.94,
       tint: _edge,
@@ -1672,224 +2488,2230 @@ class Plaza {
     Solid(
       -1,
       prismFaces(
-        ring(cx, cz, reach * 0.905),
+        ring(cx, cz, reach * lawnOut),
         0,
-        0.055,
+        lawnTop,
         Surface.leaf,
         ao: 1.02,
-        tint: _grass,
+        tint: grass,
       ),
+      mata: mata,
     ),
     ..._fountain(cx, cz, reach),
   ];
 }
 
-/// El atril de la plaza: donde se leen las leyendas de este pueblo.
-///
-/// Un libro abierto sobre un tablero inclinado. No es una pieza y no se gana:
-/// está desde el primer logro, igual que el tablón, porque cobrar un logro por
-/// el sitio donde se lee lo que uno mismo escribió sería cobrar por la propia
-/// letra.
-///
-/// Se distingue del tablón a la primera ojeada y eso es a propósito: el tablón
-/// es lo que el pueblo dice de vos, y el atril es lo que vos dijiste. Uno es
-/// vertical y de papeles clavados; el otro está inclinado y tiene dos páginas.
-class Lectern {
-  const Lectern._();
+// ------------------------------------------------------------ la panadería
 
-  /// Enfrente del tablón, al otro lado de la fuente.
-  ///
-  /// Estaban los dos juntos y se leían como un solo mueble de dos partes. Una
-  /// plaza tiene el tablón en una esquina y el facistol en otra, y la fuente
-  /// en medio: así cada cosa es una cosa, y se llega a una sin pasar por la
-  /// otra.
-  static double get offX => TownLayout.plazaReach * Plaza.lecternOut;
-  static double get offZ => TownLayout.plazaReach * Plaza.lecternOut;
+const int _madera = 0xFF7A5634, _hierro = 0xFF3E3E42, _corteza = 0xFFC98A3E;
 
-  /// Lo que mide, de lo que llegó a medir.
-  ///
-  /// Empezó a tamaño de persona y era un mueble enorme para una cosa que se
-  /// lee de pie y de cerca; bajó a la mitad y se quedó corto. Esto es un
-  /// facistol de plaza: **más chico que el tablón, y a la vista**, que son las
-  /// dos condiciones y no una.
-  static const double _k = 0.62;
-
-  /// Medidas del tablero: lo que ocupa y a qué altura se lee.
-  static const double _wide = 0.30 * _k, _deep = 0.23 * _k;
-  static const double _back = 1.04 * _k, _front = 0.86 * _k;
-  static const double _thick = 0.045 * _k;
-
-  /// Cuánto sobresale el libro por encima del tablero. Lo comparten la
-  /// geometría y el blanco del dedo, para que lo que se toca sea exactamente
-  /// la tapa que se ve y no un rectángulo flotando encima de ella.
-  static const double _leafLift = 0.028 * _k;
-
-  static const int _wood = 0xFF6B573F;
-  static const int _dark = 0xFF54432F;
-  static const int _stone = 0xFFA89C85;
-  static const int _page = 0xFFEDE3C8;
-  static const int _bind = 0xFF7A4034;
-
-  static double xAt(double cx) => cx + offX;
-  static double zAt(double cz) => cz + offZ;
-
-  /// Hacia dónde mira: a la fuente, igual que el tablón y por lo mismo. El
-  /// lado cuesta abajo del tablero es el lado desde el que se lee, y ése tiene
-  /// que dar a la plaza.
-  static double get turn => math.atan2(-offX, -offZ);
-
-  /// Las cuatro esquinas de la cara de arriba del libro, que es lo que se ve y
-  /// por lo tanto lo que se toca. Empezando por la de atrás a la izquierda.
-  ///
-  /// Sale de la propia geometría y no de un punto colgado encima: lo que el
-  /// dedo busca es exactamente lo que el ojo encuentra, y desde lejos, cuando
-  /// el atril es una mota, no hay nada que tocar — que es lo correcto.
-  static List<V3> faceAt(double cx, double cz) {
-    final x = xAt(cx), z = zAt(cz);
-    const lift = _leafLift;
-    final a = turn, sinA = math.sin(a), cosA = math.cos(a);
-    return [
-      for (final v in [
-        V3(x - _wide, _back + lift, z - _deep),
-        V3(x + _wide, _back + lift, z - _deep),
-        V3(x + _wide, _front + lift, z + _deep),
-        V3(x - _wide, _front + lift, z + _deep),
-      ])
-        turnedAt(v, x, z, sinA, cosA),
-    ];
-  }
-
-  /// Una tabla inclinada: el mismo rectángulo de siempre, con la arista de
-  /// atrás más alta que la de delante.
-  static List<V3> _board(
-    double x,
-    double z,
-    double w,
-    double d,
-    double back,
-    double front,
-    double thick,
-  ) => [
-    V3(x - w, back - thick, z - d),
-    V3(x + w, back - thick, z - d),
-    V3(x + w, front - thick, z + d),
-    V3(x - w, front - thick, z + d),
-    V3(x - w, back, z - d),
-    V3(x + w, back, z - d),
-    V3(x + w, front, z + d),
-    V3(x - w, front, z + d),
-  ];
-
-  static List<Solid> solidsAt(double cx, double cz) {
-    final x = xAt(cx), z = zAt(cz);
-    // Media página: del lomo hacia fuera, e inclinada como el tablero.
-    List<V3> leaf(double from, double to, double lift) => [
-      V3(x + from, _back - 0.012 * _k + lift, z - _deep * 0.94),
-      V3(x + to, _back - 0.012 * _k + lift, z - _deep * 0.94),
-      V3(x + to, _front - 0.012 * _k + lift, z + _deep * 0.94),
-      V3(x + from, _front - 0.012 * _k + lift, z + _deep * 0.94),
-      V3(x + from, _back + lift, z - _deep * 0.94),
-      V3(x + to, _back + lift, z - _deep * 0.94),
-      V3(x + to, _front + lift, z + _deep * 0.94),
-      V3(x + from, _front + lift, z + _deep * 0.94),
-    ];
-
-    return turnedSolids(
-      [
-        // El pie, de piedra, con su zócalo: un atril de una sola pata sobre la
-        // hierba se lee como un cartel clavado, no como un mueble.
-        Solid(
-          -1,
-          prismFaces(
-            Plaza.ring(x, z, 0.21 * _k),
-            0.035,
-            0.035 + 0.065 * _k,
-            Surface.stone,
-            ao: 0.96,
-            tint: _stone,
-          ),
+/// El toldo: tela a rayas que sale de la pared por arriba (en [z0], a [y1])
+/// y baja hacia la calle hasta [z1], con el fleco colgando en la punta. Las
+/// rayas van de la pared a la calle, alternando crema y rojo.
+List<Solid> _toldo(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const grueso = 0.025, fleco = 0.07;
+  final bajo = y0 + fleco;
+  final out = <Solid>[];
+  const rayas = 6;
+  for (var k = 0; k < rayas; k++) {
+    final a = x0 + (x1 - x0) * k / rayas, b = x0 + (x1 - x0) * (k + 1) / rayas;
+    out.add(
+      Solid(
+        i,
+        hexFaces(
+          [
+            V3(a, bajo - grueso, z1),
+            V3(b, bajo - grueso, z1),
+            V3(b, y1 - grueso, z0),
+            V3(a, y1 - grueso, z0),
+            V3(a, bajo, z1),
+            V3(b, bajo, z1),
+            V3(b, y1, z0),
+            V3(a, y1, z0),
+          ],
+          Surface.own,
+          ao: 1.0,
+          tint: k.isEven ? 0xFFEDE3C8 : 0xFFB0413A,
         ),
-        Solid(
-          -1,
-          boxFaces(
-            x - 0.055 * _k,
-            0.035 + 0.065 * _k,
-            z - 0.055 * _k,
-            x + 0.055 * _k,
-            _front - 0.10 * _k,
-            z + 0.055 * _k,
-            Surface.own,
-            ao: 0.90,
-            tint: _wood,
-          ),
-        ),
-        // El tablero, y su listón de abajo para que el libro no resbale.
-        Solid(
-          -1,
-          hexFaces(
-            _board(
-              x,
-              z,
-              _wide + 0.035 * _k,
-              _deep + 0.03 * _k,
-              _back,
-              _front,
-              _thick,
-            ),
-            Surface.own,
-            ao: 0.98,
-            tint: _wood,
-          ),
-        ),
-        Solid(
-          -1,
-          hexFaces(
-            _board(
-              x,
-              z + _deep + 0.015 * _k,
-              _wide + 0.035 * _k,
-              0.022 * _k,
-              _front + 0.045 * _k,
-              _front + 0.03 * _k,
-              0.05 * _k,
-            ),
-            Surface.own,
-            ao: 0.92,
-            tint: _dark,
-          ),
-        ),
-        // Y el libro: dos páginas y el lomo entre ellas.
-        Solid(
-          -1,
-          hexFaces(
-            leaf(-_wide, -0.018 * _k, _leafLift),
-            Surface.own,
-            ao: 1.06,
-            tint: _page,
-          ),
-        ),
-        Solid(
-          -1,
-          hexFaces(
-            leaf(0.018 * _k, _wide, _leafLift),
-            Surface.own,
-            ao: 1.06,
-            tint: _page,
-          ),
-        ),
-        Solid(
-          -1,
-          hexFaces(
-            leaf(-0.026 * _k, 0.026 * _k, _leafLift - 0.008 * _k),
-            Surface.own,
-            ao: 0.88,
-            tint: _bind,
-          ),
-        ),
-      ],
-      x,
-      z,
-      turn,
+      ),
     );
   }
+  // El fleco de delante, de punta a punta.
+  out.add(
+    Solid(
+      i,
+      boxFaces(
+        x0,
+        y0,
+        z1 - 0.02,
+        x1,
+        bajo,
+        z1,
+        Surface.own,
+        ao: 0.92,
+        tint: 0xFFB0413A,
+      ),
+    ),
+  );
+  return out;
+}
+
+/// El mostrador: un banco de madera a la altura de la cintura, y encima los
+/// panes —hogazas redondas y una barra—, dorados.
+List<Solid> _mostrador(
+  int i,
+  int seed,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  final tapa = y0 + (y1 - y0) * 0.72;
+  final out = <Solid>[
+    Solid(
+      i,
+      boxFaces(x0, y0, z0, x1, tapa, z1, Surface.own, ao: 0.9, tint: _madera),
+    ),
+  ];
+  final w = x1 - x0, d = z1 - z0, alto = y1 - tapa;
+  final cz = (z0 + z1) / 2;
+  // Tres hogazas y una barra, a lo largo.
+  for (var k = 0; k < 3; k++) {
+    final cx = x0 + w * (0.18 + 0.22 * k);
+    final r = math.min(d * 0.32, w * 0.09);
+    // Redonda y abombada: tres roscos de ocho lados que se cierran hacia
+    // arriba. En cajas se leía como una bandeja.
+    var ya = tapa;
+    for (final (rr, hasta, c) in const [
+      (1.0, 0.5, _corteza),
+      (0.84, 0.82, 0xFFCF9446),
+      (0.55, 1.0, 0xFFD9A055),
+    ]) {
+      final yb = tapa + alto * hasta;
+      out.add(
+        Solid(
+          i,
+          prismFaces(
+            Plaza.ring(cx, cz, r * rr),
+            ya,
+            yb,
+            Surface.own,
+            ao: 1.04,
+            tint: c,
+          ),
+        ),
+      );
+      ya = yb;
+    }
+    // Los cortes de arriba, tostados: dos rayas cruzando la hogaza.
+    for (final dz in [-0.3, 0.3]) {
+      out.add(
+        Solid(
+          i,
+          boxFaces(
+            cx - r * 0.62,
+            tapa + alto * 0.82,
+            cz + r * dz * 0.9 - r * 0.1,
+            cx + r * 0.62,
+            tapa + alto * 0.82 + 0.01,
+            cz + r * dz * 0.9 + r * 0.1,
+            Surface.own,
+            ao: 0.9,
+            tint: 0xFF8A5424,
+          ),
+        ),
+      );
+    }
+  }
+  out.add(
+    Solid(
+      i,
+      boxFaces(
+        x0 + w * 0.74,
+        tapa,
+        cz - d * 0.16,
+        x0 + w * 0.94,
+        tapa + alto * 0.45,
+        cz + d * 0.16,
+        Surface.own,
+        ao: 1.02,
+        tint: _corteza,
+      ),
+    ),
+  );
+  // Y los cortes de la barra, de través.
+  for (var k = 0; k < 3; k++) {
+    final x = x0 + w * (0.78 + 0.06 * k);
+    out.add(
+      Solid(
+        i,
+        boxFaces(
+          x - w * 0.012,
+          tapa + alto * 0.45,
+          cz - d * 0.12,
+          x + w * 0.012,
+          tapa + alto * 0.45 + 0.006,
+          cz + d * 0.12,
+          Surface.own,
+          ao: 0.9,
+          tint: 0xFF8A5424,
+        ),
+      ),
+    );
+  }
+  return out;
+}
+
+/// El cartel: un brazo de hierro que sale de la pared (en [z0]) a lo alto y
+/// la tabla colgando de él, con un pan pintado a cada lado.
+List<Solid> _cartel(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+  Motif motif,
+) {
+  final cx = (x0 + x1) / 2;
+  const g = 0.03;
+  final tablaArriba = y1 - 0.08;
+  final zc = z0 + (z1 - z0) * 0.62;
+  // Lo que mide la tabla: lo que da de sí el brazo por delante de la pared,
+  // y lo que deja de alto.
+  final media = math.min((z1 - z0) * 0.34, (tablaArriba - y0) / 2) * 2;
+  return [
+    // El brazo.
+    Solid(
+      i,
+      boxFaces(
+        cx - g / 2,
+        y1 - g,
+        z0,
+        cx + g / 2,
+        y1,
+        z1,
+        Surface.own,
+        ao: 0.9,
+        tint: _hierro,
+      ),
+    ),
+    // Las dos cadenitas.
+    for (final dz in [-0.2, 0.2])
+      Solid(
+        i,
+        boxFaces(
+          cx - 0.008,
+          tablaArriba,
+          zc + dz * media - 0.008,
+          cx + 0.008,
+          y1 - g,
+          zc + dz * media + 0.008,
+          Surface.own,
+          ao: 0.9,
+          tint: _hierro,
+        ),
+      ),
+    // La tabla, de canto a la calle: se lee al pasar por delante.
+    Solid(
+      i,
+      boxFaces(
+        cx - 0.02,
+        y0,
+        zc - media * 0.5,
+        cx + 0.02,
+        tablaArriba,
+        zc + media * 0.5,
+        Surface.own,
+        ao: 0.95,
+        tint: _madera,
+      ),
+    ),
+    // Lo que tiene pintado, a los dos lados.
+    ..._emblema(
+      i,
+      motif == Motif.none ? Motif.bread : motif,
+      cx,
+      zc,
+      y0 + (tablaArriba - y0) / 2,
+      media * 0.5 * 0.8,
+    ),
+  ];
+}
+
+/// El dibujo de un cartel, en relieve a los dos lados de la tabla: centrado en
+/// ([zc], [ym]) y de [r] de radio, en el plano de la tabla (x = [cx]).
+List<Solid> _emblema(
+  int i,
+  Motif m,
+  double cx,
+  double zc,
+  double ym,
+  double r,
+) {
+  // Rectángulos en unidades del radio: (u0, v0, u1, v1, color), u a lo
+  // largo de la tabla y v para arriba.
+  const pan = 0xFFC98A3E, hierro = 0xFF3A3A3E, oro = 0xFFE2B33C;
+  const barro = 0xFFB4643A, blanco = 0xFFEEE8DA, rojo = 0xFFA8382E;
+  const azul = 0xFF3E5E8E, uva = 0xFF6A3A6E, verde = 0xFF5E7A3A;
+  final rects = <(double, double, double, double, int)>[
+    ...switch (m) {
+      Motif.bread || Motif.none => [
+        (-0.85, -0.35, 0.85, 0.35, pan),
+        (-0.6, 0.35, 0.6, 0.6, pan),
+      ],
+      Motif.horseshoe => [
+        (-0.75, -0.8, -0.4, 0.6, hierro),
+        (0.4, -0.8, 0.75, 0.6, hierro),
+        (-0.75, 0.45, 0.75, 0.8, hierro),
+      ],
+      Motif.coin => [
+        (-0.75, -0.45, 0.75, 0.45, oro),
+        (-0.45, -0.75, 0.45, 0.75, oro),
+      ],
+      Motif.jug || Motif.clay => [
+        (-0.5, -0.8, 0.5, 0.35, barro),
+        (-0.25, 0.35, 0.25, 0.75, barro),
+        (0.5, -0.3, 0.8, 0.2, barro),
+      ],
+      Motif.oil => [
+        (-0.5, -0.8, 0.5, 0.35, verde),
+        (-0.25, 0.35, 0.25, 0.75, verde),
+      ],
+      Motif.mortar => [
+        (-0.75, -0.75, 0.75, 0.05, blanco),
+        (-0.1, 0.05, 0.15, 0.85, pan),
+      ],
+      Motif.quill => [
+        (-0.15, -0.85, 0.15, 0.85, blanco),
+        (-0.45, -0.2, 0.15, 0.6, blanco),
+        (-0.6, -0.95, 0.6, -0.75, hierro),
+      ],
+      Motif.book => [
+        (-0.85, -0.6, -0.05, 0.6, rojo),
+        (0.05, -0.6, 0.85, 0.6, rojo),
+        (-0.8, -0.5, -0.1, 0.5, blanco),
+        (0.1, -0.5, 0.8, 0.5, blanco),
+      ],
+      Motif.bed => [
+        (-0.85, -0.5, 0.85, 0.15, rojo),
+        (-0.85, 0.15, -0.3, 0.5, blanco),
+      ],
+      Motif.cloth => [
+        (-0.8, -0.8, -0.3, 0.8, azul),
+        (-0.25, -0.8, 0.25, 0.8, rojo),
+        (0.3, -0.8, 0.8, 0.8, oro),
+      ],
+      Motif.grapes => [
+        (-0.6, 0.0, 0.6, 0.5, uva),
+        (-0.4, -0.45, 0.4, 0.0, uva),
+        (-0.15, -0.85, 0.15, -0.45, uva),
+        (-0.05, 0.5, 0.05, 0.85, verde),
+      ],
+    },
+  ];
+  return [
+    for (final (u0, v0, u1, v1, c) in rects)
+      Solid(
+        i,
+        boxFaces(
+          cx - 0.034,
+          ym + v0 * r,
+          zc + u0 * r,
+          cx + 0.034,
+          ym + v1 * r,
+          zc + u1 * r,
+          Surface.own,
+          ao: 1.06,
+          tint: c,
+        ),
+      ),
+  ];
+}
+
+/// Un tonel de madera de pie con sus aros, o una tinaja de barro (o de
+/// aceite, verdosa), más ancha de panza que de boca.
+List<Solid> _tonel(int i, TownPiece p, double y0, double y1) {
+  final cx = p.cx, cz = p.cz, r = math.min(p.w, p.d) / 2, h = y1 - y0;
+  // Redondos de ocho lados: en cajas se leían como cajones.
+  Solid caja(double rr, double ya, double yb, int tint, double ao) => Solid(
+    i,
+    prismFaces(Plaza.ring(cx, cz, rr), ya, yb, Surface.own, ao: ao, tint: tint),
+  );
+  if (p.motif == Motif.clay || p.motif == Motif.oil) {
+    final c = p.motif == Motif.clay ? 0xFFB4643A : 0xFF8C7A4A;
+    return [
+      caja(r * 0.62, y0, y0 + h * 0.18, c, 0.86),
+      caja(r, y0 + h * 0.18, y0 + h * 0.68, c, 0.96),
+      caja(r * 0.72, y0 + h * 0.68, y0 + h * 0.86, c, 1.0),
+      caja(r * 0.42, y0 + h * 0.86, y1, c, 1.04),
+    ];
+  }
+  const madera = 0xFF8A6238, aro = 0xFF3E3A36;
+  if (!p.alongX) {
+    // Acostado, de punta a punta en x: el tonel de enseña de una taberna.
+    final r = (y1 - y0) / 2, yc = (y0 + y1) / 2, x0 = p.cx - p.w / 2;
+    final x1 = p.cx + p.w / 2;
+    List<Facet> rodaja(double a, double b, double rr) {
+      // Un octógono de canto, en el plano yz, extruido de a a b.
+      final pts = [
+        for (var k = 0; k < 8; k++)
+          (
+            cz + rr * math.cos(math.pi / 8 + k * math.pi / 4),
+            yc + rr * math.sin(math.pi / 8 + k * math.pi / 4),
+          ),
+      ];
+      final out = <Facet>[];
+      for (var k = 0; k < 8; k++) {
+        final (z0, y0_) = pts[k];
+        final (z1, y1_) = pts[(k + 1) % 8];
+        out.add(
+          Facet(
+            [V3(a, y0_, z0), V3(b, y0_, z0), V3(b, y1_, z1), V3(a, y1_, z1)],
+            Facet.normalOf([
+              V3(a, y0_, z0),
+              V3(b, y0_, z0),
+              V3(b, y1_, z1),
+            ], away: V3((a + b) / 2, yc, cz)),
+            Surface.own,
+            tint: madera,
+          ),
+        );
+      }
+      for (final (x, sgn) in [(a, -1.0), (b, 1.0)]) {
+        final v = [for (final (z, y) in pts) V3(x, y, z)];
+        out.add(
+          Facet(
+            sgn > 0 ? v : v.reversed.toList(),
+            V3(sgn, 0, 0),
+            Surface.own,
+            tint: 0xFFA07A48,
+          ),
+        );
+      }
+      return out;
+    }
+
+    final w = x1 - x0;
+    return [
+      Solid(i, rodaja(x0, x0 + w * 0.12, r * 0.88)),
+      Solid(i, rodaja(x0 + w * 0.12, x1 - w * 0.12, r)),
+      Solid(i, rodaja(x1 - w * 0.12, x1, r * 0.88)),
+      Solid(i, [
+        for (final f in rodaja(x0 + w * 0.22, x0 + w * 0.29, r * 1.04))
+          Facet(f.v, f.n, f.surface, tint: aro),
+      ]),
+      Solid(i, [
+        for (final f in rodaja(x1 - w * 0.29, x1 - w * 0.22, r * 1.04))
+          Facet(f.v, f.n, f.surface, tint: aro),
+      ]),
+    ];
+  }
+  List<Solid> dePie(double cx, double cz, double r, double y1) {
+    final h = y1 - y0;
+    Solid caja(double rr, double ya, double yb, int tint, double ao) => Solid(
+      i,
+      prismFaces(
+        Plaza.ring(cx, cz, rr),
+        ya,
+        yb,
+        Surface.own,
+        ao: ao,
+        tint: tint,
+      ),
+    );
+    return [
+      caja(r * 0.88, y0, y0 + h * 0.12, madera, 0.9),
+      caja(r, y0 + h * 0.12, y0 + h * 0.88, madera, 0.98),
+      caja(r * 0.88, y0 + h * 0.88, y1, madera, 1.02),
+      caja(r * 1.03, y0 + h * 0.2, y0 + h * 0.27, aro, 0.85),
+      caja(r * 1.03, y0 + h * 0.73, y0 + h * 0.8, aro, 0.85),
+    ];
+  }
+
+  // La pareja: el grande delante y el chico detrás, en lo hondo de la pieza.
+  if (p.d > p.w * 1.5) {
+    final rg = p.w / 2, rc = rg * 0.84;
+    final z0 = p.cz - p.d / 2, z1 = p.cz + p.d / 2;
+    return [
+      ...dePie(cx, z1 - rg, rg, y1),
+      ...dePie(cx, z0 + rc, rc, y0 + h * 0.82),
+    ];
+  }
+  return [
+    caja(r * 0.88, y0, y0 + h * 0.12, madera, 0.9),
+    caja(r, y0 + h * 0.12, y0 + h * 0.88, madera, 0.98),
+    caja(r * 0.88, y0 + h * 0.88, y1, madera, 1.02),
+    caja(r * 1.03, y0 + h * 0.2, y0 + h * 0.27, aro, 0.85),
+    caja(r * 1.03, y0 + h * 0.73, y0 + h * 0.8, aro, 0.85),
+  ];
+}
+
+/// El almiar: la paja apilada en montón alrededor de un palo, cerrándose
+/// hacia arriba, con la punta del palo asomando.
+List<Solid> _almiar(int i, TownPiece p, double y0, double y1) {
+  final cx = p.cx, cz = p.cz, r = math.min(p.w, p.d) / 2, h = y1 - y0;
+  const paja = 0xFFD2B262, palo = 0xFF6B573F;
+  // El perfil: barrigón abajo y cerrándose en punta redonda, de un solo
+  // color, sin escalones. (alto, radio), en fracciones.
+  const perfil = [
+    (0.0, 0.9),
+    (0.22, 1.0),
+    (0.5, 0.88),
+    (0.74, 0.58),
+    (0.9, 0.24),
+  ];
+  final out = <Solid>[];
+  for (var k = 0; k + 1 < perfil.length; k++) {
+    final (ha, ra) = perfil[k];
+    final (hb, rb) = perfil[k + 1];
+    out.add(
+      Solid(i, _tronco(cx, cz, r * ra, r * rb, y0 + h * ha, y0 + h * hb, paja)),
+    );
+  }
+  out.add(
+    Solid(
+      i,
+      boxFaces(
+        cx - 0.03,
+        y0 + h * 0.86,
+        cz - 0.03,
+        cx + 0.03,
+        y1,
+        cz + 0.03,
+        Surface.own,
+        ao: 0.9,
+        tint: palo,
+      ),
+    ),
+  );
+  return out;
+}
+
+/// Un tronco de cono de ocho lados, cerrado arriba y abajo.
+List<Facet> _tronco(
+  double cx,
+  double cz,
+  double ra,
+  double rb,
+  double ya,
+  double yb,
+  int c,
+) {
+  final a = Plaza.ring(cx, cz, ra), b = Plaza.ring(cx, cz, rb);
+  final mid = V3(cx, (ya + yb) / 2, cz);
+  final out = <Facet>[
+    Facet(
+      [for (final (x, z) in b) V3(x, yb, z)],
+      const V3(0, 1, 0),
+      Surface.own,
+      tint: c,
+    ),
+    Facet(
+      [for (final (x, z) in a.reversed) V3(x, ya, z)],
+      const V3(0, -1, 0),
+      Surface.own,
+      ao: 0.6,
+      tint: c,
+    ),
+  ];
+  for (var k = 0; k < a.length; k++) {
+    final n = (k + 1) % a.length;
+    final v = [
+      V3(a[k].$1, ya, a[k].$2),
+      V3(a[n].$1, ya, a[n].$2),
+      V3(b[n].$1, yb, b[n].$2),
+      V3(b[k].$1, yb, b[k].$2),
+    ];
+    out.add(
+      Facet(v, Facet.normalOf(v, away: mid), Surface.own, ao: 0.96, tint: c),
+    );
+  }
+  return out;
+}
+
+/// El tendedero de los tejedores: dos palos, la cuerda, y las telas teñidas
+/// colgando de colores.
+List<Solid> _tendedero(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+  bool along,
+) {
+  const palo = 0xFF6B573F;
+  const colores = [0xFF3E5E8E, 0xFFA8382E, 0xFFD8A83A, 0xFF5E7A3A];
+  final out = <Solid>[];
+  final largo = along ? x1 - x0 : z1 - z0;
+  final cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  (double, double, double, double) tramo(double a, double b, double ancho) =>
+      along
+      ? (x0 + a, cz - ancho, x0 + b, cz + ancho)
+      : (cx - ancho, z0 + a, cx + ancho, z0 + b);
+  for (final a in [0.0, largo - 0.06]) {
+    final (ax, az, bx, bz) = tramo(a, a + 0.06, 0.03);
+    out.add(
+      Solid(
+        i,
+        boxFaces(ax, y0, az, bx, y1, bz, Surface.own, ao: 0.9, tint: palo),
+      ),
+    );
+  }
+  final (cx0, cz0, cx1, cz1) = tramo(0.06, largo - 0.06, 0.008);
+  out.add(
+    Solid(
+      i,
+      boxFaces(
+        cx0,
+        y1 - 0.03,
+        cz0,
+        cx1,
+        y1 - 0.015,
+        cz1,
+        Surface.own,
+        ao: 0.9,
+        tint: palo,
+      ),
+    ),
+  );
+  const telas = 4;
+  final paso = (largo - 0.2) / telas;
+  for (var k = 0; k < telas; k++) {
+    final a = 0.1 + k * paso + paso * 0.08,
+        b = 0.1 + (k + 1) * paso - paso * 0.08;
+    final (tx0, tz0, tx1, tz1) = tramo(a, b, 0.012);
+    final cae = (y1 - y0) * (0.45 + 0.12 * (k % 2));
+    out.add(
+      Solid(
+        i,
+        boxFaces(
+          tx0,
+          y1 - 0.03 - cae,
+          tz0,
+          tx1,
+          y1 - 0.03,
+          tz1,
+          Surface.own,
+          ao: 1.0,
+          tint: colores[k % colores.length],
+        ),
+      ),
+    );
+  }
+  return out;
+}
+
+/// La muela de la almazara: la piedra redonda de canto sobre su pila.
+List<Solid> _muela(int i, TownPiece p, double y0, double y1) {
+  final cx = p.cx, cz = p.cz, w = p.w / 2, d = p.d / 2, h = y1 - y0;
+  const piedra = 0xFF9A9488, pila = 0xFF7E786C, palo = 0xFF6B573F;
+  final r = h * 0.38, yc = y0 + h * 0.3 + r;
+  return [
+    Solid(
+      i,
+      boxFaces(
+        cx - w,
+        y0,
+        cz - d,
+        cx + w,
+        y0 + h * 0.3,
+        cz + d,
+        Surface.own,
+        ao: 0.88,
+        tint: pila,
+      ),
+    ),
+    // La rueda: dos cajas cruzadas dan un octógono de canto.
+    Solid(
+      i,
+      boxFaces(
+        cx - r,
+        yc - r * 0.42,
+        cz - 0.09,
+        cx + r,
+        yc + r * 0.42,
+        cz + 0.09,
+        Surface.own,
+        ao: 1.0,
+        tint: piedra,
+      ),
+    ),
+    Solid(
+      i,
+      boxFaces(
+        cx - r * 0.42,
+        yc - r,
+        cz - 0.09,
+        cx + r * 0.42,
+        yc + r,
+        cz + 0.09,
+        Surface.own,
+        ao: 1.0,
+        tint: piedra,
+      ),
+    ),
+    // El eje y el palo que la hace girar.
+    Solid(
+      i,
+      boxFaces(
+        cx - 0.03,
+        y0 + h * 0.3,
+        cz - 0.03,
+        cx + 0.03,
+        y1,
+        cz + 0.03,
+        Surface.own,
+        ao: 0.9,
+        tint: palo,
+      ),
+    ),
+    Solid(
+      i,
+      boxFaces(
+        cx - w,
+        y1 - 0.06,
+        cz - 0.03,
+        cx + w,
+        y1,
+        cz + 0.03,
+        Surface.own,
+        ao: 0.9,
+        tint: palo,
+      ),
+    ),
+  ];
+}
+
+/// Las gallinas sueltas por el corral: blancas y rojizas, con su cresta.
+List<Solid> _gallinas(
+  int i,
+  int seed,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  final out = <Solid>[];
+  final h = y1 - y0;
+  for (var k = 0; k < 5; k++) {
+    final x = x0 + (x1 - x0) * (0.12 + 0.76 * hash01(seed, 300 + k));
+    final z = z0 + (z1 - z0) * (0.12 + 0.76 * hash01(seed, 320 + k));
+    final c = k.isEven ? 0xFFEDE6D6 : 0xFFA8643A;
+    final t = h * 0.6;
+    out.add(
+      Solid(
+        i,
+        boxFaces(
+          x - t * 0.6,
+          y0,
+          z - t * 0.4,
+          x + t * 0.6,
+          y0 + t,
+          z + t * 0.4,
+          Surface.own,
+          ao: 1.0,
+          tint: c,
+        ),
+      ),
+    );
+    out.add(
+      Solid(
+        i,
+        boxFaces(
+          x + t * 0.35,
+          y0 + t * 0.7,
+          z - t * 0.18,
+          x + t * 0.75,
+          y1,
+          z + t * 0.18,
+          Surface.own,
+          ao: 1.02,
+          tint: c,
+        ),
+      ),
+    );
+    out.add(
+      Solid(
+        i,
+        boxFaces(
+          x + t * 0.48,
+          y1,
+          z - t * 0.06,
+          x + t * 0.66,
+          y1 + t * 0.2,
+          z + t * 0.06,
+          Surface.own,
+          ao: 1.0,
+          tint: 0xFFB8302A,
+        ),
+      ),
+    );
+  }
+  return out;
+}
+
+/// La colmena: un banquito de madera y encima la paja trenzada en roscos que
+/// se cierran hacia arriba, con la piquera oscura delante (+z).
+List<Solid> _colmena(int i, TownPiece p, double y0, double y1) {
+  final cx = p.cx, cz = p.cz, r = math.min(p.w, p.d) / 2, h = y1 - y0;
+  const paja = 0xFFC9A55A, banco = 0xFF6B573F;
+  final pie = y0 + h * 0.18;
+  final out = <Solid>[
+    Solid(
+      i,
+      boxFaces(
+        cx - r * 0.85,
+        y0,
+        cz - r * 0.85,
+        cx + r * 0.85,
+        pie,
+        cz + r * 0.85,
+        Surface.own,
+        ao: 0.88,
+        tint: banco,
+      ),
+    ),
+  ];
+  var y = pie;
+  for (final (rr, alto) in const [
+    (0.92, 0.26),
+    (0.84, 0.2),
+    (0.68, 0.18),
+    (0.46, 0.12),
+    (0.22, 0.06),
+  ]) {
+    final yb = y + (h - (pie - y0)) * alto / 0.82;
+    out.add(
+      Solid(
+        i,
+        prismFaces(
+          Plaza.ring(cx, cz, r * rr),
+          y,
+          yb,
+          Surface.own,
+          ao: 0.94 + (0.92 - rr) * 0.15,
+          tint: paja,
+        ),
+      ),
+    );
+    y = yb;
+  }
+  // La piquera.
+  out.add(
+    Solid(
+      i,
+      boxFaces(
+        cx - r * 0.18,
+        pie,
+        cz + r * 0.82,
+        cx + r * 0.18,
+        pie + h * 0.1,
+        cz + r * 0.95,
+        Surface.own,
+        ao: 0.6,
+        tint: 0xFF2E2620,
+      ),
+    ),
+  );
+  return out;
+}
+
+/// Un piso de entramado: la pared encalada, las ventanas, y por encima de la
+/// cal sólo el marco de madera oscura —la solera de abajo, la de arriba y los
+/// esquineros—. Con pies derechos y riostras en cruz quedaba recargado.
+List<Facet> _entramado(
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+  TownCharacter? place,
+) {
+  // Las vigas, al ras de la pared como las ventanas: si asoman, aunque sea
+  // un pelo, de costado la ventana se pinta encima de una viga que tiene
+  // delante.
+  const cal = 0xFFEDE6D4, madera = 0xFF4E3A2A, ras = 0.0;
+  final faces = boxFaces(x0, y0, z0, x1, y1, z1, Surface.own, tint: cal);
+  _hangWindows(faces, y0, y1, place);
+  final h = y1 - y0, g = math.min(0.07, h * 0.08);
+  for (var k = 0; k < faces.length; k++) {
+    final f = faces[k];
+    if (f.n.y.abs() > 0.01) continue;
+    final onZ = f.n.z.abs() > 0.5;
+    var lo = double.infinity, hi = -double.infinity, out = 0.0;
+    for (final p in f.v) {
+      final t = onZ ? p.x : p.z;
+      if (t < lo) lo = t;
+      if (t > hi) hi = t;
+      out = (onZ ? p.z : p.x) + (onZ ? f.n.z : f.n.x) * ras;
+    }
+    V3 en(double t, double y) => onZ ? V3(t, y, out) : V3(out, y, t);
+    Facet viga(List<V3> v) => Facet(v, f.n, Surface.own, tint: madera, ao: 0.9);
+    Facet rect(double a, double b, double ya, double yb) =>
+        viga([en(a, ya), en(b, ya), en(b, yb), en(a, yb)]);
+    final vigas = <Facet>[
+      rect(lo, hi, y0, y0 + g),
+      rect(lo, hi, y1 - g, y1),
+      rect(lo, lo + g, y0, y1),
+      rect(hi - g, hi, y0, y1),
+    ];
+    faces[k] = Facet(
+      f.v,
+      f.n,
+      f.surface,
+      ao: f.ao,
+      tint: f.tint,
+      // Las vigas primero y las ventanas encima: la ventana corta la viga.
+      decals: [...vigas, ...?f.decals],
+    );
+  }
+  return faces;
+}
+
+/// La caldera de cobre: el fogón de piedra, la panza de cobre con su borde,
+/// la campana que se cierra encima y el caño que sube.
+List<Solid> _caldera(int i, TownPiece p, double y0, double y1) {
+  final cx = p.cx, cz = p.cz, r = math.min(p.w, p.d) / 2, h = y1 - y0;
+  const cobre = 0xFFB8733A, cobreClaro = 0xFFD08A48, piedra = 0xFF7E786C;
+  Solid aro(double rr, double ya, double yb, int c, double ao) => Solid(
+    i,
+    prismFaces(Plaza.ring(cx, cz, rr), ya, yb, Surface.own, ao: ao, tint: c),
+  );
+  return [
+    aro(r * 0.92, y0, y0 + h * 0.14, piedra, 0.86),
+    aro(r, y0 + h * 0.14, y0 + h * 0.5, cobre, 1.0),
+    aro(r * 1.05, y0 + h * 0.5, y0 + h * 0.56, cobreClaro, 1.06),
+    aro(r * 0.8, y0 + h * 0.56, y0 + h * 0.66, cobre, 1.02),
+    aro(r * 0.52, y0 + h * 0.66, y0 + h * 0.74, cobre, 1.04),
+    aro(r * 0.14, y0 + h * 0.74, y1, cobreClaro, 1.0),
+  ];
+}
+
+/// Los sacos de cebada, apilados de a tres y uno encima.
+List<Solid> _sacos(int i, TownPiece p, double y0, double y1) {
+  final h = (y1 - y0) / 2;
+  const arpillera = 0xFFAE9466, atado = 0xFF6E5C3E;
+  final out = <Solid>[];
+  final along = p.w >= p.d;
+  final largo = along ? p.w : p.d, ancho = along ? p.d : p.w;
+  final paso = largo / 3;
+  void saco(double t, double ya, double s) {
+    final c = -largo / 2 + paso * (t + 0.5);
+    final cx = along ? p.cx + c : p.cx, cz = along ? p.cz : p.cz + c;
+    final rr = math.min(paso, ancho) * 0.5 * s;
+    out.add(
+      Solid(
+        i,
+        prismFaces(
+          Plaza.ring(cx, cz, rr),
+          ya,
+          ya + h * 0.82,
+          Surface.own,
+          ao: 0.98,
+          tint: arpillera,
+        ),
+      ),
+    );
+    out.add(
+      Solid(
+        i,
+        prismFaces(
+          Plaza.ring(cx, cz, rr * 0.4),
+          ya + h * 0.82,
+          ya + h,
+          Surface.own,
+          ao: 0.9,
+          tint: atado,
+        ),
+      ),
+    );
+  }
+
+  for (var t = 0; t < 3; t++) {
+    saco(t.toDouble(), y0, 1);
+  }
+  saco(0.5, y0 + h * 0.8, 0.95);
+  saco(1.5, y0 + h * 0.8, 0.9);
+  return out;
+}
+
+/// La mesa de la taberna, en la calle: el tablero sobre sus patas, un banco a
+/// cada lado y tres jarras encima.
+List<Solid> _mesaTaberna(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const madera = 0xFF7A5634, clara = 0xFF9A7448, jarra = 0xFFB8865A;
+  final h = y1 - y0, w = x1 - x0, d = z1 - z0;
+  final mz0 = z0 + d * 0.3, mz1 = z1 - d * 0.3;
+  final tapa = y0 + h * 0.7;
+  Solid caja(
+    double a,
+    double ya,
+    double c,
+    double b,
+    double yb,
+    double e,
+    int t,
+    double ao,
+  ) => Solid(i, boxFaces(a, ya, c, b, yb, e, Surface.own, ao: ao, tint: t));
+  final out = <Solid>[
+    caja(x0, tapa - h * 0.08, mz0, x1, tapa, mz1, clara, 1.04),
+    for (final x in [x0 + w * 0.08, x1 - w * 0.08 - w * 0.06])
+      caja(
+        x,
+        y0,
+        mz0 + d * 0.06,
+        x + w * 0.06,
+        tapa - h * 0.08,
+        mz1 - d * 0.06,
+        madera,
+        0.88,
+      ),
+    // Los bancos.
+    for (final (a, b) in [(z0, z0 + d * 0.18), (z1 - d * 0.18, z1)])
+      caja(x0 + w * 0.05, y0, a, x1 - w * 0.05, y0 + h * 0.42, b, madera, 0.94),
+  ];
+  for (var k = 0; k < 3; k++) {
+    final cx = x0 + w * (0.25 + 0.25 * k);
+    final cz = (mz0 + mz1) / 2 + (k.isOdd ? d * 0.06 : -d * 0.06);
+    final r = math.min(w, d) * 0.045;
+    out.add(
+      Solid(
+        i,
+        prismFaces(
+          Plaza.ring(cx, cz, r),
+          tapa,
+          tapa + h * 0.22,
+          Surface.own,
+          ao: 1.04,
+          tint: jarra,
+        ),
+      ),
+    );
+    out.add(
+      Solid(
+        i,
+        prismFaces(
+          Plaza.ring(cx, cz, r * 0.85),
+          tapa + h * 0.22,
+          tapa + h * 0.27,
+          Surface.own,
+          ao: 1.1,
+          tint: 0xFFF2EAD8,
+        ),
+      ),
+    );
+  }
+  return out;
+}
+
+const _maderaPozo = 0xFF6E5236;
+
+/// El brocal: redondo, de piedra, con su borde más claro y el agua oscura
+/// adentro. Si es más largo que ancho, un pilón: la piedra y el agua a ras.
+List<Solid> _pozo(
+  int i,
+  TownPiece p,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const piedra = 0xFFAFA38A, borde = 0xFFBDB197, agua = 0xFF2F4E5E;
+  if ((p.w - p.d).abs() > 0.15) {
+    final g = math.min(p.w, p.d) * 0.16;
+    return [
+      Solid(
+        i,
+        boxFaces(x0, y0, z0, x1, y1, z1, Surface.own, ao: 0.95, tint: piedra),
+      ),
+      Solid(
+        i,
+        boxFaces(
+          x0 + g,
+          y1,
+          z0 + g,
+          x1 - g,
+          y1 + 0.006,
+          z1 - g,
+          Surface.own,
+          ao: 1.0,
+          tint: agua,
+        ),
+      ),
+    ];
+  }
+  final cx = p.cx, cz = p.cz, r = math.min(p.w, p.d) / 2, h = y1 - y0;
+  Solid aro(double rr, double ya, double yb, int c, double ao) => Solid(
+    i,
+    prismFaces(Plaza.ring(cx, cz, rr), ya, yb, Surface.own, ao: ao, tint: c),
+  );
+  return [
+    aro(r * 0.94, y0, y1 - h * 0.14, piedra, 0.94),
+    aro(r, y1 - h * 0.14, y1, borde, 1.04),
+    aro(r * 0.72, y1, y1 + 0.006, agua, 1.0),
+  ];
+}
+
+/// El torno, de punta a punta a lo ancho entre los dos postes: arriba el
+/// rodillo con la soga enrollada y la manivela en una punta, y la soga que
+/// baja hasta el balde, colgado sobre la boca del pozo.
+List<Solid> _torno(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const soga = 0xFFC9B07A, hierro = 0xFF3E3A36, balde = 0xFF8A6238;
+  final cz = (z0 + z1) / 2, cx = (x0 + x1) / 2;
+  final rr = math.min(0.07, (z1 - z0) / 2);
+  Solid caja(
+    double a,
+    double ya,
+    double c,
+    double b,
+    double yb,
+    double d,
+    int t,
+    double ao,
+  ) => Solid(i, boxFaces(a, ya, c, b, yb, d, Surface.own, ao: ao, tint: t));
+  final top = y1 - rr * 2;
+  // El balde, grande: que se vea de lejos colgando sobre la boca.
+  const br = 0.27;
+  final bBot = y0 + 0.16, bTop = math.min(y0 + 0.64, top - 0.2);
+  return [
+    // El rodillo.
+    caja(x0, top, cz - rr, x1, y1, cz + rr, _maderaPozo, 0.95),
+    // La soga enrollada, en el medio del rodillo.
+    caja(
+      cx - 0.12,
+      top - 0.01,
+      cz - rr - 0.01,
+      cx + 0.12,
+      y1 + 0.01,
+      cz + rr + 0.01,
+      soga,
+      1.0,
+    ),
+    // La manivela: el brazo que baja y el mango que sale.
+    caja(x1, top - 0.16, cz - 0.02, x1 + 0.04, y1 - rr, cz + 0.02, hierro, 0.9),
+    caja(x1, top - 0.16, cz, x1 + 0.04, top - 0.12, cz + 0.12, hierro, 0.9),
+    // La soga que baja.
+    caja(cx - 0.012, bTop, cz - 0.012, cx + 0.012, top, cz + 0.012, soga, 1.0),
+    // El balde, con su aro.
+    Solid(
+      i,
+      prismFaces(
+        Plaza.ring(cx, cz, br * 0.85),
+        bBot,
+        bTop,
+        Surface.own,
+        ao: 0.95,
+        tint: balde,
+      ),
+    ),
+    Solid(
+      i,
+      prismFaces(
+        Plaza.ring(cx, cz, br * 0.9),
+        bTop - (bTop - bBot) * 0.22,
+        bTop - (bTop - bBot) * 0.1,
+        Surface.own,
+        ao: 0.9,
+        tint: hierro,
+      ),
+    ),
+  ];
+}
+
+/// Girasoles en su cajón de madera: el cajón con el césped a la vista, y en
+/// fila el tallo, dos hojas y la flor grande, amarilla con el centro marrón,
+/// cada una mirando para su lado. Se leen como flores al instante.
+List<Solid> _flores(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const tallo = 0xFF4E7A34, petalo = 0xFFF0C53A, centro = 0xFF6B4524;
+  const madera = 0xFF7A5A3A, cesped = 0xFF5E8A3C;
+  // El cajón, y el césped un poco más abajo que el borde.
+  final caja = math.min(0.2, (y1 - y0) * 0.26);
+  final g = math.min(0.05, (z1 - z0) * 0.14);
+  final suelo = y0 + caja - 0.03;
+  final h = y1 - suelo, cz = (z0 + z1) / 2;
+  final n = math.max(1, ((x1 - x0) / 0.5).round());
+  final paso = (x1 - x0) / n;
+  final out = <Solid>[
+    Solid(
+      i,
+      boxFaces(
+        x0,
+        y0,
+        z0,
+        x1,
+        y0 + caja,
+        z1,
+        Surface.own,
+        ao: 0.92,
+        tint: madera,
+      ),
+    ),
+    Solid(
+      i,
+      boxFaces(
+        x0 + g,
+        y0 + caja,
+        z0 + g,
+        x1 - g,
+        y0 + caja + 0.006,
+        z1 - g,
+        Surface.own,
+        ao: 0.9,
+        tint: cesped,
+      ),
+    ),
+  ];
+  // Un disco de ocho lados que mira hacia [ang] (cero, a la calle), con la
+  // cara de atrás a [da] y la de adelante a [db] de su centro.
+  List<Facet> disco(
+    double cx,
+    double cy,
+    double cz,
+    double r,
+    double ang,
+    double da,
+    double db,
+    int c,
+  ) {
+    final fx = math.sin(ang), fz = math.cos(ang);
+    final rx = fz, rz = -fx;
+    V3 en(double u, double v, double d) =>
+        V3(cx + rx * u + fx * d, cy + v, cz + rz * u + fz * d);
+    final pts = [
+      for (var k = 0; k < 8; k++)
+        (
+          r * math.cos(math.pi / 8 + k * math.pi / 4),
+          r * math.sin(math.pi / 8 + k * math.pi / 4),
+        ),
+    ];
+    final mid = en(0, 0, (da + db) / 2);
+    final f = <Facet>[
+      Facet(
+        [for (final (u, v) in pts) en(u, v, db)],
+        V3(fx, 0, fz),
+        Surface.own,
+        tint: c,
+      ),
+      Facet(
+        [for (final (u, v) in pts.reversed) en(u, v, da)],
+        V3(-fx, 0, -fz),
+        Surface.own,
+        ao: 0.8,
+        tint: c,
+      ),
+    ];
+    for (var k = 0; k < 8; k++) {
+      final (ua, va) = pts[k];
+      final (ub, vb) = pts[(k + 1) % 8];
+      final v = [
+        en(ua, va, da),
+        en(ub, vb, da),
+        en(ub, vb, db),
+        en(ua, va, db),
+      ];
+      f.add(
+        Facet(v, Facet.normalOf(v, away: mid), Surface.own, ao: 0.9, tint: c),
+      );
+    }
+    return f;
+  }
+
+  // Para dónde mira cada una: casi todas hacia la calle, pero ninguna igual.
+  const giros = [-0.55, 0.35, -0.15, 0.7, -0.8, 0.2, 0.5, -0.35];
+  for (var k = 0; k < n; k++) {
+    final cx = x0 + paso * (k + 0.5);
+    // Desparejos de alto, como de verdad.
+    final alto = h * (k.isEven ? 1.0 : 0.84);
+    final r = math.min(paso * 0.42, alto * 0.24);
+    final cabeza = suelo + alto - r;
+    const t = 0.028;
+    out.add(
+      Solid(
+        i,
+        boxFaces(
+          cx - t,
+          y0,
+          cz - t,
+          cx + t,
+          cabeza,
+          cz + t,
+          Surface.own,
+          ao: 0.9,
+          tint: tallo,
+        ),
+      ),
+    );
+    // Las hojas, una a cada lado a distinta altura.
+    for (final (lado, at) in [(-1.0, 0.35), (1.0, 0.55)]) {
+      final hy = suelo + (cabeza - suelo) * at;
+      out.add(
+        Solid(
+          i,
+          boxFaces(
+            lado < 0 ? cx - r * 0.75 : cx + t,
+            hy,
+            cz - 0.04,
+            lado < 0 ? cx - t : cx + r * 0.75,
+            hy + 0.05,
+            cz + 0.04,
+            Surface.own,
+            ao: 0.92,
+            tint: tallo,
+          ),
+        ),
+      );
+    }
+    final giro = giros[k % giros.length];
+    out.add(Solid(i, disco(cx, cabeza, cz, r, giro, t, t + 0.04, petalo)));
+    out.add(
+      Solid(
+        i,
+        disco(cx, cabeza, cz, r * 0.45, giro, t + 0.04, t + 0.07, centro),
+      ),
+    );
+  }
+  return out;
+}
+
+/// Un bancal de huerta: el cajón de madera, la tierra a ras del borde, y dos
+/// filas de hortalizas grandes y contadas, de una sola clase por bancal:
+/// repollos verdes o zapallos naranjas, en damero entre los bancales, para
+/// que se lea como huerta de un vistazo y sin ruido.
+List<Solid> _bancal(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const madera = 0xFF7A5A3A, tierra = 0xFF5A4030;
+  const repollo = 0xFF6E9A44, repolloClaro = 0xFF9CC266;
+  const zapallo = 0xFFDD8A2E, cabito = 0xFF4E6A2C;
+  final caja = math.min(0.2, (y1 - y0) * 0.45);
+  final g = math.min(0.05, (z1 - z0) * 0.08);
+  final suelo = y0 + caja;
+  final out = <Solid>[
+    Solid(
+      i,
+      boxFaces(
+        x0,
+        y0,
+        z0,
+        x1,
+        suelo - 0.02,
+        z1,
+        Surface.own,
+        ao: 0.92,
+        tint: madera,
+      ),
+    ),
+    Solid(
+      i,
+      boxFaces(
+        x0 + g,
+        suelo - 0.02,
+        z0 + g,
+        x1 - g,
+        suelo,
+        z1 - g,
+        Surface.own,
+        ao: 0.9,
+        tint: tierra,
+      ),
+    ),
+  ];
+  Solid aro(
+    double cx,
+    double cz,
+    double r,
+    double ya,
+    double yb,
+    int c,
+    double ao,
+  ) => Solid(
+    i,
+    prismFaces(Plaza.ring(cx, cz, r), ya, yb, Surface.own, ao: ao, tint: c),
+  );
+  final alto = y1 - suelo;
+  final n = math.max(1, ((x1 - x0 - 2 * g) / 0.42).floor());
+  final paso = (x1 - x0 - 2 * g) / n;
+  final r = math.min(paso * 0.36, (z1 - z0) * 0.21);
+  // De qué es este bancal: en damero según dónde queda.
+  final repollos = ((x0 + x1) > 0) == ((z0 + z1) > 0);
+  for (var fila = 0; fila < 2; fila++) {
+    final cz = z0 + (z1 - z0) * (fila == 0 ? 0.3 : 0.7);
+    for (var k = 0; k < n; k++) {
+      final cx = x0 + g + paso * (k + 0.5);
+      if (repollos) {
+        // El repollo: la mata ancha y el cogollo claro encima.
+        out.add(aro(cx, cz, r, suelo, suelo + alto * 0.6, repollo, 0.95));
+        out.add(
+          aro(
+            cx,
+            cz,
+            r * 0.6,
+            suelo + alto * 0.6,
+            suelo + alto,
+            repolloClaro,
+            1.02,
+          ),
+        );
+      } else {
+        // El zapallo: bajo y redondo, con su cabito.
+        out.add(aro(cx, cz, r * 1.05, suelo, suelo + alto * 0.7, zapallo, 1.0));
+        out.add(
+          aro(
+            cx,
+            cz,
+            r * 0.2,
+            suelo + alto * 0.7,
+            suelo + alto * 0.95,
+            cabito,
+            0.95,
+          ),
+        );
+      }
+    }
+  }
+  return out;
+}
+
+/// El espantapájaros: el palo clavado, el travesaño de los brazos con las
+/// mangas de paja, la camisa, la cabeza de paja y el sombrero de ala ancha.
+List<Solid> _espantapajaros(int i, TownPiece p, double y0, double y1) {
+  const palo = 0xFF6E5236, camisa = 0xFFA4523A, paja = 0xFFE0C068;
+  const sombrero = 0xFF4A3A2A;
+  final cx = p.cx, cz = p.cz, h = y1 - y0;
+  final brazos = math.max(p.w, p.d) / 2;
+  Solid caja(
+    double ax,
+    double ay,
+    double az,
+    double bx,
+    double by,
+    double bz,
+    int c,
+    double ao,
+  ) => Solid(i, boxFaces(ax, ay, az, bx, by, bz, Surface.own, ao: ao, tint: c));
+  const t = 0.035;
+  final hombro = y0 + h * 0.66;
+  final cuello = y0 + h * 0.74;
+  final cabeza = y0 + h * 0.86;
+  return [
+    caja(cx - t, y0, cz - t, cx + t, cuello, cz + t, palo, 0.9),
+    // Los brazos: el travesaño y la paja que asoma en las puntas.
+    caja(
+      cx - brazos,
+      hombro - 0.035,
+      cz - 0.035,
+      cx + brazos,
+      hombro + 0.035,
+      cz + 0.035,
+      camisa,
+      0.95,
+    ),
+    caja(
+      cx - brazos - 0.06,
+      hombro - 0.03,
+      cz - 0.03,
+      cx - brazos,
+      hombro + 0.03,
+      cz + 0.03,
+      paja,
+      1.0,
+    ),
+    caja(
+      cx + brazos,
+      hombro - 0.03,
+      cz - 0.03,
+      cx + brazos + 0.06,
+      hombro + 0.03,
+      cz + 0.03,
+      paja,
+      1.0,
+    ),
+    // La camisa.
+    caja(
+      cx - 0.13,
+      y0 + h * 0.42,
+      cz - 0.07,
+      cx + 0.13,
+      hombro + 0.04,
+      cz + 0.07,
+      camisa,
+      0.96,
+    ),
+    // La cabeza de paja.
+    Solid(
+      i,
+      prismFaces(
+        Plaza.ring(cx, cz, 0.1),
+        cuello,
+        cabeza,
+        Surface.own,
+        ao: 1.0,
+        tint: paja,
+      ),
+    ),
+    // El sombrero: el ala y la copa.
+    caja(
+      cx - 0.18,
+      cabeza,
+      cz - 0.18,
+      cx + 0.18,
+      cabeza + 0.03,
+      cz + 0.18,
+      sombrero,
+      0.95,
+    ),
+    caja(
+      cx - 0.09,
+      cabeza + 0.03,
+      cz - 0.09,
+      cx + 0.09,
+      y1,
+      cz + 0.09,
+      sombrero,
+      0.95,
+    ),
+  ];
+}
+
+/// Fardos de paja apilados en capas, cada capa trabada sobre la de abajo y
+/// la de arriba un fardo más corta. Cada fardo es un bloque grande de color
+/// liso de paja, en dos tonos alternados, con una junta entre fardo y fardo:
+/// sin ataduras ni rayas, que de lejos ensuciaban.
+List<Solid> _fardos(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const paja = 0xFFD8BC6C, pajaSombra = 0xFFC7AA5C;
+  const largo = 0.72;
+  final capas = math.max(1, ((y1 - y0) / 0.34).round());
+  final out = <Solid>[];
+  final alto = (y1 - y0) / capas;
+  for (var capa = 0; capa < capas; capa++) {
+    final ya = y0 + alto * capa;
+    final a = x0 + largo / 2 * capa;
+    final b = x1 - largo / 2 * capa;
+    if (b - a < largo * 0.8) break;
+    final n = math.max(1, ((b - a) / largo).round());
+    final paso = (b - a) / n;
+    for (var k = 0; k < n; k++) {
+      const g = 0.015;
+      out.add(
+        Solid(
+          i,
+          boxFaces(
+            a + paso * k + g,
+            ya,
+            z0 + g,
+            a + paso * (k + 1) - g,
+            ya + alto - g,
+            z1 - g,
+            Surface.own,
+            ao: 0.97,
+            tint: (k + capa).isEven ? paja : pajaSombra,
+          ),
+        ),
+      );
+    }
+  }
+  return out;
+}
+
+/// El tejado de paja: la misma forma a dos aguas, pero del color de la paja,
+/// más oscura en los hastiales, que es donde se ve el corte del haz.
+List<Solid> _techoPaja(
+  int i,
+  TownPiece p,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const paja = 0xFFB3914C, corte = 0xFF957638;
+  return [
+    Solid(i, [
+      for (final f in gableFaces(x0, y0, z0, x1, y1, z1, p.alongX))
+        Facet(
+          f.v,
+          f.n,
+          Surface.own,
+          ao: f.n.y.abs() < 0.01 ? 0.92 : 1.0,
+          tint: f.n.y.abs() < 0.01 ? corte : paja,
+        ),
+    ]),
+  ];
+}
+
+/// Una cerca baja de palos: postes cada poco más de medio metro y dos
+/// travesaños corridos, todo de madera lisa.
+List<Solid> _cerca(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const madera = 0xFF7A5A3A, palo = 0xFF6A4C30;
+  final largoX = (x1 - x0) >= (z1 - z0);
+  final largo = largoX ? x1 - x0 : z1 - z0;
+  final cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  final h = y1 - y0;
+  const t = 0.05, r = 0.035;
+  final n = math.max(1, (largo / 0.6).ceil());
+  final out = <Solid>[];
+  for (var k = 0; k <= n; k++) {
+    final u = (largoX ? x0 : z0) + largo * k / n;
+    final (ax, az) = largoX ? (u, cz) : (cx, u);
+    out.add(
+      Solid(
+        i,
+        boxFaces(
+          ax - t,
+          y0,
+          az - t,
+          ax + t,
+          y1,
+          az + t,
+          Surface.own,
+          ao: 0.9,
+          tint: palo,
+        ),
+      ),
+    );
+  }
+  for (final at in [0.45, 0.85]) {
+    final y = y0 + h * at;
+    out.add(
+      Solid(
+        i,
+        largoX
+            ? boxFaces(
+                x0,
+                y - r,
+                cz - r,
+                x1,
+                y + r,
+                cz + r,
+                Surface.own,
+                ao: 0.95,
+                tint: madera,
+              )
+            : boxFaces(
+                cx - r,
+                y - r,
+                z0,
+                cx + r,
+                y + r,
+                z1,
+                Surface.own,
+                ao: 0.95,
+                tint: madera,
+              ),
+      ),
+    );
+  }
+  return out;
+}
+
+/// Las ovejas no se archivan con lo quieto: andan por el corral, así que se
+/// dibujan cada fotograma (ver `ovejaFacets` y el pintor). La pieza sólo
+/// marca el rectángulo por donde pastan.
+List<Solid> _ovejas(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) => const [];
+
+/// Una oveja parada en ([cx], [y0], [cz]) mirando hacia [rumbo] (radianes,
+/// cero hacia +x), de tamaño [t] (uno, una grande; menos, un cordero).
+/// Gordita: el cuerpo de lana con el lomo redondeado, la cara oscura con las
+/// orejas para los costados y el copete de lana encima, las patas oscuras y
+/// la colita.
+List<Facet> ovejaFacets(
+  double cx,
+  double y0,
+  double cz,
+  double rumbo,
+  double t,
+) {
+  const lana = 0xFFE4DED0, lanaSombra = 0xFFD2CBBB, cara = 0xFF38302B;
+  final fx = math.cos(rumbo), fz = math.sin(rumbo);
+  final sx = -fz, sz = fx;
+  V3 en(double l, double y, double c) =>
+      V3(cx + fx * l + sx * c, y, cz + fz * l + sz * c);
+  final out = <Facet>[];
+  // Una caja en coordenadas de la oveja: l hacia adelante, c al costado.
+  void caja(
+    double la,
+    double ya,
+    double ca,
+    double lb,
+    double yb,
+    double cb,
+    int col,
+    double ao,
+  ) {
+    final v = [
+      en(la, ya, ca),
+      en(lb, ya, ca),
+      en(lb, ya, cb),
+      en(la, ya, cb),
+      en(la, yb, ca),
+      en(lb, yb, ca),
+      en(lb, yb, cb),
+      en(la, yb, cb),
+    ];
+    final mid = en((la + lb) / 2, (ya + yb) / 2, (ca + cb) / 2);
+    for (final q in const [
+      [0, 1, 2, 3],
+      [4, 7, 6, 5],
+      [0, 4, 5, 1],
+      [1, 5, 6, 2],
+      [2, 6, 7, 3],
+      [3, 7, 4, 0],
+    ]) {
+      final f = [for (final k in q) v[k]];
+      out.add(
+        Facet(
+          f,
+          Facet.normalOf(f, away: mid),
+          Surface.own,
+          ao: ao,
+          tint: col,
+        ),
+      );
+    }
+  }
+
+  final largo = 0.5 * t, ancho = 0.34 * t, pata = 0.12 * t;
+  final cuerpo = 0.27 * t;
+  final hl = largo / 2, hc = ancho / 2;
+  final p = 0.028 * t;
+  for (final (pl, pc) in [(-1, -1), (1, -1), (-1, 1), (1, 1)]) {
+    final l = pl * (hl - 0.07 * t), c = pc * (hc - 0.07 * t);
+    caja(l - p, y0, c - p, l + p, y0 + pata + 0.02, c + p, cara, 0.9);
+  }
+  final y1c = y0 + pata + cuerpo * 0.68;
+  caja(-hl, y0 + pata, -hc, hl, y1c, hc, lana, 1.0);
+  final i2 = 0.045 * t;
+  caja(
+    -hl + i2,
+    y1c,
+    -hc + i2,
+    hl - i2,
+    y0 + pata + cuerpo,
+    hc - i2,
+    lana,
+    1.04,
+  );
+  final c0 = 0.045 * t, lc = -(hl + 0.03 * t);
+  caja(
+    lc - c0,
+    y1c - 0.06 * t,
+    -c0,
+    lc + c0,
+    y1c + 0.02 * t,
+    c0,
+    lanaSombra,
+    0.98,
+  );
+  final lf = hl + 0.05 * t, c = 0.075 * t;
+  final ya = y0 + pata + cuerpo * 0.38, yb = y0 + pata + cuerpo + 0.04 * t;
+  caja(lf - c, ya, -c, lf + c, yb, c, cara, 0.95);
+  for (final lado in [-1.0, 1.0]) {
+    final oc = lado * (c + 0.04 * t);
+    final e = 0.035 * t, f = 0.022 * t;
+    caja(
+      lf - f,
+      yb - 0.07 * t,
+      oc - e,
+      lf + f,
+      yb - 0.035 * t,
+      oc + e,
+      cara,
+      0.9,
+    );
+  }
+  final k = c * 0.8;
+  caja(lf - k, yb, -k, lf + k, yb + 0.05 * t, k, lana, 1.04);
+  return out;
+}
+
+/// El cobertizo de tablas: una caja de madera de color liso, con los cuatro
+/// postes de las esquinas más oscuros y un ventanuco oscuro en el frente.
+/// Sin vetas ni tablas dibujadas: el color de la madera alcanza.
+List<Solid> _cobertizo(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const tabla = 0xFF9A7650, poste = 0xFF5E4430, hueco = 0xFF3A3028;
+  final h = y1 - y0;
+  final caja = boxFaces(
+    x0,
+    y0,
+    z0,
+    x1,
+    y1,
+    z1,
+    Surface.own,
+    ao: 0.95,
+    tint: tabla,
+  );
+  // El ventanuco, en la cara de adelante (z1).
+  for (var k = 0; k < caja.length; k++) {
+    final f = caja[k];
+    if (f.n.z < 0.5) continue;
+    final cx = (x0 + x1) / 2, ya = y0 + h * 0.5, yb = y0 + h * 0.75;
+    const a = 0.12;
+    caja[k] = Facet(
+      f.v,
+      f.n,
+      f.surface,
+      ao: f.ao,
+      tint: f.tint,
+      decals: [
+        Facet(
+          [
+            V3(cx - a, ya, z1),
+            V3(cx + a, ya, z1),
+            V3(cx + a, yb, z1),
+            V3(cx - a, yb, z1),
+          ],
+          f.n,
+          Surface.own,
+          tint: hueco,
+        ),
+      ],
+    );
+  }
+  const t = 0.055;
+  return [
+    Solid(i, caja),
+    for (final (x, z) in [(x0, z0), (x1, z0), (x0, z1), (x1, z1)])
+      Solid(
+        i,
+        boxFaces(
+          x - t,
+          y0,
+          z - t,
+          x + t,
+          y1 + 0.01,
+          z + t,
+          Surface.own,
+          ao: 0.9,
+          tint: poste,
+        ),
+      ),
+  ];
+}
+
+/// Un tejado de una sola caída: alto atrás (z0) y bajo adelante (z1), con
+/// sus dos costados en triángulo. Del color de las tejas del pueblo.
+List<Facet> _faldon(
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  final grueso = math.min(0.06, (y1 - y0) * 0.2);
+  final mid = V3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  Facet cara(List<V3> v) =>
+      Facet(v, Facet.normalOf(v, away: mid), Surface.tile);
+  // Abajo atrás, arriba atrás, abajo adelante (más el grueso del alero).
+  final a0 = V3(x0, y0, z0), a1 = V3(x1, y0, z0);
+  final b0 = V3(x0, y1, z0), b1 = V3(x1, y1, z0);
+  final c0 = V3(x0, y0, z1), c1 = V3(x1, y0, z1);
+  final d0 = V3(x0, y0 + grueso, z1), d1 = V3(x1, y0 + grueso, z1);
+  return [
+    cara([b0, b1, d1, d0]), // la caída
+    cara([a0, c0, c1, a1]), // abajo
+    cara([a0, a1, b1, b0]), // atrás
+    cara([c0, d0, d1, c1]), // el canto del alero
+    cara([a0, b0, d0, c0]), // costado
+    cara([a1, c1, d1, b1]), // costado
+  ];
+}
+
+/// Una vara de [a] a [b], de [t] de ancho (a lo largo de [ancho]) y
+/// [grueso] de grueso (lo mismo que [t] si no se dice): para lo que está
+/// inclinado, que una caja derecha no puede.
+List<Facet> _vara(
+  V3 a,
+  V3 b,
+  double t,
+  int c, {
+  V3 ancho = const V3(1, 0, 0),
+  double? grueso,
+}) {
+  final d = b - a;
+  final l = math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+  final u = V3(d.x / l, d.y / l, d.z / l);
+  // Un eje de lado, perpendicular a la vara, y el otro perpendicular a los
+  // dos.
+  var s = V3(
+    ancho.x - u.x * (ancho.x * u.x + ancho.y * u.y + ancho.z * u.z),
+    ancho.y - u.y * (ancho.x * u.x + ancho.y * u.y + ancho.z * u.z),
+    ancho.z - u.z * (ancho.x * u.x + ancho.y * u.y + ancho.z * u.z),
+  );
+  final sl = math.sqrt(s.x * s.x + s.y * s.y + s.z * s.z);
+  s = V3(s.x / sl * t / 2, s.y / sl * t / 2, s.z / sl * t / 2);
+  var w = V3(
+    u.y * s.z - u.z * s.y,
+    u.z * s.x - u.x * s.z,
+    u.x * s.y - u.y * s.x,
+  );
+  final wl = math.sqrt(w.x * w.x + w.y * w.y + w.z * w.z);
+  final g = grueso ?? t;
+  w = V3(w.x / wl * g / 2, w.y / wl * g / 2, w.z / wl * g / 2);
+  V3 q(V3 o, double i, double j) => V3(
+    o.x + s.x * i + w.x * j,
+    o.y + s.y * i + w.y * j,
+    o.z + s.z * i + w.z * j,
+  );
+  final mid = V3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+  Facet cara(List<V3> v) =>
+      Facet(v, Facet.normalOf(v, away: mid), Surface.own, ao: 0.92, tint: c);
+  const esq = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+  final out = <Facet>[
+    cara([for (final (i, j) in esq) q(a, i, j)]),
+    cara([for (final (i, j) in esq.reversed) q(b, i, j)]),
+  ];
+  for (var k = 0; k < 4; k++) {
+    final (i0, j0) = esq[k];
+    final (i1, j1) = esq[(k + 1) % 4];
+    out.add(cara([q(a, i0, j0), q(a, i1, j1), q(b, i1, j1), q(b, i0, j0)]));
+  }
+  return out;
+}
+
+/// La horca y la pala apoyadas contra la pared que queda detrás (en z0):
+/// el pie adelante, en el suelo, y la punta arriba contra la pared.
+List<Solid> _herramientas(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const mango = 0xFF8A6A44, hierro = 0xFF5A5652;
+  final h = y1 - y0, w = x1 - x0;
+  final out = <Solid>[];
+  // La horca, a la izquierda, con los dientes para arriba.
+  final hx = x0 + w * 0.3;
+  final pieH = V3(hx, y0, z1), puntaH = V3(hx, y0 + h * 0.72, z0 + 0.02);
+  out.add(Solid(i, _vara(pieH, puntaH, 0.035, mango)));
+  // El travesaño y los tres dientes, en el mismo plano inclinado.
+  final dz = (puntaH.z - pieH.z) / (puntaH.y - pieH.y);
+  double zA(double y) => pieH.z + (y - pieH.y) * dz;
+  final yT = puntaH.y;
+  out.add(
+    Solid(
+      i,
+      _vara(
+        V3(hx - 0.1, yT, zA(yT)),
+        V3(hx + 0.1, yT, zA(yT)),
+        0.03,
+        hierro,
+        ancho: const V3(0, 1, 0),
+      ),
+    ),
+  );
+  for (final dx in [-0.085, 0.0, 0.085]) {
+    out.add(
+      Solid(
+        i,
+        _vara(V3(hx + dx, yT, zA(yT)), V3(hx + dx, y1, zA(y1)), 0.022, hierro),
+      ),
+    );
+  }
+  // La pala, a la derecha, con la hoja abajo.
+  final px = x0 + w * 0.72;
+  final pieP = V3(px, y0 + h * 0.26, z1 - 0.06), puntaP = V3(px, y1, z0 + 0.02);
+  out.add(Solid(i, _vara(pieP, puntaP, 0.035, mango)));
+  final dzP = (puntaP.z - pieP.z) / (puntaP.y - pieP.y);
+  final hoja0 = V3(px, y0 + 0.01, pieP.z - (pieP.y - y0) * dzP);
+  out.add(Solid(i, _vara(hoja0, pieP, 0.16, hierro, grueso: 0.025)));
+  return out;
+}
+
+/// El horno de cocer: un bloque cuadrado de ladrillo, un poco más angosto
+/// arriba, y en el frente (z1) la boca oscura con el fuego adentro. La boca
+/// de un horno es la única abertura que las obras pueden tener.
+List<Solid> _hornoAlfar(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const ladrillo = 0xFFA4583A, ladrilloClaro = 0xFFA9603F;
+  const boca = 0xFF2E1E18, fuego = 0xFFE88A2E;
+  final h = y1 - y0, cx = (x0 + x1) / 2;
+  final cuerpo = y0 + h * 0.72;
+  final m = math.min(x1 - x0, z1 - z0) * 0.12;
+  final abajo = boxFaces(
+    x0,
+    y0,
+    z0,
+    x1,
+    cuerpo,
+    z1,
+    Surface.own,
+    ao: 0.95,
+    tint: ladrillo,
+  );
+  final w = (x1 - x0) * 0.2, alto = h * 0.36;
+  for (var k = 0; k < abajo.length; k++) {
+    final f = abajo[k];
+    if (f.n.z < 0.5) continue;
+    abajo[k] = Facet(
+      f.v,
+      f.n,
+      f.surface,
+      ao: f.ao,
+      tint: f.tint,
+      decals: [
+        Facet(
+          [
+            V3(cx - w, y0, z1),
+            V3(cx + w, y0, z1),
+            V3(cx + w, y0 + alto, z1),
+            V3(cx - w, y0 + alto, z1),
+          ],
+          f.n,
+          Surface.own,
+          tint: boca,
+        ),
+        Facet(
+          [
+            V3(cx - w * 0.7, y0, z1),
+            V3(cx + w * 0.7, y0, z1),
+            V3(cx + w * 0.7, y0 + alto * 0.45, z1),
+            V3(cx - w * 0.7, y0 + alto * 0.45, z1),
+          ],
+          f.n,
+          Surface.own,
+          tint: fuego,
+        ),
+      ],
+    );
+  }
+  return [
+    Solid(i, abajo),
+    Solid(
+      i,
+      boxFaces(
+        x0 + m,
+        cuerpo,
+        z0 + m,
+        x1 - m,
+        y1,
+        z1 - m,
+        Surface.own,
+        ao: 1.0,
+        tint: ladrilloClaro,
+      ),
+    ),
+  ];
+}
+
+/// Los cacharros a la venta, sobre una tarima baja de tablas, hechos de
+/// cajas como todo el pueblo: dos cántaros —la panza, el cuello, la boca y
+/// dos asas— de dos tonos de barro.
+/// Grandes, pocos y con pocas partes.
+List<Solid> _cacharros(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const tabla = 0xFF7A5A3A, barro = 0xFFB4643A, barroClaro = 0xFFC98A5E;
+  final tarima = math.min(0.1, (y1 - y0) * 0.14);
+  final suelo = y0 + tarima;
+  final h = y1 - suelo, cz = (z0 + z1) / 2, w = x1 - x0;
+  final r = math.min(w * 0.17, (z1 - z0) * 0.42);
+  final out = <Solid>[
+    Solid(
+      i,
+      boxFaces(x0, y0, z0, x1, suelo, z1, Surface.own, ao: 0.92, tint: tabla),
+    ),
+  ];
+  // Una caja cuadrada centrada en (cx, cz), de medio lado [m].
+  void caja(double cx, double m, double ya, double yb, int c, double ao) =>
+      out.add(
+        Solid(
+          i,
+          boxFaces(
+            cx - m,
+            ya,
+            cz - m,
+            cx + m,
+            yb,
+            cz + m,
+            Surface.own,
+            ao: ao,
+            tint: c,
+          ),
+        ),
+      );
+  // Un cántaro hecho de cajas, como todo en el pueblo: la panza ancha, el
+  // cuello angosto, la boca y las dos asas.
+  void cantaro(double cx, double alto, int c) {
+    // Tres cajas, sin escalonar: la panza alta, el cuello fino y la boca,
+    // que se abre. Más alto que ancho, que es lo que lo hace cántaro.
+    caja(cx, r * 0.5, suelo, suelo + alto * 0.64, c, 1.0);
+    caja(cx, r * 0.22, suelo + alto * 0.64, suelo + alto * 0.88, c, 1.02);
+    caja(cx, r * 0.34, suelo + alto * 0.88, suelo + alto, c, 1.04);
+    // Las asas: un lazo a cada lado del cuello, de la panza hasta arriba.
+    for (final lado in [-1.0, 1.0]) {
+      // Una barra que va de [a] a [b] hacia este lado del cuello.
+      void barra(double a, double b, double ya, double yb) {
+        final p0 = cx + lado * a, p1 = cx + lado * b;
+        out.add(
+          Solid(
+            i,
+            boxFaces(
+              math.min(p0, p1),
+              ya,
+              cz - 0.03,
+              math.max(p0, p1),
+              yb,
+              cz + 0.03,
+              Surface.own,
+              ao: 0.95,
+              tint: c,
+            ),
+          ),
+        );
+      }
+
+      barra(r * 0.4, r * 0.5, suelo + alto * 0.64, suelo + alto * 0.86);
+      barra(r * 0.22, r * 0.5, suelo + alto * 0.82, suelo + alto * 0.86);
+    }
+  }
+
+  cantaro(x0 + w * 0.28, h, barro);
+  cantaro(x0 + w * 0.72, h * 0.82, barroClaro);
+  return out;
+}
+
+/// El canasto de mimbre: la canasta un poco más ancha arriba, y encima la
+/// ropa blanca amontonada, que sobresale.
+List<Solid> _canasto(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const mimbre = 0xFFB08A50, ropa = 0xFFE9E4D8;
+  final h = y1 - y0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  final r = math.min(x1 - x0, z1 - z0) / 2;
+  final borde = y0 + h * 0.7;
+  return [
+    Solid(
+      i,
+      boxFaces(
+        cx - r * 0.85,
+        y0,
+        cz - r * 0.85,
+        cx + r * 0.85,
+        borde,
+        cz + r * 0.85,
+        Surface.own,
+        ao: 0.95,
+        tint: mimbre,
+      ),
+    ),
+    Solid(
+      i,
+      boxFaces(
+        cx - r * 0.7,
+        borde,
+        cz - r * 0.7,
+        cx + r * 0.7,
+        y1,
+        cz + r * 0.7,
+        Surface.own,
+        ao: 1.02,
+        tint: ropa,
+      ),
+    ),
+  ];
 }

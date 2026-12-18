@@ -25,6 +25,12 @@ class Landscape {
     return lerpD(a, b, v);
   }
 
+  /// Ruido suave de -1 a 1, en dos octavas. Ver [snowEdge].
+  static double edgeNoise(double x, double z, int seed) =>
+      (_noise(x, z, seed) * 0.7 + _noise(x * 2.1, z * 2.1, seed + 7) * 0.3) *
+          2 -
+      1;
+
   static double _fbm(double x, double z, int seed) {
     var v = 0.0;
     var amp = 0.55;
@@ -45,6 +51,20 @@ class Landscape {
     RidgeLayer(radius: 690, scale: 0.0030, height: 250, base: -8.0, seed: 71),
   ];
 
+  /// Hasta qué elevación tapan las cordilleras el cielo en el azimut [az],
+  /// vistas desde el punto [travel] del valle. Es la misma cuenta con la que
+  /// se pintan, así que lo que esto dice que está libre lo está en pantalla.
+  static double skylineAt(double az, double travel) {
+    final dx = math.sin(az), dz = math.cos(az);
+    var top = -1.0;
+    for (final l in ridges) {
+      final h = ridgeHeight(l, travel + dx * l.radius, dz * l.radius);
+      final e = math.atan2(math.max(h, l.base), l.radius);
+      if (e > top) top = e;
+    }
+    return top;
+  }
+
   /// Height of a range at a point on it. Peaks are sharpened so the skyline
   /// reads as mountains rather than as dunes.
   static double ridgeHeight(RidgeLayer l, double wx, double wz) {
@@ -53,6 +73,16 @@ class Landscape {
     return l.base + shaped * l.height;
   }
 }
+
+/// Por dónde baja más o menos la nieve de una sierra, de -1 a 1.
+///
+/// Ruido suave sobre el mismo plano que la sierra y a una escala algo más
+/// fina que sus montañas: el borde de la nieve entra y sale al paso del
+/// terreno. Con una onda fija —lo de antes— en la sierra del fondo, que es
+/// la más ancha, el borde subía y bajaba cien veces más rápido que las
+/// montañas y se leía como una gráfica de seno.
+double snowEdge(RidgeLayer l, double wx, double wz) =>
+    Landscape.edgeNoise(wx * l.scale * 4.5, wz * l.scale * 4.5, l.seed + 503);
 
 class RidgeLayer {
   const RidgeLayer({

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:la_muralla/engine/palette.dart';
-import 'package:la_muralla/model/appearance.dart';
-import 'package:la_muralla/model/store.dart';
-import 'package:la_muralla/ui/style.dart';
-import 'package:la_muralla/ui/town_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:towny/engine/palette.dart';
+import 'package:towny/model/appearance.dart';
+import 'package:towny/model/store.dart';
+import 'package:towny/ui/style.dart';
+import 'package:towny/ui/town_view.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -43,8 +43,7 @@ void main() {
             onSkyTapped: (_) {},
             onTownTapped: (_) {},
             onBoardTapped: (_) {},
-            onLecternTapped: (_) {},
-            onWhisper: (_) {},
+            onWhisper: (_, {duration = Duration.zero}) {},
             onPaletteChanged: vistas.add,
           ),
         ),

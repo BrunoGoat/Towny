@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:la_muralla/engine/palette.dart';
-import 'package:la_muralla/model/store.dart';
-import 'package:la_muralla/ui/habit_bar.dart';
-import 'package:la_muralla/ui/habit_sigil.dart';
-import 'package:la_muralla/ui/style.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:towny/engine/palette.dart';
+import 'package:towny/model/appearance.dart';
+import 'package:towny/model/habit.dart';
+import 'package:towny/model/store.dart';
+import 'package:towny/ui/habit_bar.dart';
+import 'package:towny/ui/habit_sigil.dart';
+import 'package:towny/ui/style.dart';
 
 /// La fila de marcas es la única puerta que hay a la hoja del hábito.
 ///
@@ -27,7 +29,7 @@ void main() {
     home: Scaffold(
       body: HabitBar(
         store: store,
-        theme: UiTheme(Palette.forMoment(13, 1.0)),
+        theme: UiTheme(Palette.forMoment(13)),
         onSelect: (_) {},
         onManage: () {},
         onAdd: () {},
@@ -46,7 +48,7 @@ void main() {
     // el segundo solar abierto.
     expect(store.habits.length, 1);
     expect(store.canAddHabit, isFalse);
-    expect(store.unlockProgress, 0);
+    expect(store.unlockGoal.have, 0);
 
     await tester.pumpWidget(await barOf(store));
     expect(
@@ -60,13 +62,16 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final store = Store();
     await store.load();
-    for (var i = 1; i < 6; i++) {
-      store.addHabit('Hábito $i', 'libro');
+    for (var i = 1; i < Habit.maxSlots; i++) {
+      store.addHabit('Hábito $i', 'book');
     }
-    expect(store.canAddHabit, isFalse, reason: 'seis es el tope');
+    await Appearance.instance.setFreeHabits(true);
+    addTearDown(() => Appearance.instance.setFreeHabits(false));
+    expect(store.canAddHabit, isFalse, reason: 'quince es el tope');
 
     await tester.pumpWidget(await barOf(store));
-    expect(find.byType(HabitSigil), findsNWidgets(6));
+    // La fila rueda: con quince marcas, alguna queda fuera de pantalla.
+    expect(find.byType(HabitSigil, skipOffstage: false), findsWidgets);
   });
 
   testWidgets('el más cerrado se puede tocar: es cómo se sabe qué falta', (
@@ -83,7 +88,7 @@ void main() {
         home: Scaffold(
           body: HabitBar(
             store: store,
-            theme: UiTheme(Palette.forMoment(13, 1.0)),
+            theme: UiTheme(Palette.forMoment(13)),
             onSelect: (_) {},
             onManage: () {},
             onAdd: () => tocado++,

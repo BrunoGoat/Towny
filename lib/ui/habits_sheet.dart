@@ -6,24 +6,27 @@ import 'package:flutter/material.dart';
 import '../data/character.dart';
 import '../data/symbols.dart';
 import '../fx/sensory.dart';
+import '../l10n/lang.dart';
+import '../model/cadence.dart';
 import '../model/habit.dart';
+import '../model/pledge.dart';
 import '../model/store.dart';
+import 'cadence_sheet.dart';
 import 'habit_sigil.dart';
+import 'plan_picker.dart';
 import 'rest_sheet.dart';
 import 'style.dart';
 
-/// Making a habit, and everything you can change about one afterwards.
+/// Todo lo que se puede cambiar de un hábito.
+///
+/// Fundar uno nuevo no pasa por acá: tiene su propia pantalla, la de la
+/// primera vez con su bienvenida ([FirstRun] con [NextTown]), porque fundar
+/// un pueblo no es rellenar un formulario.
 class HabitsSheet extends StatefulWidget {
-  const HabitsSheet({
-    super.key,
-    required this.store,
-    required this.theme,
-    this.startNew = false,
-  });
+  const HabitsSheet({super.key, required this.store, required this.theme});
 
   final Store store;
   final UiTheme theme;
-  final bool startNew;
 
   @override
   State<HabitsSheet> createState() => _HabitsSheetState();
@@ -42,17 +45,34 @@ class _HabitsSheetState extends State<HabitsSheet> {
   late final TextEditingController _name;
 
   /// Para qué es esto, y qué es lo más chico que cuenta. Las dos opcionales.
-  late final TextEditingController _why;
+  late final TextEditingController _whyText;
   late final TextEditingController _floor;
+
+  /// En quién te convierte, y el plan: a qué hora y en qué sitio. También
+  /// opcionales, y también editables para siempre — un plan que ya no es el
+  /// tuyo se cambia acá, que es lo que el tablón manda hacer cuando ve que la
+  /// hora escrita no es la hora a la que aparecés.
+  late final TextEditingController _identity;
+  late final TextEditingController _spot;
+  int? _hour;
+
+  /// El plan de «cuando pase esto, voy a hacer aquello», si el consejero ya
+  /// lo ayudó a escribir.
+  late final TextEditingController _planIf;
+  late final TextEditingController _planThen;
   late String _symbol;
-  late int _place;
-  bool _creating = false;
 
   /// The marks are only worth the room when somebody is actually choosing
   /// one. Until then this sheet is a name and a mark.
   bool _picking = false;
 
-  /// Sixty-six marks is four screenfuls of grid on a phone, and a sheet that
+  /// Si el reloj del plan está abierto. Cerrado, el plan es su frase; abierto,
+  /// se le puede cambiar la hora y el sitio. Empieza cerrado siempre: se abre
+  /// la hoja a cambiar el nombre o a pausar el pueblo muchas más veces que a
+  /// mover la hora.
+  bool _tuning = false;
+
+  /// The whole catalogue of marks is four screenfuls of grid on a phone, and a sheet that
   /// tall pushes its own name field off the top. Three rows that slide
   /// sideways instead: the common ones are already in front of you, and the
   /// rest are a drag away rather than a scroll through everything.
@@ -66,23 +86,29 @@ class _HabitsSheetState extends State<HabitsSheet> {
   @override
   void initState() {
     super.initState();
-    _creating = widget.startNew && widget.store.canAddHabit;
     final h = widget.store.habit;
-    _name = TextEditingController(text: _creating ? '' : h.name);
-    _why = TextEditingController(text: _creating ? '' : (h.why ?? ''));
-    _floor = TextEditingController(text: _creating ? '' : (h.floor ?? ''));
-    _symbol = _creating ? habitSymbols.first : h.symbol;
-    _place = _creating
-        ? TownCharacter.forSlot(widget.store.habits.length).order
-        : h.character;
+    _name = TextEditingController(text: h.name);
+    _whyText = TextEditingController(text: h.why ?? '');
+    _floor = TextEditingController(text: h.floor ?? '');
+    // Sin el «alguien» del principio, que va fijo delante del campo.
+    _identity = TextEditingController(text: identityTail(h.identity));
+    _spot = TextEditingController(text: h.vowPlace ?? '');
+    _planIf = TextEditingController(text: h.planIf ?? '');
+    _planThen = TextEditingController(text: h.planThen ?? '');
+    _hour = h.vowHour;
+    _symbol = h.symbol;
     _picking = false;
   }
 
   @override
   void dispose() {
     _name.dispose();
-    _why.dispose();
+    _whyText.dispose();
     _floor.dispose();
+    _identity.dispose();
+    _spot.dispose();
+    _planIf.dispose();
+    _planThen.dispose();
     _reel.dispose();
     super.dispose();
   }
@@ -100,7 +126,7 @@ class _HabitsSheetState extends State<HabitsSheet> {
   }
 
   /// The whole catalogue, three rows tall, read down and then across.
-  Widget _reelOfMarks(UiTheme t) {
+  Widget _reelOfMarks(UiTheme t, SheetInk velo) {
     final columns = (habitSymbols.length + _rows - 1) ~/ _rows;
     return SizedBox(
       height: _rows * _tile + (_rows - 1) * _gap,
@@ -117,7 +143,7 @@ class _HabitsSheetState extends State<HabitsSheet> {
               for (var row = 0; row < _rows; row++)
                 Padding(
                   padding: EdgeInsets.only(top: row == 0 ? 0 : _gap),
-                  child: _markTile(t, column * _rows + row),
+                  child: _markTile(t, velo, column * _rows + row),
                 ),
             ],
           ),
@@ -128,7 +154,7 @@ class _HabitsSheetState extends State<HabitsSheet> {
 
   /// One square of the reel, or an empty square where the list runs out — so
   /// the last column is the same width as every other one.
-  Widget _markTile(UiTheme t, int at) {
+  Widget _markTile(UiTheme t, SheetInk velo, int at) {
     if (at >= habitSymbols.length) {
       return const SizedBox(width: _tile, height: _tile);
     }
@@ -150,12 +176,26 @@ class _HabitsSheetState extends State<HabitsSheet> {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
-          color: chosen ? t.accent.withValues(alpha: 0.20) : Colors.transparent,
-          border: Border.all(color: chosen ? t.accent : t.stroke),
+          // Un plato de vidrio espesado debajo de cada marca.
+          //
+          // Es lo mismo que el `aliento` hace detrás de las letras, y hacía
+          // falta por lo mismo: la hoja es un vidrio casi transparente, y una
+          // marca dibujada encima cae sobre una fuente o medio tejado. Sin el
+          // plato, lo que se veía era el pueblo a través del icono.
+          color: chosen
+              ? t.accent.withValues(alpha: 0.20)
+              : velo.tinte.withValues(alpha: 0.42),
+          border: Border.all(
+            color: chosen ? t.accent : velo.cuerpo.withValues(alpha: 0.20),
+          ),
         ),
         child: HabitSigil(
           symbol: mark,
-          color: chosen ? t.accent : t.fg.withValues(alpha: 0.62),
+          // **La tinta del velo, no la del tema.** Era el fallo entero: de día
+          // el vidrio es ahumado y la letra va crema, pero las marcas iban en
+          // `t.fg`, que a esa hora es marrón oscuro. El texto de al lado se
+          // leía y los iconos desaparecían, y era el mismo icono.
+          color: chosen ? t.accent : velo.cuerpo.withValues(alpha: 0.82),
           size: 21,
         ),
       ),
@@ -165,44 +205,41 @@ class _HabitsSheetState extends State<HabitsSheet> {
   /// Editing writes as you go, so there is no button to press and nothing to
   /// lose by closing the sheet. A save button on a screen with two fields is a
   /// button asking you to confirm that you meant the thing you just did.
-  ///
-  /// Founding is the other case and keeps its button: a town is a decision,
-  /// and the region it is founded with can never be changed afterwards.
   void _keep() {
-    if (_creating) return;
     final store = widget.store;
     store.renameHabit(store.active, name: _name.text, symbol: _symbol);
-    store.describeHabit(store.active, why: _why.text, floor: _floor.text);
-  }
-
-  void _found() {
-    Sensory.instance.tick();
-    widget.store.addHabit(
-      _name.text,
-      _symbol,
-      character: _place,
-      why: _why.text,
-      floor: _floor.text,
+    store.describeHabit(store.active, why: _whyText.text, floor: _floor.text);
+    store.pledgeHabit(
+      store.active,
+      hour: _hour,
+      // Quitar la hora es tocar la que estaba puesta, así que hay que decirlo:
+      // en nulo, `pledgeHabit` entiende «no la toques».
+      clearHour: _hour == null,
+      place: _spot.text,
+      // Vacío borra; nulo sería «no la toques».
+      identity: identityWhole(_identity.text) ?? '',
     );
-    Navigator.of(context).pop();
+    if (_hasIfPlan) {
+      store.planHabit(store.habit, when: _planIf.text, then: _planThen.text);
+    }
   }
 
   // ---------------------------------------------------------------- piezas
 
-  /// La marca del hábito, que es además la puerta a las otras sesenta y seis.
+  /// La marca del hábito, que es además la puerta a todas las demás.
   ///
   /// Va desnuda —sin recuadro— y flotando sobre el pueblo, así que lleva detrás
   /// un halo redondo del color de la hoja: sin él, una marca clara sobre un
   /// tejado claro deja de verse, y lo que está sobre el pueblo tiene que leerse
   /// sobre cualquier cosa que haya debajo.
   ///
-  /// Y un lápiz en la esquina, porque una marca que abre sesenta y seis marcas
-  /// no parece una cosa que se pueda apretar si no lo dice.
+  /// Y un lápiz en la esquina, porque una marca que abre todas las demás no
+  /// parece una cosa que se pueda apretar si no lo dice.
   /// Lo que mide la marca. Mediano y fijo: se probaron cinco tamaños, de
   /// cuarenta y seis a ciento ocho, y el que quedó es éste.
   static const double _mark = 74.0;
 
-  Widget _sigil(UiTheme t, _Veil velo, double size) {
+  Widget _sigil(UiTheme t, SheetInk velo, double size) {
     // El lápiz crece con la marca hasta cierto punto y ahí se para: es un aviso
     // de que la cosa se puede tocar, y un aviso del tamaño de un pulgar deja de
     // ser un aviso para ser un botón encima de la marca.
@@ -276,9 +313,14 @@ class _HabitsSheetState extends State<HabitsSheet> {
   }
 
   /// Dónde se escribe el nombre: centrado y sin caja ninguna.
-  Widget _field(UiTheme t, _Veil velo, double size) => TextField(
+  Widget _field(UiTheme t, SheetInk velo, double size) => TextField(
     controller: _name,
-    onChanged: (_) => _keep(),
+    // Repinta porque el nombre va dentro de la frase del plan: «voy a leer a
+    // las 22» cambia con cada letra del nombre.
+    onChanged: (_) {
+      setState(() {});
+      _keep();
+    },
     textAlign: TextAlign.center,
     style: t.body.copyWith(
       fontSize: size,
@@ -290,7 +332,7 @@ class _HabitsSheetState extends State<HabitsSheet> {
     textCapitalization: TextCapitalization.sentences,
     maxLength: 24,
     decoration: InputDecoration(
-      hintText: 'Leer, correr, no fumar…',
+      hintText: tr('Leer, correr, no fumar…', 'Reading, running, yoga…'),
       hintStyle: t.bodySoft.copyWith(
         fontSize: size * 0.82,
         color: velo.suave,
@@ -305,130 +347,553 @@ class _HabitsSheetState extends State<HabitsSheet> {
 
   /// Qué clase de sitio es este pueblo: la comarca entre dos filetes, y su
   /// línea debajo.
-  Widget _region(UiTheme t, _Veil velo, TownCharacter ch) => Column(
+  Widget _region(UiTheme t, SheetInk velo, TownCharacter ch) => Column(
     key: ValueKey(ch.region),
     crossAxisAlignment: CrossAxisAlignment.center,
     children: [
-      Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _hair(velo, 26),
-          const SizedBox(width: 10),
-          HabitSigil(
-            symbol: ch.symbol,
-            color: t.accent.withValues(alpha: 0.85),
-            size: 17,
-          ),
-          const SizedBox(width: 8),
-          Text(
-            ch.region.toUpperCase(),
-            style: t.label.copyWith(
-              fontSize: 11,
-              color: t.accent,
-              letterSpacing: 2.4,
-              shadows: velo.aliento,
+      // Si en un teléfono angosto no entra con la fecha, se achica entera en
+      // vez de salirse.
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _hair(velo, 18),
+            const SizedBox(width: 10),
+            HabitSigil(
+              symbol: ch.symbol,
+              color: t.accent.withValues(alpha: 0.85),
+              size: 17,
             ),
-          ),
-          const SizedBox(width: 10),
-          _hair(velo, 26),
-        ],
-      ),
-      const SizedBox(height: 8),
-      Text(
-        ch.blurb,
-        textAlign: TextAlign.center,
-        style: t.bodySoft.copyWith(color: velo.suave, shadows: velo.aliento),
+            const SizedBox(width: 8),
+            Text(
+              ch.region.toUpperCase(),
+              style: t.label.copyWith(
+                fontSize: 11,
+                color: t.accent,
+                letterSpacing: 2.4,
+                shadows: velo.aliento,
+              ),
+            ),
+            // Y desde cuándo, al lado: una banderita —la que se clava al fundar
+            // un sitio— y la fecha, sin palabras.
+            const SizedBox(width: 12),
+            Icon(
+              Icons.flag_outlined,
+              size: 13,
+              color: velo.cuerpo.withValues(alpha: 0.62),
+            ),
+            const SizedBox(width: 3),
+            Text(
+              _fecha(widget.store.habit.createdAt),
+              style: t.bodySoft.copyWith(
+                fontSize: 11.5,
+                color: velo.cuerpo.withValues(alpha: 0.62),
+                shadows: velo.aliento,
+              ),
+            ),
+            const SizedBox(width: 10),
+            _hair(velo, 18),
+          ],
+        ),
       ),
     ],
   );
 
+  /// «27/10/2026»; en inglés, mes y día al revés.
+  static String _fecha(DateTime d) => inEnglish
+      ? '${d.month}/${d.day}/${d.year}'
+      : '${d.day}/${d.month}/${d.year}';
+
   /// Un filete de pelo. Es la única raya que dibuja esta hoja, y de ella salen
   /// todas sus separaciones.
-  Widget _hair(_Veil velo, [double? ancho]) => Container(
+  Widget _hair(SheetInk velo, [double? ancho]) => Container(
     width: ancho,
     height: 1,
     color: velo.cuerpo.withValues(alpha: 0.16),
   );
 
-  /// Las dos líneas que sólo se leen el día malo.
+  /// Los renglones del plan: cada cuánto, y a qué hora y en qué sitio.
+  List<Widget> _planBits(UiTheme t, SheetInk velo, {bool start = false}) {
+    final store = widget.store;
+    final h = store.habit;
+    final nombre = _name.text.trim().isEmpty ? h.name : _name.text;
+    final frase = vowLine(nombre, _hour, _spot.text);
+    final dicho = h.perWeek;
+    return [
+      // Cada cuánto va: una línea, y tocarla abre la misma hoja con la que lo
+      // preguntó el pueblo la primera semana. Siempre, aunque no se haya dicho
+      // todavía: así se puede decir o cambiar cuando uno quiera, sin esperar
+      // a que lo pregunte el pueblo.
+      if (_hasCadence)
+        _tapLine(
+          t,
+          velo,
+          dicho != null
+              ? cadenceSaid(dicho)
+              : tr('elegir cada cuánto', 'choose how often'),
+          t.accent,
+          () {
+            Sensory.instance.tick();
+            showModalBottomSheet<void>(
+              context: context,
+              isScrollControlled: true,
+              backgroundColor: Colors.transparent,
+              builder: (_) => CadenceSheet(
+                habit: h,
+                theme: t,
+                first: false,
+                onPick: (n) {
+                  store.setCadence(h, n);
+                  if (mounted) setState(() {});
+                },
+              ),
+            );
+          },
+          start: start,
+        ),
+      if (_hasPlan && frase != null)
+        // Abierto el reloj, la frase deja de llevar lápiz: el lápiz dice «esto
+        // se puede tocar», y lo que hay debajo ya lo está diciendo.
+        _tapLine(
+          t,
+          velo,
+          frase,
+          t.accent,
+          () {
+            Sensory.instance.tick();
+            setState(() => _tuning = !_tuning);
+          },
+          pencil: !_tuning,
+          start: start,
+        ),
+    ];
+  }
+
+  /// El reloj y el sitio del plan, plegados debajo de la frase. Van aparte de
+  /// la ficha porque no caben en su columna: el reloj necesita el ancho
+  /// entero de la hoja.
+  Widget _planTuner(UiTheme t, SheetInk velo) {
+    final h = widget.store.habit;
+    final nombre = _name.text.trim().isEmpty ? h.name : _name.text;
+    final frase = vowLine(nombre, _hour, _spot.text);
+    return Column(
+      children: [
+        if (_hasPlan)
+          AnimatedSize(
+            duration: const Duration(milliseconds: 190),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: _tuning || frase == null
+                ? Column(
+                    children: [
+                      const SizedBox(height: 6),
+                      HourReel(
+                        hour: _hour,
+                        onPick: (h) => setState(() {
+                          // Volver a tocar la hora elegida la quita. Es la
+                          // única manera de deshacer un plan con hora sin
+                          // borrar el sitio, y es el gesto que uno hace solo:
+                          // se toca lo que está encendido para apagarlo.
+                          _hour = _hour == h ? null : h;
+                          _keep();
+                        }),
+                        ink: velo.cuerpo.withValues(alpha: 0.82),
+                        accent: t.accent,
+                        plate: velo.tinte.withValues(alpha: 0.42),
+                        edge: velo.cuerpo.withValues(alpha: 0.20),
+                        shadows: velo.aliento,
+                      ),
+                      const SizedBox(height: 4),
+                      _softLine(
+                        t,
+                        velo,
+                        _spot,
+                        tr('EN QUÉ SITIO', 'WHERE'),
+                        tr('en la cama', 'in bed'),
+                      ),
+                    ],
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+      ],
+    );
+  }
+
+  /// Un renglón que se toca: el texto centrado y, detrás de la última palabra,
+  /// el mismo lápiz flojo que lleva la marca de la cabecera.
   ///
-  /// Van juntas y debajo del nombre porque son la misma pregunta hecha por los
-  /// dos lados: para qué querés esto, y qué es lo más chico que sigue
-  /// contando. La primera es lo que se olvida cuando se acaba el entusiasmo;
-  /// la segunda es lo que decide si un día flojo termina en cero o en algo.
+  /// Hace falta por lo mismo que hacía falta allí. Un renglón de texto centrado
+  /// en medio de una hoja de lectura no parece un botón, y éstos lo son: uno
+  /// abre la hoja de la frecuencia y el otro despliega el reloj. Dentro del
+  /// mismo texto y no al lado, para que al partirse en dos líneas el lápiz
+  /// quede donde acaba la frase y no flotando a la derecha de un hueco.
+  Widget _tapLine(
+    UiTheme t,
+    SheetInk velo,
+    String texto,
+    Color color,
+    VoidCallback onTap, {
+    bool pencil = true,
+    bool start = false,
+  }) {
+    final estilo = t.bodySoft.copyWith(
+      fontSize: 13,
+      height: 1.35,
+      color: color,
+      shadows: velo.aliento,
+    );
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Text.rich(
+          TextSpan(
+            text: texto,
+            style: estilo,
+            children: pencil
+                ? [
+                    const TextSpan(text: ' '),
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: Icon(
+                        Icons.edit,
+                        size: 11,
+                        color: color.withValues(alpha: 0.6),
+                      ),
+                    ),
+                  ]
+                : null,
+          ),
+          textAlign: start ? TextAlign.start : TextAlign.center,
+        ),
+      ),
+    );
+  }
+
+  /// Las líneas escritas a mano: para qué, en quién te convierte, y —sólo
+  /// editando— lo mínimo que cuenta.
   ///
-  /// Las dos opcionales y las dos en letra floja: quien viene a fundar un
-  /// pueblo y ponerse a ello no tiene que rellenar un formulario, y un campo
-  /// vacío acá no le quita nada a nadie. No se enseñan en ningún día bueno —
-  /// salen en el susurro de vuelta y en la hoja que pregunta si seguimos.
-  Widget _theTwoLines(UiTheme t, _Veil velo) => Column(
-    children: [
-      _softLine(
-        t,
-        velo,
-        _why,
-        'PARA QUÉ',
-        'para tener más energía durante el día',
-      ),
-      const SizedBox(height: 8),
-      _softLine(
-        t,
-        velo,
-        _floor,
-        'LO MÍNIMO QUE CUENTA',
-        'abrir el libro y leer una página',
-      ),
-    ],
+  /// Al fundar son dos, las mismas dos que pregunta la primera vez que se abre
+  /// la app: las que hablan de lo que querés y no de cómo vas a hacerlo. Lo
+  /// mínimo que cuenta es una herramienta para el día malo, y el día que se
+  /// funda un pueblo no es uno; queda acá para quien lo busque, y la hoja que
+  /// pregunta si seguimos manda aquí cuando hace falta.
+  ///
+  /// Todas opcionales y en letra floja: quien viene a fundar un pueblo no tiene
+  /// que rellenar un formulario, y un campo vacío no le quita nada a nadie.
+  Widget _theLines(UiTheme t, SheetInk velo) => _card(t, velo);
+
+  Widget _why(
+    UiTheme t,
+    SheetInk velo, {
+    bool start = false,
+    bool label = true,
+    TextStyle? style,
+  }) => _softLine(
+    t,
+    velo,
+    _whyText,
+    tr('PARA QUÉ', 'WHY'),
+    tr(
+      'para tener más energía durante el día',
+      'to have more energy during the day',
+    ),
+    start: start,
+    showLabel: label,
+    style: style,
   );
+
+  Widget _who(
+    UiTheme t,
+    SheetInk velo, {
+    bool start = false,
+    bool label = true,
+  }) => _softLine(
+    t,
+    velo,
+    _identity,
+    tr('EN QUIÉN TE CONVIERTE', 'WHO IT MAKES YOU'),
+    tr('que lee todos los días', 'who reads every day'),
+    prefix: identityPrefix,
+    start: start,
+    showLabel: label,
+  );
+
+  Widget _least(
+    UiTheme t,
+    SheetInk velo, {
+    bool start = false,
+    bool label = true,
+  }) => _softLine(
+    t,
+    velo,
+    _floor,
+    tr('LO MÍNIMO QUE CUENTA', 'THE LEAST THAT COUNTS'),
+    tr('abrir el libro y leer una página', 'open the book and read a page'),
+    start: start,
+    showLabel: label,
+  );
+
+  bool get _planShown => _hasCadence || _hasPlan;
+
+  /// La ficha: el título a la izquierda y lo escrito a la derecha, renglón
+  /// por renglón, como una ficha de registro.
+  ///
+  /// Antes iba todo centrado y apilado —título, respuesta, título,
+  /// respuesta— y la hoja era el doble de alta con la mitad de cada renglón
+  /// vacío. Así cada cosa ocupa un renglón y se lee de un vistazo.
+  ///
+  /// El para qué va en el color de la marca: es la razón de todo el pueblo,
+  /// y la hoja tiene que decir eso antes que nada.
+  Widget _card(UiTheme t, SheetInk velo) {
+    // La columna de los títulos, más angosta en un teléfono chico: lo que
+    // importa es lo escrito, y con noventa píxeles fijos a la izquierda en una
+    // pantalla de trescientos veinte cada respuesta se partía en cuatro.
+    final ancho = MediaQuery.sizeOf(context).width;
+    final titulos = (ancho * 0.21).clamp(70.0, 92.0);
+    Widget fila(String label, Widget valor) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      // Título y respuesta centrados el uno con el otro: un título de dos
+      // renglones —EN QUIÉN TE CONVIERTE— con la respuesta arriba de todo
+      // dejaba la respuesta colgando de la primera mitad.
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: titulos,
+            child: Text(
+              label,
+              textAlign: TextAlign.right,
+              style: t.label.copyWith(
+                fontSize: 9,
+                height: 1.5,
+                letterSpacing: 1.4,
+                color: velo.suave,
+                shadows: velo.aliento,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: valor),
+        ],
+      ),
+    );
+    final cadencia = _hasCadence;
+    final todo = _planBits(t, velo);
+    // El primero, en la ficha y alineado a la izquierda; la frase, centrada.
+    final plan = [
+      if (todo.isNotEmpty) _planBits(t, velo, start: true).first,
+      if (cadencia && todo.length > 1) todo[1],
+    ];
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 360),
+      child: Column(
+        children: [
+          fila(
+            tr('PARA QUÉ', 'WHY'),
+            _why(
+              t,
+              velo,
+              start: true,
+              label: false,
+              // En la letra de los demás renglones y en el color de la
+              // marca, como el «alguien» de abajo. Iba en letra de libro,
+              // cursiva y más grande, y desentonaba con el resto de la ficha.
+              style: t.bodySoft.copyWith(
+                fontSize: 13.5,
+                height: 1.35,
+                fontWeight: FontWeight.w500,
+                color: t.accent,
+                shadows: velo.aliento,
+              ),
+            ),
+          ),
+          fila(
+            tr('EN QUIÉN TE CONVIERTE', 'WHO IT MAKES YOU'),
+            _who(t, velo, start: true, label: false),
+          ),
+          if (_hasIfPlan) ...[
+            fila(
+              tr('CUANDO', 'WHEN'),
+              _softLine(
+                t,
+                velo,
+                _planIf,
+                '',
+                tr('termine de cenar', 'I finish dinner'),
+                start: true,
+                showLabel: false,
+              ),
+            ),
+            fila(
+              tr('VOY A', 'I WILL'),
+              _softLine(
+                t,
+                velo,
+                _planThen,
+                '',
+                tr('leer una página', 'read one page'),
+                start: true,
+                showLabel: false,
+              ),
+            ),
+          ],
+          if (plan.isNotEmpty) fila(tr('EL PLAN', 'THE PLAN'), plan.first),
+          if (_hasFloor)
+            fila(
+              tr('LO MÍNIMO QUE CUENTA', 'THE LEAST THAT COUNTS'),
+              _least(t, velo, start: true, label: false),
+            ),
+          // La frase de hora y sitio, si hay también cada cuánto, va debajo de
+          // la ficha y a lo ancho: es una frase entera, y en la columna de la
+          // derecha de un teléfono chico se partía en cuatro renglones.
+          if (plan.length > 1) plan[1],
+          if (_planShown) _planTuner(t, velo),
+        ],
+      ),
+    );
+  }
+
+  /// Si el plan tiene algo que enseñar: sólo lo que ya se escribió, desde el
+  /// tablón o antes de que dejara de preguntarse al fundar.
+  ///
+  /// Un reloj vacío esperando una hora es una tarea, y se sacó de la fundación
+  /// justamente por eso. Lo propone el tablón cuando ya sabe a qué hora
+  /// aparecés; acá sólo se cambia lo que ya existe. Se decide al abrir la
+  /// hoja, no con cada letra: borrar el sitio no tiene que hacer desaparecer
+  /// el campo en el que se está escribiendo.
+  late final bool _hasPlan =
+      widget.store.habit.vowHour != null || widget.store.habit.vowPlace != null;
+
+  /// El plan de «cuando… voy a…», igual: sólo si ya se escribió, que lo
+  /// propone el consejero el día que hace falta.
+  late final bool _hasIfPlan =
+      widget.store.habit.planIf != null || widget.store.habit.planThen != null;
+
+  /// Lo mínimo que cuenta, igual que el plan: sólo si ya se escribió. Un
+  /// renglón vacío más en la hoja es un formulario más largo, y esto lo
+  /// propone la hoja que pregunta si seguimos el día que hace falta.
+  late final bool _hasFloor = widget.store.habit.floor?.isNotEmpty ?? false;
+
+  /// La frecuencia, siempre: se puede decir o cambiar desde acá cuando uno
+  /// quiera. Antes sólo salía si ya se había dicho, y quien quería cambiarla
+  /// antes de que el pueblo la preguntara no tenía dónde.
+  final bool _hasCadence = true;
 
   Widget _softLine(
     UiTheme t,
-    _Veil velo,
+    SheetInk velo,
     TextEditingController c,
     String label,
-    String hint,
-  ) => Column(
-    children: [
-      Text(
-        label,
-        style: t.label.copyWith(
-          fontSize: 9,
-          letterSpacing: 1.8,
-          color: velo.suave,
-          shadows: velo.aliento,
-        ),
-      ),
-      const SizedBox(height: 3),
-      TextField(
-        controller: c,
-        onChanged: (_) => _keep(),
-        textAlign: TextAlign.center,
-        textCapitalization: TextCapitalization.none,
-        maxLength: 70,
-        maxLines: 2,
-        minLines: 1,
-        style: t.bodySoft.copyWith(
-          fontSize: 13,
+    String hint, {
+    String? prefix,
+    bool start = false,
+    bool showLabel = true,
+    TextStyle? style,
+  }) {
+    // Lo escrito, en la tinta clara del velo: es lo que dijiste vos, y en
+    // gris se leía como una pista más. La pista sí va apagada.
+    final letra =
+        style ??
+        t.bodySoft.copyWith(
+          fontSize: 13.5,
           height: 1.35,
-          color: velo.suave,
+          fontWeight: FontWeight.w500,
+          color: velo.cuerpo,
           shadows: velo.aliento,
-        ),
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle: t.bodySoft.copyWith(
-            fontSize: 13,
-            height: 1.35,
-            color: velo.cuerpo.withValues(alpha: 0.34),
-            shadows: velo.aliento,
-          ),
-          counterText: '',
-          isDense: true,
-          contentPadding: EdgeInsets.zero,
-          border: InputBorder.none,
-        ),
+        );
+    TextField campoDe(int renglones) => TextField(
+      controller: c,
+      // Se repinta además de guardarse: la frase del plan se va escribiendo
+      // debajo mientras se escribe el sitio, y sin esto no se movería hasta
+      // el siguiente toque en cualquier otra cosa.
+      onChanged: (_) {
+        setState(() {});
+        _keep();
+      },
+      textAlign: prefix == null && !start ? TextAlign.center : TextAlign.start,
+      textCapitalization: TextCapitalization.none,
+      maxLength: 70,
+      maxLines: renglones,
+      minLines: 1,
+      style: letra,
+      decoration: InputDecoration(
+        // Sólo con el campo vacío: aunque no se vea, la pista cuenta para el
+        // alto del campo, y una pista de dos renglones dejaba un hueco debajo
+        // de una respuesta de uno.
+        hintText: c.text.isEmpty ? hint : null,
+        hintStyle: letra.copyWith(color: velo.cuerpo.withValues(alpha: 0.34)),
+        counterText: '',
+        isDense: true,
+        contentPadding: EdgeInsets.zero,
+        border: InputBorder.none,
       ),
-    ],
-  );
+    );
+    return Column(
+      crossAxisAlignment: start
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
+      children: [
+        if (showLabel) ...[
+          Text(
+            label,
+            style: t.label.copyWith(
+              fontSize: 9,
+              letterSpacing: 1.8,
+              color: velo.suave,
+              shadows: velo.aliento,
+            ),
+          ),
+          const SizedBox(height: 3),
+        ],
+        if (prefix == null)
+          campoDe(3)
+        else
+          // Una palabra fija delante, que no se borra: la frase empieza ahí y
+          // lo que se escribe es el resto. Las dos cosas juntas y centradas,
+          // como cada renglón de esta hoja: el campo mide lo que mide lo
+          // escrito, y no el ancho entero, que dejaba el «alguien» pegado a la
+          // izquierda.
+          LayoutBuilder(
+            builder: (context, box) {
+              final delante = letra.copyWith(color: t.accent);
+              double ancho(String x, TextStyle st) => (TextPainter(
+                text: TextSpan(text: x, style: st),
+                textDirection: TextDirection.ltr,
+                textScaler: MediaQuery.textScalerOf(context),
+              )..layout()).width;
+              final palabra = ancho(prefix, delante) + 4;
+              // Lo que mide lo escrito, o la pista si no hay nada, más el
+              // cursor; y nunca más que lo que queda al lado de la palabra.
+              final escrito = c.text.isEmpty
+                  ? ancho(hint, letra)
+                  : ancho(c.text, letra);
+              final cabe = math.max(40.0, box.maxWidth - palabra - 8);
+              // Un renglón mientras quepa: con dos permitidos el campo
+              // reservaba el segundo aunque estuviera vacío, y quedaba un
+              // hueco debajo que no tenía ningún otro renglón de la hoja.
+              final enUno = escrito + 14 <= cabe;
+              return Row(
+                mainAxisAlignment: start
+                    ? MainAxisAlignment.start
+                    : MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(prefix, style: delante),
+                  const SizedBox(width: 4),
+                  SizedBox(
+                    width: math.min(escrito + 14, cabe),
+                    child: campoDe(enUno ? 1 : 3),
+                  ),
+                ],
+              );
+            },
+          ),
+      ],
+    );
+  }
 
   /// Las dos salidas de un hábito que no está yendo, una al lado de la otra.
   ///
@@ -443,7 +908,7 @@ class _HabitsSheetState extends State<HabitsSheet> {
   /// viaje el martes que viene. Que la única manera de pausar fuera desaparecer
   /// cuatro días y esperar a que la app preguntara sería pedirle a la gente que
   /// falle primero para poder decir que no va a poder.
-  Widget _exits(UiTheme t, _Veil velo) {
+  Widget _exits(UiTheme t, SheetInk velo) {
     final h = widget.store.habit;
     final duerme = h.resting;
     // El rojo de aviso, en la versión que se lee sobre este velo: el oscuro se
@@ -456,7 +921,9 @@ class _HabitsSheetState extends State<HabitsSheet> {
           child: TextButton(
             onPressed: duerme ? () => _wake(h) : () => _sleep(t, h),
             child: Text(
-              duerme ? 'Despertar el pueblo' : 'Pausar este pueblo',
+              duerme
+                  ? tr('Despertar el pueblo', 'Wake the town')
+                  : tr('Pausar este pueblo', 'Pause this town'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: t.bodySoft.copyWith(
@@ -472,7 +939,7 @@ class _HabitsSheetState extends State<HabitsSheet> {
             onPressed: () => _confirmRemove(context),
             style: TextButton.styleFrom(foregroundColor: rojo),
             child: Text(
-              'Eliminar este hábito',
+              tr('Eliminar este hábito', 'Delete this habit'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: t.bodySoft.copyWith(
@@ -510,107 +977,23 @@ class _HabitsSheetState extends State<HabitsSheet> {
     });
   }
 
-  /// Las seis comarcas, para elegir una al fundar.
-  Widget _regionPicker(UiTheme t) => Row(
-    children: [
-      for (final c in TownCharacter.all)
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () {
-                Sensory.instance.tick();
-                setState(() => _place = c.order);
-              },
-              child: Container(
-                height: 46,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  color: c.order == _place
-                      ? t.accent.withValues(alpha: 0.18)
-                      : Colors.transparent,
-                  border: Border.all(
-                    color: c.order == _place ? t.accent : t.stroke,
-                  ),
-                ),
-                child: HabitSigil(
-                  symbol: c.symbol,
-                  color: c.order == _place
-                      ? t.accent
-                      : t.fg.withValues(alpha: 0.55),
-                  size: 22,
-                ),
-              ),
-            ),
-          ),
-        ),
-    ],
-  );
-
   /// El carrete de marcas, que se abre debajo del nombre.
-  Widget _reelSlot(UiTheme t) => AnimatedSize(
+  Widget _reelSlot(UiTheme t, SheetInk velo) => AnimatedSize(
     duration: const Duration(milliseconds: 190),
     curve: Curves.easeOutCubic,
     alignment: Alignment.topCenter,
     child: _picking
         ? Padding(
             padding: const EdgeInsets.only(top: 16),
-            child: _reelOfMarks(t),
+            child: _reelOfMarks(t, velo),
           )
         : const SizedBox(width: double.infinity),
   );
 
-  Widget _foundButton(UiTheme t) => SizedBox(
-    width: double.infinity,
-    child: FilledButton(
-      onPressed: _found,
-      style: FilledButton.styleFrom(
-        backgroundColor: t.accent.withValues(alpha: 0.85),
-        foregroundColor: t.dark ? Colors.black : Colors.white,
-        padding: const EdgeInsets.symmetric(vertical: 15),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      ),
-      child: const Text('Fundar el pueblo'),
-    ),
-  );
-
-  /// De qué está hecho el velo: su color, lo sólido que es y cuánto desenfoca
-  /// lo que queda debajo.
-  ///
-  /// De noche es siempre el mismo —oscuro sobre oscuro, que es lo que
-  /// funciona— y lo único que se elige es cuánto tapa, con un deslizador. De
-  /// día se elige entre cinco, porque de día es donde se rompía: una crema casi
-  /// opaca sobre un prado verde no es aire espesándose, es un papel puesto
-  /// encima. Las cinco tiran de lo mismo: que el velo saque su color de la
-  /// escena en vez de traerlo de fuera, y que deje ver algo de lo que hay
-  /// debajo.
-  _Veil _veil(UiTheme t) {
-    final p = t.palette;
-    // De noche: oscuro sobre oscuro al noventa y cinco por ciento, que es el
-    // número al que se llegó probándolo con un deslizador.
-    if (t.dark) {
-      return _Veil(tinte: t.panelStrong, tapa: 0.95, bruma: 0, cuerpo: t.fg);
-    }
-    // Y de día, lo mismo. Se probaron quince maneras de hacerlo claro —crema,
-    // prado, cielo, escarcha, miel, musgo, pizarra, y ocho vidrios de distinta
-    // transparencia— y la que quedó fue ésta: vidrio **ahumado**. En un
-    // mediodía verde y brillante, oscurecer separa mejor que aclarar, que es
-    // justo lo que ya funcionaba a las once de la noche; y la hoja se ve igual
-    // a cualquier hora en vez de darse la vuelta a las siete de la tarde.
-    //
-    // La tinta va clara encima, y no blanca: crema con una gota del color del
-    // pueblo. El blanco de papel sobre esto es lo único que se sigue viendo de
-    // fuera.
-    return _Veil(
-      tinte: Color.lerp(p.ink, Colors.black, 0.30)!,
-      tapa: 0.72,
-      bruma: 18,
-      cuerpo: Color.lerp(const Color(0xFFF3EEE3), p.accent, 0.16)!,
-      oscuro: true,
-    );
-  }
+  /// El velo de esta hoja. La receta vive en [SheetInk] desde que la tarjeta
+  /// del final de la cinemática pasó a usar la misma: una hoja ahumada con
+  /// letra crema y una tarjeta de papel blanco en la misma app son dos apps.
+  SheetInk _veil(UiTheme t) => SheetInk.of(t);
 
   /// Envuelve algo en un desenfoque de lo que tenga detrás, o no lo envuelve.
   ///
@@ -646,7 +1029,7 @@ class _HabitsSheetState extends State<HabitsSheet> {
   Widget build(BuildContext context) {
     final t = widget.theme;
     final store = widget.store;
-    final ch = _creating ? TownCharacter.byOrder(_place) : store.habit.place;
+    final ch = store.habit.place;
     final bottom = MediaQuery.of(context).viewInsets.bottom;
     final velo = _veil(t);
 
@@ -665,7 +1048,18 @@ class _HabitsSheetState extends State<HabitsSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _sigil(t, velo, _mark),
+            // A los lados de la marca no hay hoja: se ve el pueblo, y tocar
+            // ahí es tocar fuera, como más arriba. Sin esto ese aire era de
+            // la hoja —la franja entera a lo ancho— y el toque se perdía. La
+            // marca sigue abriendo su carrete: el toque más hondo gana.
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => Navigator.of(context).maybePop(),
+              child: SizedBox(
+                width: double.infinity,
+                child: Center(child: _sigil(t, velo, _mark)),
+              ),
+            ),
             // El velo, y por detrás el desenfoque de lo que haya debajo.
             _blurred(
               velo.bruma,
@@ -692,64 +1086,24 @@ class _HabitsSheetState extends State<HabitsSheet> {
                     // pegado a su canto: se le deja el aire en el que el velo
                     // acaba de cuajar.
                     const SizedBox(height: _mark * 0.20),
-                    if (_creating) ...[
-                      Text(
-                        'UN HÁBITO NUEVO',
-                        style: t.label.copyWith(
-                          color: velo.suave,
-                          shadows: velo.aliento,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                    ],
                     _field(t, velo, 21),
                     const SizedBox(height: 10),
                     _hair(velo),
-                    _reelSlot(t),
+                    _reelSlot(t, velo),
                     const SizedBox(height: 14),
-                    _theTwoLines(t, velo),
-                    const SizedBox(height: 14),
-                    if (_creating) ...[
-                      Text(
-                        'QUÉ CLASE DE PUEBLO',
-                        style: t.label.copyWith(
-                          color: velo.suave,
-                          shadows: velo.aliento,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      _regionPicker(t),
-                      const SizedBox(height: 16),
-                    ],
+                    _theLines(t, velo),
+                    const SizedBox(height: 8),
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 180),
                       child: _region(t, velo, ch),
                     ),
-                    if (_creating) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        'Se elige una sola vez. Después no se puede cambiar sin '
-                        'mover piezas ya puestas, y eso no se hace.',
-                        textAlign: TextAlign.center,
-                        style: t.bodySoft.copyWith(
-                          fontSize: 11.5,
-                          height: 1.4,
-                          color: velo.suave,
-                          shadows: velo.aliento,
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      _foundButton(t),
-                    ],
-                    // Sólo al fundar hay botón. Editando se escribe según se
-                    // teclea, así que no hay nada que confirmar ni nada que
-                    // perder al cerrar.
-                    if (!_creating) ...[
-                      const SizedBox(height: 10),
-                      _hair(velo),
-                      const SizedBox(height: 2),
-                      _exits(t, velo),
-                    ],
+                    // Sin botón de guardar: se escribe según se teclea, así
+                    // que no hay nada que confirmar ni nada que perder al
+                    // cerrar.
+                    const SizedBox(height: 6),
+                    _hair(velo),
+                    const SizedBox(height: 2),
+                    _exits(t, velo),
                   ],
                 ),
               ),
@@ -771,11 +1125,19 @@ class _HabitsSheetState extends State<HabitsSheet> {
       builder: (dialog) => AlertDialog(
         backgroundColor: t.panelStrong,
         elevation: 0,
-        title: Text('¿Eliminar ${h.name}?', style: t.body),
+        title: Text(
+          tr('¿Eliminar ${h.name}?', 'Delete ${h.name}?'),
+          style: t.body,
+        ),
         content: Text(
-          'Se borra su pueblo entero: ${h.total} piezas. No hay vuelta atrás.'
-          '${onlyOne ? ' Como es el único, el valle vuelve a empezar en '
-                    'blanco.' : ''}',
+          tr(
+            'Se borra su pueblo entero: ${h.total} piezas. No hay vuelta '
+                'atrás.'
+                '${onlyOne ? ' Como es el único, el valle vuelve a empezar en blanco.' : ''}',
+            'Its whole town is deleted: ${h.total} pieces. There is no going '
+                'back.'
+                '${onlyOne ? " Since it's the only one, the valley starts again from blank." : ''}',
+          ),
           style: t.bodySoft,
         ),
         actions: [
@@ -790,7 +1152,7 @@ class _HabitsSheetState extends State<HabitsSheet> {
               Navigator.of(context).pop();
             },
             child: Text(
-              'Eliminar',
+              tr('Eliminar', 'Delete'),
               style: TextStyle(
                 color: _danger(t.dark),
                 fontWeight: FontWeight.w600,
@@ -809,42 +1171,3 @@ class _HabitsSheetState extends State<HabitsSheet> {
 /// vidrio ahumado pide letra clara y uno de escarcha la pide oscura, y
 /// elegirlas por separado es la manera de acabar con letra parda sobre un
 /// vidrio casi negro.
-class _Veil {
-  const _Veil({
-    required this.tinte,
-    required this.tapa,
-    required this.bruma,
-    required this.cuerpo,
-    this.oscuro = false,
-  });
-
-  /// De qué color está teñido el vidrio.
-  final Color tinte;
-
-  /// Y cuánto pinta: cero es un cristal limpio, uno es una pared.
-  final double tapa;
-
-  /// Cuánto desenfoca lo que queda debajo. En estos diez es lo que hace el
-  /// trabajo, más que la pintura.
-  final double bruma;
-
-  /// La tinta de todo lo que se escribe encima.
-  final Color cuerpo;
-
-  /// Si el vidrio oscurece el pueblo en vez de aclararlo. Cambia el rojo del
-  /// botón de borrar, que es lo único que no sale de [cuerpo].
-  final bool oscuro;
-
-  /// Lo mismo, apagado: para lo que acompaña y no es el nombre.
-  Color get suave => cuerpo.withValues(alpha: 0.66);
-
-  /// El aliento que va detrás de las letras: el propio color del velo, soplado
-  /// alrededor. El velo es casi transparente —es un vidrio, esa es la gracia—
-  /// así que el texto cae encima de la plaza y se pierde entre una fuente y
-  /// medio tejado. Esto espesa el velo **sólo donde hay letra**: no se lee como
-  /// una sombra, se lee como que ahí el cristal está un poco más empañado.
-  List<Shadow> get aliento => [
-    Shadow(color: tinte.withValues(alpha: 0.95), blurRadius: 10),
-    Shadow(color: tinte.withValues(alpha: 0.75), blurRadius: 22),
-  ];
-}

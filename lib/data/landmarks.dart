@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import '../engine/mason.dart';
+import '../l10n/en_landmarks.dart';
+import '../l10n/lang.dart';
 
 /// One landmark: a thing the town builds that marks an era rather than a week.
 ///
@@ -8,16 +10,30 @@ import '../engine/mason.dart';
 /// mason's vocabulary, which is why there can be a hundred of them instead of
 /// four — and why a new one is a dozen lines rather than a new renderer.
 class Landmark {
-  Landmark(this.id, this.name, this.cost, this.tier, this.blurb, this.build);
+  Landmark(
+    this.id,
+    this.nameEs,
+    this.cost,
+    this.tier,
+    this.blurbEs,
+    this.build, {
+    this.rigid = false,
+    this.scale = 1.0,
+  });
 
   /// Stable identity. Never reuse one: it is what a saved town remembers.
   final String id;
 
-  final String name;
+  /// El nombre en castellano. Se lee por [name], que elige el idioma.
+  final String nameEs;
 
   /// One line, said once, the day it is finished. A landmark arrives every two
-  /// or three weeks: it is worth having something to say about it.
-  final String blurb;
+  /// or three weeks: it is worth having something to say about it. En
+  /// castellano; se lee por [blurb].
+  final String blurbEs;
+
+  String get name => inEnglish ? landmarksEn[id]?.$1 ?? nameEs : nameEs;
+  String get blurb => inEnglish ? landmarksEn[id]?.$2 ?? blurbEs : blurbEs;
 
   /// How many achievements it takes to finish.
   final int cost;
@@ -27,6 +43,49 @@ class Landmark {
   final int tier;
 
   final void Function(Mason m) build;
+
+  /// Si esta obra se construye en sus propias proporciones y no en las de la
+  /// comarca.
+  ///
+  /// Casi todo lo que levanta un pueblo **tiene** que ser de ese pueblo: una
+  /// casa de la Sierra es alta y estrecha con el tejado en punta, y la de la
+  /// Costa es baja y ancha con el tejado casi plano. Eso es lo que hace que
+  /// dos hábitos no sean el mismo valle dos veces, y por eso el estirado vive
+  /// en el [Mason], en la única puerta por la que pasan todas las piezas.
+  ///
+  /// Pero hay obras que no son de nadie. Una cruz de término es una cruz: el
+  /// palo y los brazos guardan una proporción entre sí, y estirarla un quinto
+  /// a lo ancho y encogerla un décimo a lo alto no la hace «de la Costa», la
+  /// hace una cruz mal hecha. Lo mismo un arco, un patíbulo o las aspas de un
+  /// molino, que son una máquina y no una manera de vivir. Ésas se marcan
+  /// aquí y se levantan igual en los seis valles.
+  ///
+  /// La regla, para cuando haya que decidir una nueva: **¿es una manera de
+  /// construir, o es un objeto?** Si dentro vive o trabaja gente, es de la
+  /// comarca. Si es un monumento o una máquina, es suyo.
+  final bool rigid;
+
+  /// Cuánto se aprieta la receta al construirla de verdad.
+  ///
+  /// Las obras grandes están escritas a tamaño de plano —una catedral de once
+  /// de nave, un castillo de nueve de muralla— porque así se piensan y así se
+  /// leen escritas. Pero el solar que el pueblo le deja a un hito de su nivel
+  /// no da para tanto: los solares se reparten dejando libre el setenta y dos
+  /// por ciento de la suma de los dos sitios, así que una obra que ocupe todo
+  /// su sitio se mete en la casa de al lado.
+  ///
+  /// Y meterse en la casa de al lado no es sólo feo. Este rasterizador corta
+  /// la geometría donde dos cuerpos se cruzan, y dos edificios que se tocan
+  /// dejan de ser dos nudos para ser uno: medido, un pueblo de sesenta y
+  /// cinco edificios pasó de sesenta y cinco grupos a quince, y el coste de
+  /// cortar subió de siete mil novecientas caras a catorce mil. Cada pieza
+  /// nueva vuelve a cortarlos a todos.
+  ///
+  /// Así que se aprieta aquí, en una sola línea por obra, en vez de repasar
+  /// doscientos números a mano: uniforme —ancho y alto a la vez— para que
+  /// nada cambie de proporción. Lo empinado del tejado no entra, que ése es
+  /// de la comarca.
+  final double scale;
 
   /// How much room the town keeps clear around this landmark.
   ///
@@ -44,7 +103,15 @@ class Landmark {
   double? _reach;
 
   double _measure() {
-    final m = Mason(0, 0, 0x5EED, true);
+    final m = Mason(
+      0,
+      0,
+      0x5EED,
+      true,
+      spread: scale,
+      storey: scale,
+      size: scale,
+    );
     build(m);
     var r = 0.0;
     for (final s in m.finish(cost)) {
@@ -65,579 +132,734 @@ final List<Landmark> landmarks = [
   // The small works: a day's walk apart in a real village, a week apart here.
   Landmark(
     'pozo',
-    'Pozo del concejo',
+    'Pozo comunal',
     6,
     0,
-    'Ya no hay que bajar al río. Un pueblo empieza cuando tiene agua propia.',
+    'Agua limpia y cerca para todos. Alrededor del pozo nacen la plaza '
+        'y la vida del pueblo.',
     (m) {
-      m.plinth(1.2, 1.2, 0.22);
-      m.parapet(0.95, 0.95, 0.55);
-      m.post(0.14, 1.05, dx: -0.38, at: 0.77);
-      m.post(0.14, 1.05, dx: 0.38, at: 0.77);
-      m.beam(0.95, 0.18, 0.12, at: 1.82);
-      m.roof(1.25, 1.0, 0.34, at: 1.94);
-    },
-  ),
-
-  Landmark(
-    'fuente',
-    'Fuente de la plaza',
-    7,
-    0,
-    'Cuatro caños y una plaza alrededor. Aquí es donde la gente se para a hablar.',
-    (m) {
-      m.water(2.3, 2.3);
-      m.plinth(1.5, 1.5, 0.26);
-      m.parapet(1.15, 1.15, 0.34);
-      m.post(0.42, 0.8, at: 0.6);
-      m.dome(0.6, 0.6, 0.36, at: 1.4);
-      m.tree(0.95, 1.5, dx: 1.5, dz: 1.1);
-      m.tree(0.9, 1.35, dx: -1.4, dz: -1.2);
+      // Lo que dice «pozo» y no «caja con techo»:
+      // - el brocal redondo de piedra, con el agua oscura adentro;
+      // - el torno de madera con la soga y el balde grande colgando sobre la
+      //   boca;
+      // - el tejadito a dos aguas, alto, sobre los postes de madera, cada
+      //   uno asentado en su piedra redonda;
+      // - delante, el pilón con agua para los animales.
+      // Sobre el césped, sin plataforma. Es un objeto: mide lo mismo en
+      // todos los pueblos, como en la Ribera.
+      m.anchor(0, 0);
+      const boca = 0.62, alto = 1.8;
+      m.box(PieceKind.well, 1.15, 1.15, boca, at: 0, ridge: true, fixed: true);
+      m.box(
+        PieceKind.woodpost,
+        0.13,
+        0.13,
+        alto,
+        dx: -0.62,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.box(
+        PieceKind.woodpost,
+        0.13,
+        0.13,
+        alto,
+        dx: 0.62,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.box(
+        PieceKind.windlass,
+        1.11,
+        0.16,
+        alto - 0.08 - boca,
+        at: boca,
+        ridge: true,
+        fixed: true,
+      );
+      m.box(
+        PieceKind.roof,
+        1.55,
+        1.05,
+        0.55,
+        at: alto,
+        ridge: true,
+        fixed: true,
+      );
+      m.box(
+        PieceKind.well,
+        1.1,
+        0.45,
+        0.36,
+        dz: 1.15,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.unanchor();
     },
   ),
 
   Landmark(
     'cruz',
     'Cruz de término',
-    6,
+    5,
     0,
-    'Marca dónde termina el pueblo. Que haya que marcarlo ya dice bastante.',
+    'Marca el lugar donde empieza el hogar. Recibe a quien llega y '
+        'acompaña a quien parte.',
     (m) {
-      m.plinth(1.4, 1.4, 0.2);
-      m.plinth(1.0, 1.0, 0.2);
-      m.plinth(0.7, 0.7, 0.2);
-      m.post(0.24, 1.5, at: 0.6);
-      m.beam(0.8, 0.2, 0.18, at: 1.75);
-      m.post(0.2, 0.35, at: 2.1);
+      m.plinth(1.6, 1.6, 0.24);
+      m.plinth(1.15, 1.15, 0.24);
+      m.plinth(0.8, 0.8, 0.24);
+      // El palo de una pieza, de la base hasta por encima de los brazos.
+      m.post(0.26, 2.2, at: m.y - 0.02);
+      m.beam(1.05, 0.26, 0.26, at: m.y + 1.5);
     },
-  ),
-
-  Landmark(
-    'horno',
-    'Horno comunal',
-    6,
-    0,
-    'Un solo fuego para todo el pueblo, encendido por turnos. Huele a pan desde tres calles.',
-    (m) {
-      m.plinth(2.0, 1.7, 0.24);
-      m.floor(1.7, 1.4, 0.85);
-      m.dome(1.5, 1.3, 0.7);
-      m.chimney(0.3, 0.9, dx: 0.5);
-      m.box(PieceKind.parapet, 0.9, 0.5, 0.3, dx: -1.05, at: 0);
-      m.tree(0.8, 1.2, dx: 1.5, dz: -1.0);
-    },
-  ),
-
-  Landmark(
-    'fragua',
-    'Fragua',
-    7,
-    0,
-    'Golpes de martillo antes del amanecer. Todo lo que corta y todo lo que sujeta sale de aquí.',
-    (m) {
-      m.plinth(2.1, 1.8, 0.2);
-      m.floor(1.8, 1.5, 1.0);
-      m.roof(2.0, 1.7, 0.5);
-      m.chimney(0.42, 1.3, dx: 0.55);
-      m.post(0.16, 1.0, dx: -1.15, dz: 0.7);
-      m.beam(0.7, 1.5, 0.14, dx: -1.15, at: 1.0);
-      m.water(0.9, 0.9, dx: -1.1, dz: -0.7);
-    },
+    rigid: true,
   ),
 
   Landmark(
     'palomar',
     'Palomar',
-    6,
+    7,
     0,
-    'Palomas para la mesa y para las cartas. Las dos cosas hacían falta.',
+    'Alas que unen este pueblo con el mundo. Cada paloma que vuelve '
+        'trae noticias de lejos.',
     (m) {
-      m.plinth(1.6, 1.6, 0.24);
-      m.floor(1.25, 1.25, 1.0);
-      m.floor(1.15, 1.15, 0.9);
-      m.parapet(1.35, 1.35, 0.24);
-      m.dome(1.2, 1.2, 0.62);
-      m.tree(0.85, 1.3, dx: 1.3, dz: 1.1);
+      m.plinth(1.9, 1.9, 0.28);
+      m.floor(1.35, 1.35, 1.15);
+      m.floor(1.2, 1.2, 1.05);
+      m.parapet(1.55, 1.55, 0.24);
+      m.dome(1.4, 1.4, 0.75);
+      m.box(PieceKind.parapet, 1.0, 0.45, 0.32, dz: 1.15, at: 0);
+      m.tree(0.9, 1.4, dx: 1.5, dz: -1.05);
     },
   ),
 
   Landmark(
     'colmenar',
     'Colmenar',
-    6,
-    0,
-    'Miel, cera para las velas y, con suerte, nadie picado.',
-    (m) {
-      m.palisade(2.6, 0.7, dz: -1.2);
-      m.palisade(2.6, 0.7, dz: 1.2);
-      for (var i = 0; i < 3; i++) {
-        m.dome(0.42, 0.42, 0.4, dx: -0.75 + i * 0.75, dz: -0.35, at: 0);
-      }
-      m.tree(1.0, 1.6, dx: 1.4, dz: 0.8);
-    },
-  ),
-
-  Landmark(
-    'lavadero',
-    'Lavadero',
     7,
     0,
-    'Piedra inclinada y agua corriente. También el sitio donde se sabe todo lo que pasa.',
+    'Miel para la mesa y cera para la luz. Un pequeño reino de trabajo '
+        'y armonía.',
     (m) {
-      m.water(2.6, 1.6, dz: 0.3);
-      m.plinth(2.4, 0.5, 0.28, dz: -0.75);
-      m.post(0.14, 1.1, dx: -0.95, dz: -0.75);
-      m.post(0.14, 1.1, dx: 0.95, dz: -0.75);
-      m.beam(2.2, 0.2, 0.14, dz: -0.75, at: 1.1);
-      m.roof(2.5, 1.1, 0.4, dz: -0.5, at: 1.24);
-      m.tree(0.9, 1.4, dx: -1.6, dz: 1.0);
-    },
-  ),
-
-  Landmark(
-    'abrevadero',
-    'Abrevadero',
-    6,
-    0,
-    'Los animales beben, y los que van de camino paran. Media posada por el precio de una piedra.',
-    (m) {
-      m.water(2.2, 0.9, dz: 0.2);
-      m.plinth(2.4, 1.1, 0.3, dz: 0.2);
-      m.post(0.2, 1.4, dx: -1.3, dz: -0.5);
-      m.beam(0.6, 0.2, 0.16, dx: -1.3, at: 1.4);
-      m.palisade(2.4, 0.8, dz: -0.9);
-      m.tree(1.0, 1.7, dx: 1.4, dz: -0.9);
+      // Lo que dice «colmenar» y no «tres bultos en una losa»: las tres
+      // colmenas de paja en fila, con su piquera, a la sombra de un
+      // tejadito a dos aguas sobre dos postes de madera, como el del pozo.
+      // Sin el árbol ni la empalizada, que estaban de relleno.
+      // Es un objeto: mide lo mismo en todos los pueblos, y las colmenas no
+      // se amontonan donde las casas son angostas.
+      m.anchor(0, 0);
+      for (final x in [-0.82, 0.0, 0.82]) {
+        m.box(
+          PieceKind.hive,
+          0.6,
+          0.6,
+          0.72,
+          dx: x,
+          at: 0,
+          ridge: true,
+          fixed: true,
+        );
+      }
+      m.box(
+        PieceKind.woodpost,
+        0.13,
+        0.13,
+        1.25,
+        dx: -1.25,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.box(
+        PieceKind.woodpost,
+        0.13,
+        0.13,
+        1.25,
+        dx: 1.25,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.box(
+        PieceKind.roof,
+        2.85,
+        1.35,
+        0.6,
+        at: 1.25,
+        ridge: true,
+        fixed: true,
+      );
+      // Delante, los girasoles en su cajón, de donde sacan el néctar; las abejas vuelan
+      // solas sobre cada colmena.
+      m.box(
+        PieceKind.flowers,
+        2.6,
+        0.38,
+        0.85,
+        dz: 1.0,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.unanchor();
     },
   ),
 
   Landmark(
     'huerto',
-    'Huerto del cura',
-    6,
+    'Huerto',
+    5,
     0,
-    'Cuatro bancales y un cerco. Lo que se come el cura y lo que reparte.',
+    'Tierra cuidada que da más de lo que pide. Lo que crece aquí se '
+        'comparte con todos.',
     (m) {
-      m.field(2.4, 1.2, dz: -0.7);
-      m.field(2.4, 1.2, dz: 0.7);
-      m.palisade(2.8, 0.6, dz: -1.4);
-      m.palisade(2.8, 0.6, dz: 1.4);
-      m.tree(1.0, 1.6, dx: -1.5);
-      m.tree(0.95, 1.5, dx: 1.5);
-    },
-  ),
-
-  Landmark(
-    'era',
-    'Era de trillar',
-    6,
-    0,
-    'Suelo duro y barrido, para separar el grano de la paja. Un año entero acaba aquí.',
-    (m) {
-      m.plinth(2.8, 2.8, 0.12);
-      m.box(PieceKind.parapet, 3.0, 3.0, 0.16, at: 0);
-      m.post(0.22, 1.1, dx: 0.0, dz: 0.0, at: 0.16);
-      m.box(PieceKind.dormer, 1.1, 0.6, 0.5, dx: -1.0, dz: 1.0, at: 0.16);
-      m.palisade(2.8, 0.55, dz: -1.5);
-      m.tree(1.0, 1.6, dx: 1.6, dz: -1.2);
+      // Lo que dice «huerto» y no «un césped con rayas»:
+      // - los bancales de madera con la tierra a la vista y las hortalizas
+      //   grandes y contadas, repollos y zapallos;
+      // - el espantapájaros en el medio, con su sombrero;
+      // - sin las empalizadas ni los árboles, que estaban de relleno.
+      // Es un objeto: mide lo mismo en todos los pueblos.
+      m.anchor(0, 0);
+      for (final (x, z) in [
+        (-0.8, -0.55),
+        (0.8, -0.55),
+        (-0.8, 0.55),
+        (0.8, 0.55),
+      ]) {
+        m.box(
+          PieceKind.bed,
+          1.35,
+          0.8,
+          0.42,
+          dx: x,
+          dz: z,
+          at: 0,
+          ridge: true,
+          fixed: true,
+        );
+      }
+      m.box(
+        PieceKind.scarecrow,
+        0.8,
+        0.2,
+        1.5,
+        dz: -1.25,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.unanchor();
     },
   ),
 
   Landmark(
     'pajar',
     'Pajar',
-    6,
+    5,
     0,
-    'La paja del verano, para el invierno. Guardar es una manera de tener fe.',
+    'La cosecha del verano, guardada para el invierno. Previsión hecha '
+        'de paja dorada.',
     (m) {
-      m.plinth(2.3, 1.8, 0.2);
-      m.floor(2.0, 1.55, 1.15);
-      m.roof(2.35, 1.9, 0.85);
-      m.dormer(0.5, 0.45, dz: 0.35);
-      m.field(2.0, 0.9, dz: -1.6);
-      m.palisade(2.4, 0.6, dz: -2.1);
+      // Lo que dice «pajar»: la paja por todos lados y en grande.
+      // - el pajar de piedra, bajo y con sus ventanas, con su tejado gordo
+      //   de paja, del color de la paja y no del de las tejas del pueblo;
+      // - delante, los dos almiares: la paja amontonada alrededor de su palo,
+      //   redondos y en punta, sin escalones;
+      // - al costado, separados de la casa, unos fardos apilados.
+      // Sin el zócalo, el campo ni la empalizada. Todo corrido un poco a la
+      // izquierda, para que los fardos no se salgan del solar.
+      const x = -0.25;
+      m.box(PieceKind.stonewall, 2.2, 1.6, 1.0, dx: x);
+      m.box(PieceKind.strawroof, 2.65, 2.1, 1.25, dx: x, ridge: true);
+      m.haystack(1.0, 1.5, dx: x - 0.65, dz: 1.7);
+      m.haystack(0.8, 1.2, dx: x + 0.55, dz: 1.95);
+      // Medidos desde la pared de la casa, no desde el medio de la obra:
+      // así quedan a un paso de ella en todos los pueblos, sea la casa
+      // ancha o angosta.
+      const pared = x + 1.1;
+      m.anchor(pared, 0.3);
+      m.box(
+        PieceKind.bales,
+        1.3,
+        0.75,
+        0.75,
+        dx: pared + 0.28 + 0.65,
+        dz: 0.3,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.unanchor();
     },
   ),
 
   Landmark(
     'corral',
     'Corral',
-    6,
+    9,
     0,
-    'Un cerco de estacas y ya nadie se pierde por la noche.',
+    'Cada animal a salvo bajo el cielo de la noche. El cuidado de cada '
+        'día hecho refugio.',
     (m) {
-      m.palisade(3.0, 0.9, dz: -1.5);
-      m.palisade(3.0, 0.9, dz: 1.5);
-      m.palisade(3.0, 0.9, dx: -1.5, along: false);
-      m.palisade(3.0, 0.9, dx: 1.5, along: false);
-      m.floor(1.2, 1.0, 0.85, dx: -0.8, dz: -0.8);
-      m.roof(1.4, 1.2, 0.4, dx: -0.8, dz: -0.8);
+      // Lo que dice «corral»:
+      // - el corral cerrado por los cuatro lados con la cerca baja de palos,
+      //   que deja ver lo de adentro: las ovejas y el corderito, y el pilón
+      //   con agua;
+      // - al lado, el cobertizo donde se guardan las cosas del corral: una
+      //   caja de tablas, cuadrada como todo el pueblo, con sus postes de
+      //   esquina y un ventanuco, bajo un tejado de una sola caída; y
+      //   apoyadas en el frente, la horca y la pala.
+      // Es un objeto: mide lo mismo en todos los pueblos.
+      m.anchor(0, 0);
+      const x0 = -1.7, x1 = 0.75, z0 = -0.95, z1 = 1.3;
+      m.box(
+        PieceKind.railfence,
+        x1 - x0,
+        0.12,
+        0.6,
+        dx: (x0 + x1) / 2,
+        dz: z1,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.box(
+        PieceKind.railfence,
+        x1 - x0,
+        0.12,
+        0.6,
+        dx: (x0 + x1) / 2,
+        dz: z0,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.box(
+        PieceKind.railfence,
+        0.12,
+        z1 - z0,
+        0.6,
+        dx: x0,
+        dz: (z0 + z1) / 2,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.box(
+        PieceKind.railfence,
+        0.12,
+        z1 - z0,
+        0.6,
+        dx: x1,
+        dz: (z0 + z1) / 2,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.box(
+        PieceKind.sheep,
+        1.9,
+        1.5,
+        0.02,
+        dx: -0.55,
+        dz: 0.15,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.box(
+        PieceKind.well,
+        0.8,
+        0.34,
+        0.3,
+        dx: 0.1,
+        dz: -0.6,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      // El cobertizo, al lado del corral.
+      const hx = 1.7, hz = -0.3, hw = 1.05, hd = 1.0, alto = 0.95;
+      m.box(
+        PieceKind.shed,
+        hw,
+        hd,
+        alto,
+        dx: hx,
+        dz: hz,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.box(
+        PieceKind.leanto,
+        hw + 0.3,
+        hd + 0.35,
+        0.45,
+        dx: hx,
+        dz: hz + 0.05,
+        at: alto - 0.05,
+        ridge: true,
+        fixed: true,
+      );
+      // Las herramientas, a un costado del frente, sin tapar el ventanuco.
+      m.box(
+        PieceKind.tools,
+        0.55,
+        0.32,
+        0.95,
+        dx: hx - 0.3,
+        dz: hz + hd / 2 + 0.16,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.unanchor();
     },
   ),
 
   Landmark(
     'gallinero',
     'Gallinero',
-    5,
-    0,
-    'Huevos todos los días. La costumbre más antigua que hay.',
-    (m) {
-      m.plinth(1.5, 1.2, 0.3);
-      m.floor(1.25, 1.0, 0.7);
-      m.roof(1.45, 1.2, 0.4);
-      m.palisade(2.2, 0.6, dz: 1.2);
-      m.palisade(2.2, 0.6, dx: 1.1, along: false);
-    },
-  ),
-
-  Landmark(
-    'porqueriza',
-    'Porqueriza',
     6,
     0,
-    'Feo, sí. Pero es la carne de todo el invierno.',
+    'Huevos frescos cada mañana. Un comienzo sencillo y generoso para '
+        'cada día.',
     (m) {
-      m.floor(1.6, 1.1, 0.75);
-      m.roof(1.8, 1.3, 0.35);
-      m.palisade(2.6, 0.7, dz: 1.4);
-      m.palisade(2.6, 0.7, dx: -1.3, along: false);
-      m.palisade(2.6, 0.7, dx: 1.3, along: false);
-      m.water(0.8, 0.7, dz: 1.0);
-    },
-  ),
-
-  Landmark(
-    'lenera',
-    'Leñera',
-    6,
-    0,
-    'Leña apilada y seca. En enero esto vale más que la plata.',
-    (m) {
-      m.plinth(2.0, 1.3, 0.18);
-      m.post(0.16, 1.1, dx: -0.85, dz: -0.5, at: 0.18);
-      m.post(0.16, 1.1, dx: 0.85, dz: -0.5, at: 0.18);
-      m.post(0.16, 1.1, dx: -0.85, dz: 0.5, at: 0.18);
-      m.beam(2.0, 1.3, 0.14, at: 1.28);
-      m.roof(2.2, 1.5, 0.45, at: 1.42);
-    },
-  ),
-
-  Landmark(
-    'carbonera',
-    'Carbonera',
-    7,
-    0,
-    'La madera arde tapada, días enteros, hasta volverse carbón. Paciencia hecha oficio.',
-    (m) {
-      m.plinth(2.4, 2.4, 0.14);
-      m.dome(1.9, 1.9, 1.1);
-      m.chimney(0.26, 0.5, dx: 0.05);
-      m.box(PieceKind.parapet, 0.9, 0.6, 0.35, dx: -1.3, dz: 0.7, at: 0);
-      m.post(0.16, 1.0, dx: 1.35, dz: -0.8);
-      m.tree(1.0, 1.8, dx: -1.6, dz: -1.1);
-      m.tree(0.9, 1.5, dx: 1.5, dz: 1.3);
-    },
-  ),
-
-  Landmark(
-    'tejar',
-    'Tejar',
-    7,
-    0,
-    'De aquí salen las tejas de todos los tejados que se ven desde aquí.',
-    (m) {
-      m.plinth(2.2, 1.9, 0.24);
-      m.floor(1.8, 1.55, 0.95);
-      m.dome(1.6, 1.4, 0.75);
-      m.chimney(0.34, 1.0, dx: 0.42);
-      m.field(2.2, 0.9, dz: -1.7);
-      m.post(0.16, 1.0, dx: -1.4, dz: 0.6);
-      m.beam(1.0, 1.6, 0.14, dx: -1.5, at: 1.0);
+      // La caseta de las gallinas con su rampa, el corral al lado cerrado
+      // con su empalizada, y las gallinas sueltas picoteando delante: sin
+      // ellas era una casita con una valla.
+      m.plinth(1.6, 1.3, 0.32);
+      m.floor(1.3, 1.05, 0.78);
+      m.box(PieceKind.thatch, 1.55, 1.3, 0.5);
+      m.stair(0.6, 0.32, 0.72, dz: 0.95);
+      m.palisade(2.1, 0.62, dx: -1.15, dz: 0.75, along: false);
+      m.hens(2.0, 0.85, dz: 1.35);
     },
   ),
 
   Landmark(
     'alfar',
     'Alfarería',
-    7,
-    0,
-    'Barro, torno y horno. Todo lo que contiene algo en este pueblo nació en esta rueda.',
-    (m) {
-      m.plinth(2.1, 1.8, 0.2);
-      m.floor(1.75, 1.5, 1.0);
-      m.roof(2.0, 1.75, 0.55);
-      m.dome(1.0, 1.0, 0.8, dx: 1.45, at: 0);
-      m.box(PieceKind.chimney, 0.22, 0.22, 0.4, dx: 1.45, ridge: true, at: 0.6);
-      m.water(0.9, 0.9, dx: -1.4, dz: 0.8);
-      m.post(0.16, 0.9, dx: -1.4, dz: -0.7);
-    },
-  ),
-
-  Landmark(
-    'tinte',
-    'Tinte',
-    7,
-    0,
-    'Cubas de color y las manos manchadas por semanas. Que la ropa no sea siempre parda.',
-    (m) {
-      m.plinth(2.0, 1.7, 0.2);
-      m.floor(1.7, 1.45, 1.05);
-      m.roof(1.95, 1.7, 0.5);
-      m.water(0.85, 0.85, dx: -1.35, dz: -0.6);
-      m.water(0.85, 0.85, dx: -1.35, dz: 0.6);
-      m.post(0.16, 1.5, dx: 1.35, dz: -0.6);
-      m.beam(0.24, 1.5, 0.14, dx: 1.35, at: 1.5);
-    },
-  ),
-
-  Landmark(
-    'batan',
-    'Batán',
-    8,
-    0,
-    'Mazos de madera batiendo el paño hasta que aprieta. La lana se vuelve tela.',
-    (m) {
-      m.water(3.0, 1.0, dz: 1.3);
-      m.plinth(2.0, 1.7, 0.28);
-      m.floor(1.7, 1.45, 1.0);
-      m.roof(1.95, 1.7, 0.5);
-      m.wheel(1.1, dz: 1.1, along: true);
-      m.post(0.16, 1.0, dx: -1.3, dz: -0.6);
-      m.beam(0.9, 0.9, 0.14, dx: -1.3, dz: -0.6, at: 1.0);
-      m.tree(0.9, 1.4, dx: 1.5, dz: -1.0);
-    },
-  ),
-
-  Landmark(
-    'picota',
-    'Cepo y picota',
     6,
     0,
-    'No es bonito. Pero un pueblo con leyes propias es un pueblo que ya se gobierna.',
+    'Del barro nacen cántaros, platos y tejas. Las manos del alfarero '
+        'dan forma al pueblo.',
     (m) {
-      m.plinth(1.6, 1.6, 0.22);
-      m.plinth(1.1, 1.1, 0.2);
-      m.post(0.26, 2.0, at: 0.42);
-      m.beam(0.9, 0.24, 0.2, at: 2.2);
-      m.box(PieceKind.parapet, 0.6, 0.4, 0.4, dx: 1.0, dz: 0.5, at: 0);
-      m.stair(1.0, 0.42, 0.6, dz: -1.0);
-    },
-  ),
-
-  Landmark(
-    'ermita',
-    'Ermita',
-    7,
-    0,
-    'Pequeña, apartada y siempre abierta. Para el que pasa y para el que no quiere compañía.',
-    (m) {
-      m.plinth(2.4, 1.8, 0.26);
-      m.floor(2.0, 1.5, 1.2);
-      m.roof(2.25, 1.75, 0.75, along: true);
-      m.box(PieceKind.parapet, 0.7, 0.3, 0.55, at: 1.46);
-      m.post(0.18, 0.4, at: 2.01);
-      m.tree(1.1, 1.9, dx: -1.7, dz: 0.8);
-      m.palisade(2.6, 0.5, dz: 1.4);
-    },
-  ),
-
-  Landmark(
-    'humilladero',
-    'Humilladero',
-    6,
-    0,
-    'Cuatro pilares y un tejado, en el cruce de caminos. Para arrodillarse al salir y al volver.',
-    (m) {
-      m.plinth(1.8, 1.8, 0.24);
-      m.post(0.2, 1.5, dx: -0.65, dz: -0.65, at: 0.24);
-      m.post(0.2, 1.5, dx: 0.65, dz: -0.65, at: 0.24);
-      m.post(0.2, 1.5, dx: -0.65, dz: 0.65, at: 0.24);
-      m.post(0.2, 1.5, dx: 0.65, dz: 0.65, at: 0.24);
-      m.roof(2.0, 2.0, 0.7, at: 1.74);
-    },
-  ),
-
-  Landmark(
-    'osario',
-    'Osario',
-    7,
-    0,
-    'Los que levantaron esto siguen aquí. Un pueblo también se hace de eso.',
-    (m) {
-      m.plinth(2.0, 1.6, 0.3);
-      m.floor(1.7, 1.3, 0.85);
-      m.arcade(1.7, 0.75, 1.3, at: 1.15);
-      m.roof(1.95, 1.55, 0.5, at: 1.9);
-      m.spire(0.3, 0.3, 0.55, at: 2.15);
-      m.tree(1.0, 1.8, dx: 1.5, dz: -0.9);
-      m.palisade(2.4, 0.55, dz: 1.3);
-    },
-  ),
-
-  Landmark(
-    'camposanto',
-    'Camposanto',
-    8,
-    0,
-    'Tapia, cipreses y una cruz. A partir de hoy hay gente que se quedó.',
-    (m) {
-      m.palisade(3.0, 0.75, dz: -1.5);
-      m.palisade(3.0, 0.75, dz: 1.5);
-      m.palisade(3.0, 0.75, dx: -1.5, along: false);
-      m.palisade(3.0, 0.75, dx: 1.5, along: false);
-      m.plinth(0.9, 0.9, 0.22, dz: -0.3);
-      m.post(0.2, 1.3, dz: -0.3, at: 0.22);
-      m.beam(0.7, 0.18, 0.16, dz: -0.3, at: 1.4);
-      m.tree(1.2, 2.4, dx: 0.9, dz: 0.9);
-    },
-  ),
-
-  Landmark(
-    'mojon',
-    'Mojón de piedra',
-    6,
-    0,
-    'Hasta aquí llega el pueblo. Ahora hay un dentro y un fuera.',
-    (m) {
-      m.plinth(1.3, 1.3, 0.24);
-      m.plinth(0.85, 0.85, 0.5);
-      m.parapet(0.6, 0.6, 0.7);
-      m.spire(0.55, 0.55, 0.5);
-      m.box(PieceKind.parapet, 0.5, 0.35, 0.28, dx: 1.1, at: 0);
-      m.tree(0.9, 1.5, dx: -1.4, dz: 0.9);
-    },
-  ),
-
-  Landmark(
-    'pasarela',
-    'Puente de tablas',
-    7,
-    0,
-    'Cuatro postes y unos tablones. El arroyo ya no decide quién cruza.',
-    (m) {
-      m.water(3.4, 1.5);
-      m.post(0.2, 0.9, dx: -1.0, dz: -0.5);
-      m.post(0.2, 0.9, dx: 1.0, dz: -0.5);
-      m.post(0.2, 0.9, dx: -1.0, dz: 0.5);
-      m.post(0.2, 0.9, dx: 1.0, dz: 0.5);
-      m.beam(3.2, 1.3, 0.16, at: 0.9);
-      m.palisade(3.2, 0.45, dz: 0.62, along: true);
-    },
-  ),
-
-  Landmark(
-    'vado',
-    'Vado empedrado',
-    7,
-    0,
-    'Piedras asentadas en el fondo. Se pasa a pie enjuto casi todo el año.',
-    (m) {
-      m.water(3.4, 1.8);
-      m.plinth(3.2, 0.9, 0.14);
-      m.box(PieceKind.parapet, 0.7, 0.7, 0.3, dx: -1.2, dz: 0.8, at: 0);
-      m.box(PieceKind.parapet, 0.6, 0.6, 0.26, dx: 1.1, dz: -0.8, at: 0);
-      m.post(0.18, 1.3, dx: -1.5, dz: -0.9);
-      m.post(0.18, 1.3, dx: 1.5, dz: 0.9);
-      m.tree(1.0, 1.7, dx: 1.6, dz: -1.3);
-    },
-  ),
-
-  Landmark(
-    'barca',
-    'Barca de paso',
-    8,
-    0,
-    'Una maroma de orilla a orilla. El río deja de ser una pared.',
-    (m) {
-      m.water(3.6, 2.0, dz: 0.6);
-      m.plinth(1.8, 0.9, 0.26, dz: -1.1);
-      m.post(0.18, 1.6, dx: -0.8, dz: -1.1);
-      m.beam(1.8, 0.18, 0.14, dz: -1.1, at: 1.6);
-      m.box(PieceKind.porch, 1.5, 0.6, 0.3, dz: 0.7, at: 0.02);
-      m.post(0.14, 1.2, dz: 0.7, at: 0.32);
-      m.outbuilding(1.2, 1.0, 0.85, 0.4, dx: 1.5, dz: -1.2);
+      // Lo que dice «alfarería»: el barro y el fuego.
+      // - el taller de adobe, encalado en ocre, el color del barro, más ancho
+      //   que hondo y con un tejado de una sola caída que baja hacia la
+      //   calle: otra cara que la de una casa;
+      // - al costado, el horno de cocer: un bloque cuadrado de ladrillo con la
+      //   boca abierta y el fuego adentro, y su tiro;
+      // - delante, los cacharros a la venta sobre su tarima: dos cántaros con
+      //   asas, hechos de cajas como todo el pueblo; y el
+      //   cartel del cántaro. Pocas cosas: con más, quedaba recargada.
+      // Sin la balsa ni el horno escalonado, que parecía una torta.
+      m.box(PieceKind.adobe, 2.0, 1.25, 1.1, dx: -0.35);
+      m.box(
+        PieceKind.leanto,
+        2.3,
+        1.6,
+        0.55,
+        dx: -0.35,
+        dz: 0.05,
+        at: 1.05,
+        ridge: true,
+      );
+      // El cartel en la esquina de la izquierda, donde no hay nada delante.
+      m.sign(Motif.clay, dx: -1.2, front: 0.625, at: 0.6);
+      // El horno y lo de afuera, medidos desde la pared de la casa: a un paso
+      // de ella en todos los pueblos.
+      const pared = -0.35 + 1.0;
+      m.anchor(pared, 0);
+      m.box(
+        PieceKind.kiln,
+        1.05,
+        1.05,
+        0.95,
+        dx: pared + 0.3 + 0.525,
+        dz: -0.1,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.box(
+        PieceKind.chimney,
+        0.24,
+        0.24,
+        0.55,
+        dx: pared + 0.3 + 0.525,
+        dz: -0.3,
+        at: 0.95,
+        ridge: true,
+        fixed: true,
+      );
+      m.unanchor();
+      const frente = 0.625;
+      m.anchor(0, frente);
+      m.box(
+        PieceKind.pottery,
+        1.225,
+        0.595,
+        0.63,
+        dx: -0.15,
+        dz: frente + 0.4,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.unanchor();
     },
   ),
 
   Landmark(
     'atalaya',
     'Atalaya',
-    8,
-    0,
-    'Se ve venir a quien viene. Dormir tranquilo también se construye.',
-    (m) {
-      m.plinth(1.7, 1.7, 0.32);
-      m.shaft(1.3, 4, 0.8);
-      m.parapet(1.55, 1.55, 0.4);
-      m.spire(1.3, 1.3, 0.8);
-      m.banner(0.9, at: 4.72);
-    },
-  ),
-
-  Landmark(
-    'almenara',
-    'Almenara',
-    9,
-    0,
-    'Un fuego arriba, y en una hora lo sabe todo el valle.',
-    (m) {
-      m.plinth(1.9, 1.9, 0.3);
-      m.stair(1.0, 0.5, 0.9, dz: -1.2);
-      m.shaft(1.4, 3, 0.85);
-      m.parapet(1.7, 1.7, 0.42);
-      m.box(PieceKind.chimney, 0.8, 0.8, 0.5);
-      m.banner(1.0, at: 3.70);
-      m.palisade(2.6, 0.6, dz: 1.4);
-    },
-  ),
-
-  Landmark(
-    'tenada',
-    'Tenada',
-    6,
-    0,
-    'Techo sin paredes, para el ganado y para el que se moje.',
-    (m) {
-      m.plinth(2.4, 1.5, 0.16);
-      m.post(0.18, 1.3, dx: -1.0, dz: -0.6, at: 0.16);
-      m.post(0.18, 1.3, dx: 1.0, dz: -0.6, at: 0.16);
-      m.post(0.18, 1.3, dx: -1.0, dz: 0.6, at: 0.16);
-      m.beam(2.4, 1.5, 0.16, at: 1.46);
-      m.roof(2.7, 1.8, 0.55, at: 1.62);
-    },
-  ),
-
-  Landmark(
-    'majada',
-    'Majada',
     7,
     0,
-    'Cerco, abrigo y agua. El rebaño puede quedarse fuera del pueblo.',
+    'Una mirada alta y despierta sobre el valle. Gracias a ella, el '
+        'pueblo duerme en paz.',
     (m) {
-      m.palisade(3.0, 0.8, dz: -1.5);
-      m.palisade(3.0, 0.8, dx: -1.5, along: false);
-      m.palisade(3.0, 0.8, dx: 1.5, along: false);
-      m.floor(1.5, 1.1, 0.8, dz: -0.9);
-      m.roof(1.75, 1.35, 0.45, dz: -0.9);
-      m.water(1.0, 0.8, dz: 0.9);
-      m.tree(1.1, 1.9, dx: 1.6, dz: 1.4);
+      // Una torre de vigía: de piedra y ciega, sobre un zócalo bajo, que se
+      // angosta al subir en tres cuerpos. Arriba el voladizo de piedra que
+      // sobresale, la garita con sus ventanas, que es desde donde se vigila,
+      // y el tejado en punta con su alero.
+      m.plinth(1.75, 1.75, 0.22);
+      m.box(PieceKind.parapet, 1.46, 1.46, 1.15);
+      m.box(PieceKind.parapet, 1.36, 1.36, 1.05);
+      m.box(PieceKind.parapet, 1.26, 1.26, 0.95);
+      m.box(PieceKind.parapet, 1.72, 1.72, 0.2);
+      m.floor(1.48, 1.48, 0.72);
+      m.spire(2.1, 2.1, 1.3);
     },
   ),
 
   Landmark(
-    'huertaCercada',
-    'Huerta cercada',
-    8,
+    'hornoPan',
+    'Panadería',
+    11,
     0,
-    'Tres bancales cercados. Lo que se cena en agosto se planta en marzo.',
+    'Cada casa trae su masa y se lleva su pan. El calor de un solo horno '
+        'alimenta a todo el pueblo.',
     (m) {
-      m.field(2.6, 1.0, dz: -1.0);
-      m.field(2.6, 1.0, dz: 0.0);
-      m.field(2.6, 1.0, dz: 1.0);
-      m.palisade(3.0, 0.65, dz: -1.6);
-      m.palisade(3.0, 0.65, dz: 1.6);
-      m.palisade(3.2, 0.65, dx: -1.5, along: false);
-      m.tree(1.0, 1.7, dx: 1.7, dz: -1.2);
-      m.water(0.9, 0.9, dx: 1.5, dz: 1.2);
+      // Lo que dice «panadería» y no «casa»: el toldo a rayas sobre la
+      // fachada, el mostrador con los panes de cara a la calle y el cartel
+      // con su pan colgado del brazo de hierro. Y pegado al costado el horno
+      // de ladrillo, subido a su poyo y cerrándose en hiladas hasta el tiro,
+      // de cara a la calle.
+      // Sobre el césped, sin zócalo de piedra.
+      const base = 0.0;
+      const tx = -0.6, fondo = 1.3;
+      const frente = fondo / 2;
+      m.box(PieceKind.floor, 1.5, fondo, 0.85, dx: tx, at: base, ridge: true);
+      m.box(
+        PieceKind.floor,
+        1.4,
+        fondo - 0.1,
+        0.7,
+        dx: tx,
+        at: base + 0.85,
+        ridge: true,
+      );
+      m.roof(1.65, 1.5, 0.55, dx: tx, at: base + 1.55);
+      // El toldo, de la fachada hacia la calle; el mostrador debajo.
+      m.box(
+        PieceKind.awning,
+        1.45,
+        0.7,
+        0.24,
+        dx: tx,
+        dz: frente + 0.2,
+        // Colgado justo debajo del techo de la planta baja, sea alta o baja:
+        // a media fachada no parecía un toldo.
+        at: base + 0.82 - 0.24 * m.objectHeight / m.storey,
+        ridge: true,
+      );
+      m.box(
+        PieceKind.counter,
+        1.15,
+        0.32,
+        0.46,
+        dx: tx,
+        dz: frente + 0.14,
+        at: base,
+        ridge: true,
+      );
+      // El cartel, en la esquina, entre las dos plantas.
+      m.box(
+        PieceKind.sign,
+        0.1,
+        0.7,
+        0.42,
+        dx: tx - 0.62,
+        dz: frente + 0.2,
+        at: base + 0.98,
+        ridge: true,
+      );
+      // El horno de barro: el poyo de piedra, el cuerpo, la bóveda que se
+      // cierra en una sola hilada, el tiro y la boca. Con más escalones se
+      // leía como una pirámide.
+      const ox = 1.0;
+      // Medido desde el costado de la tienda, para que entre los dos quede
+      // siempre el mismo paso de césped, sea la tienda ancha o angosta.
+      m.anchor(tx + 0.75, -0.15);
+      m.box(
+        PieceKind.parapet,
+        1.3,
+        1.3,
+        0.36,
+        dx: ox,
+        dz: -0.15,
+        at: base,
+        ridge: true,
+        fixed: true,
+      );
+      final poyo = base + 0.36;
+      m.box(
+        PieceKind.chimney,
+        1.12,
+        1.12,
+        0.44,
+        dx: ox,
+        dz: -0.15,
+        at: poyo,
+        ridge: true,
+        fixed: true,
+      );
+      m.box(
+        PieceKind.chimney,
+        0.8,
+        0.8,
+        0.2,
+        dx: ox,
+        dz: -0.15,
+        at: poyo + 0.44,
+        ridge: true,
+        fixed: true,
+      );
+      m.box(
+        PieceKind.chimney,
+        0.2,
+        0.2,
+        0.42,
+        dx: ox,
+        dz: -0.2,
+        at: poyo + 0.64,
+        ridge: true,
+        fixed: true,
+      );
+      m.arcade(
+        0.44,
+        0.32,
+        0.1,
+        dx: ox,
+        dz: 0.41,
+        at: poyo,
+        along: true,
+        fixed: true,
+      );
+      m.unanchor();
+    },
+  ),
+
+  Landmark(
+    'lavadero',
+    'Lavadero',
+    4,
+    0,
+    'Agua corriente, jabón y conversación. Aquí se enteran todos de '
+        'todo.',
+    (m) {
+      // Lo que dice «lavadero» y no «una pileta con techo»:
+      // - la pila larga de piedra con el agua;
+      // - delante, a lo largo, el escalón de piedra bajo donde se arrodilla
+      //   la que lava;
+      // - atrás, el tendedero con la ropa colgada, y al costado el canasto
+      //   con la ropa blanca.
+      // Sin el tejado sobre postes, que ya tienen el pozo y el colmenar. Es
+      // un objeto: mide lo mismo en todos los pueblos.
+      m.anchor(0, 0);
+      m.box(
+        PieceKind.well,
+        2.0,
+        0.8,
+        0.42,
+        dz: -0.2,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.box(
+        PieceKind.parapet,
+        2.0,
+        0.34,
+        0.16,
+        dz: -0.2 + 0.4 + 0.17,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.box(
+        PieceKind.cloth,
+        2.1,
+        0.2,
+        1.05,
+        dz: -1.05,
+        at: 0,
+        ridge: true,
+        fixed: true,
+        along: true,
+      );
+      m.box(
+        PieceKind.basket,
+        0.42,
+        0.42,
+        0.36,
+        dx: 1.35,
+        dz: 0.75,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      m.unanchor();
+    },
+  ),
+
+  Landmark(
+    'potro',
+    'Potro de herrar',
+    12,
+    0,
+    'Donde se calza a los que tiran del arado. Un buen herraje es un '
+        'campo más arado.',
+    (m) {
+      // El armazón donde se sujeta al animal: cuatro postes gruesos, dos
+      // travesaños por los lados, el yugo de delante donde va la cabeza y el
+      // tejadito de tabla encima; al lado, el cartel de la herradura, el
+      // tonel del agua y un poco de heno.
+      m.box(PieceKind.plinth, 2.1, 1.4, 0.12, at: 0);
+      final base = m.y;
+      for (final (x, z) in const [
+        (-0.75, -0.45),
+        (0.75, -0.45),
+        (-0.75, 0.45),
+        (0.75, 0.45),
+      ]) {
+        m.post(0.2, 1.3, dx: x, dz: z, at: base);
+      }
+      m.beam(1.7, 0.12, 0.14, dz: -0.45, at: base + 0.7);
+      m.beam(1.7, 0.12, 0.14, dz: 0.45, at: base + 0.7);
+      m.beam(0.14, 1.0, 0.2, dx: -0.75, at: base + 0.95);
+      m.roof(2.0, 1.35, 0.35, at: base + 1.3);
+      m.sign(Motif.horseshoe, dx: 0.75, front: 0.45, at: base + 0.82);
+      m.barrel(0.42, 0.55, dx: 1.45, dz: 0.35);
+      m.haystack(0.6, 0.55, dx: 1.45, dz: -0.4);
     },
   ),
 
@@ -646,139 +868,38 @@ final List<Landmark> landmarks = [
   Landmark(
     'molinoViento',
     'Molino de viento',
-    17,
+    10,
     1,
-    'Aspas contra el poniente y trigo alrededor. El pueblo ya muele su propio pan.',
+    'El viento convertido en harina. Mientras giran las aspas, hay pan '
+        'para todos.',
     (m) {
-      m.field(3.2, 1.4, dz: -2.2);
-      m.field(3.2, 1.4, dz: 2.2);
-      m.field(1.4, 2.6, dx: -2.4);
-      m.plinth(2.3, 2.3, 0.4);
-      m.shaft(1.85, 5, 0.72, taper: 0.09);
-      m.parapet(1.9, 1.9, 0.3);
-      m.spire(1.75, 1.75, 1.0);
-      m.sails(3.8, dz: -1.25, at: 4.15);
-      m.stair(0.9, 0.4, 0.8, dz: 1.5);
-      m.outbuilding(1.2, 1.0, 0.8, 0.45, dx: 2.0, dz: 1.4);
-      m.palisade(3.0, 0.6, dz: -3.0);
-      m.tree(1.0, 1.8, dx: 2.4, dz: -1.6);
+      m.field(3.4, 1.5, dz: -2.5);
+      m.field(3.4, 1.5, dz: 2.5);
+      m.plinth(2.4, 2.4, 0.42);
+      m.shaft(1.9, 4, 0.8, taper: 0.11);
+      final coronilla = m.y;
+      m.parapet(2.0, 2.0, 0.32);
+      m.spire(1.8, 1.8, 1.1);
+      // Las aspas, **contra la cara de la torre** y a la altura de la cara: el
+      // eje va donde acaba el fuste, no a una altura escrita a mano que deja
+      // de ser la buena en cuanto el fuste cambia de pisos.
+      //
+      // Y lo cerca que van no se elige a ojo: lo manda el orden. Las aspas se
+      // dibujan aparte de la fábrica —giran— y para saber si van delante o
+      // detrás de la torre hace falta un plano que las separe de ella. El
+      // bulto del molino llega hasta 1,2 de fondo, que es lo que mide el
+      // zócalo, así que el disco tiene que quedar por fuera de eso o no hay
+      // plano: se le mete dentro y las aspas acaban pintadas encima de la
+      // torre, que es lo que vigila `sail_test.dart`.
+      //
+      // El disco cae a 0,16 del centro de la pieza, así que a 1,15 queda en
+      // 1,31 y sobran cinco centímetros. Lo que cierra el hueco hasta la
+      // pared es el eje, que sale de la torre a buscarlo. Estaba a 1,35 y sin
+      // eje: el rotor entero volando medio metro por delante del molino, que
+      // de frente no se nota y de costado es lo único que se ve.
+      m.sails(4.0, dz: -1.15, at: coronilla - 0.5);
     },
-  ),
-
-  Landmark(
-    'molinoAgua',
-    'Molino de agua',
-    14,
-    1,
-    'La rueda gira sola día y noche. El río trabaja gratis.',
-    (m) {
-      m.water(4.4, 1.6, dz: 2.0);
-      m.water(1.6, 2.4, dx: -2.0, dz: 0.6);
-      m.plinth(2.6, 2.2, 0.42);
-      m.floor(2.3, 1.9, 1.1);
-      m.floor(2.2, 1.85, 0.95);
-      m.roof(2.6, 2.25, 0.85);
-      m.wheel(1.9, dz: 1.7, along: true);
-      m.beam(0.5, 1.6, 0.22, dz: 1.3, at: 1.5);
-      m.dormer(0.55, 0.5, dz: -0.5);
-      m.chimney(0.32, 0.9, dx: 0.75);
-      m.stair(1.0, 0.44, 0.8, dz: -1.5);
-      m.field(2.8, 1.2, dz: -2.4);
-      m.tree(1.1, 2.0, dx: 2.2, dz: -1.4);
-      m.palisade(2.8, 0.6, dx: 2.0, along: false);
-    },
-  ),
-
-  Landmark(
-    'acena',
-    'Aceña del río',
-    13,
-    1,
-    'Dos ruedas dentro del cauce, sobre pilas de piedra. Muele aunque el verano baje el agua.',
-    (m) {
-      m.water(4.6, 3.0, dz: 0.8);
-      m.post(0.34, 1.0, dx: -1.2, dz: 1.2);
-      m.post(0.34, 1.0, dx: 1.2, dz: 1.2);
-      m.plinth(2.8, 1.9, 0.35, dz: -0.4);
-      m.floor(2.4, 1.6, 1.15, dz: -0.4);
-      m.roof(2.75, 1.95, 0.8, dz: -0.4);
-      m.wheel(1.7, dx: -1.9, along: false);
-      m.wheel(1.7, dx: 1.9, along: false);
-      m.beam(4.0, 0.3, 0.2, dz: 0.9, at: 1.0);
-      m.dormer(0.55, 0.5, dz: -0.9);
-      m.chimney(0.3, 0.85, dx: 0.6, dz: -0.4);
-      m.stair(0.9, 0.42, 0.8, dz: -1.7);
-      m.tree(1.1, 2.0, dx: -2.4, dz: -1.6);
-    },
-  ),
-
-  Landmark(
-    'noria',
-    'Noria',
-    13,
-    1,
-    'Cangilones subiendo agua del río a la huerta. El verano deja de dar miedo.',
-    (m) {
-      m.water(2.0, 3.6, dx: -1.4);
-      m.plinth(2.2, 2.2, 0.4, dx: 0.6);
-      m.post(0.36, 2.2, dx: -0.35, dz: -0.9, at: 0.4);
-      m.post(0.36, 2.2, dx: -0.35, dz: 0.9, at: 0.4);
-      m.wheel(2.6, dx: -0.35, along: false);
-      m.beam(1.6, 2.2, 0.24, dx: 0.1, at: 2.6);
-      m.arcade(3.0, 0.9, 0.5, dx: 1.6, along: false, at: 0.4);
-      m.field(2.4, 1.2, dz: -2.2);
-      m.field(2.4, 1.2, dz: 2.2);
-      m.floor(1.1, 1.0, 0.8, dx: 1.9, dz: -1.2);
-      m.roof(1.3, 1.2, 0.42, dx: 1.9, dz: -1.2);
-      m.tree(1.0, 1.8, dx: 2.0, dz: 1.4);
-      m.palisade(2.8, 0.6, dz: -2.9);
-    },
-  ),
-
-  Landmark(
-    'serreria',
-    'Serrería',
-    13,
-    1,
-    'La sierra corta sola con la fuerza del agua. Las vigas ya no vienen de fuera.',
-    (m) {
-      m.water(4.0, 1.4, dz: 1.9);
-      m.plinth(2.8, 2.0, 0.3);
-      m.floor(2.5, 1.75, 1.15);
-      m.roof(2.9, 2.15, 0.8);
-      m.wheel(1.5, dz: 1.6, along: true);
-      m.post(0.2, 1.3, dx: -1.7, dz: -1.0);
-      m.post(0.2, 1.3, dx: 1.7, dz: -1.0);
-      m.beam(3.8, 1.2, 0.16, dz: -1.3, at: 1.3);
-      m.roof(4.0, 1.5, 0.4, dz: -1.3, at: 1.46);
-      m.chimney(0.28, 0.8, dx: 0.85);
-      m.tree(1.2, 2.2, dx: -2.3, dz: 0.8);
-      m.tree(1.0, 1.9, dx: 2.3, dz: -1.9);
-      m.palisade(2.6, 0.6, dx: 2.1, along: false);
-    },
-  ),
-
-  Landmark(
-    'lagar',
-    'Lagar y viñedo',
-    14,
-    1,
-    'Cepas en línea y una prensa al fondo. Habrá vino propio, y habrá vendimia.',
-    (m) {
-      for (var i = 0; i < 4; i++) {
-        m.palisade(3.4, 0.75, dz: -2.4 + i * 0.8);
-      }
-      m.field(3.4, 3.2, dz: -1.2);
-      m.plinth(2.4, 1.9, 0.3, dz: 1.4);
-      m.floor(2.1, 1.65, 1.1, dz: 1.4);
-      m.roof(2.45, 2.0, 0.7, dz: 1.4);
-      m.post(0.24, 1.6, dx: -1.5, dz: 1.4);
-      m.beam(0.9, 1.7, 0.2, dx: -1.6, dz: 1.4, at: 1.6);
-      m.chimney(0.28, 0.8, dx: 0.7, dz: 1.4);
-      m.water(0.9, 0.9, dx: 1.6, dz: 2.2);
-      m.tree(1.1, 1.9, dx: -2.2, dz: -2.4);
-      m.dormer(0.55, 0.5, dz: 1.9);
-    },
+    rigid: true,
   ),
 
   Landmark(
@@ -786,511 +907,337 @@ final List<Landmark> landmarks = [
     'Almazara y olivar',
     14,
     1,
-    'Olivos viejos y una viga que aprieta. Aceite para la mesa y para las lámparas.',
+    'Oro líquido de olivos centenarios. Un regalo de generaciones que '
+        'se sigue cosechando.',
     (m) {
-      m.plinth(2.7, 2.1, 0.3, dz: 1.0);
-      m.floor(2.4, 1.85, 1.15, dz: 1.0);
-      m.roof(2.75, 2.2, 0.75, dz: 1.0);
-      m.chimney(0.3, 0.85, dx: 0.8, dz: 1.0);
-      m.plinth(1.5, 1.5, 0.3, dx: -1.9, dz: 1.0);
-      m.post(0.3, 1.5, dx: -1.9, dz: 1.0, at: 0.3);
-      m.beam(1.5, 0.25, 0.2, dx: -1.9, dz: 1.0, at: 1.8);
-      m.tree(1.3, 1.9, dx: -1.6, dz: -1.6);
-      m.tree(1.3, 1.8, dx: 0.0, dz: -1.9);
-      m.tree(1.3, 2.0, dx: 1.6, dz: -1.5);
-      m.tree(1.2, 1.7, dx: -2.4, dz: -0.2);
-      m.tree(1.2, 1.8, dx: 2.4, dz: -0.4);
-      m.field(3.6, 1.2, dz: -2.7);
-      m.dormer(0.55, 0.5, dz: 1.5);
+      // El molino de aceite: la nave, y al aire la muela de piedra de canto
+      // sobre su pila, que es lo que dice «almazara»; las tinajas del aceite
+      // al lado y el olivar detrás.
+      m.plinth(2.8, 2.2, 0.32, dz: 1.2);
+      m.floor(2.5, 1.95, 1.2, dz: 1.2);
+      m.roof(2.85, 2.3, 0.8, dz: 1.2);
+      m.chimney(0.32, 0.95, dx: 0.85, dz: 1.2);
+      m.millstone(1.5, 1.3, dx: -2.4, dz: 1.3);
+      m.barrel(0.5, 0.7, dx: -2.75, dz: 2.35, motif: Motif.oil);
+      m.barrel(0.5, 0.7, dx: -2.1, dz: 2.4, motif: Motif.oil);
+      m.sign(Motif.oil, dx: -0.6, front: 2.175, at: 0.75);
+      m.tree(1.35, 2.0, dx: -2.2, dz: -1.7);
+      m.tree(1.35, 1.9, dx: -0.6, dz: -2.2);
+      m.tree(1.35, 2.1, dx: 1.0, dz: -1.7);
+      m.tree(1.25, 1.8, dx: 2.4, dz: -2.2);
+      m.tree(1.25, 1.9, dx: 2.6, dz: 0.2);
+      m.field(4.2, 1.1, dz: -3.1);
     },
   ),
 
   Landmark(
     'cerveceria',
     'Cervecería',
-    12,
-    1,
-    'Cebada, agua y tiempo. Y un sitio donde acaba el día.',
-    (m) {
-      m.plinth(2.6, 2.1, 0.3);
-      m.floor(2.3, 1.85, 1.15);
-      m.floor(2.25, 1.8, 0.95);
-      m.roof(2.65, 2.2, 0.8);
-      m.dome(1.1, 1.1, 0.85, dx: 1.75, at: 0);
-      m.box(
-        PieceKind.chimney,
-        0.26,
-        0.26,
-        0.5,
-        dx: 1.75,
-        ridge: true,
-        at: 0.65,
-      );
-      m.chimney(0.34, 1.0, dx: -0.7);
-      m.dormer(0.6, 0.55, dz: 0.5);
-      m.water(1.0, 1.0, dx: -1.9, dz: 0.9);
-      m.post(0.2, 1.1, dx: -1.9, dz: -0.9);
-      m.beam(0.8, 0.8, 0.14, dx: -1.9, dz: -0.9, at: 1.1);
-      m.field(2.4, 1.0, dz: -2.0);
-    },
-  ),
-
-  Landmark(
-    'tahona',
-    'Tahona',
     11,
     1,
-    'Amasan de noche para que haya pan de mañana. Nadie se acuerda de agradecerlo.',
+    'Grano, agua y paciencia hechos celebración. Aquí el día termina en '
+        'buena compañía.',
     (m) {
-      m.plinth(2.5, 2.0, 0.3);
-      m.floor(2.2, 1.75, 1.15);
-      m.floor(2.15, 1.7, 0.95);
-      m.roof(2.55, 2.1, 0.75);
-      m.dome(1.2, 1.1, 0.75, dx: -1.75, at: 0);
+      // Lo que hace que se lea como cervecería y no como una casa grande:
+      // - el hastial a la calle: la casa angosta y honda, con el triángulo
+      //   del tejado mirando de frente y los pisos de entramado sobresaliendo,
+      //   como las tabernas de siempre; de costado era una lámina de tejado;
+      // - pocas ventanas, dos por piso: con cuatro iguales era una oficina;
+      // - el tonel grande acostado sobre el ala de la cocción, que es la
+      //   enseña y se ve de lejos, y el cartel de la jarra, grande;
+      // - la mesa con sus bancos y las jarras en la calle: aquí se bebe.
+      m.box(PieceKind.stonewall, 1.6, 2.1, 0.95);
+      final baja = m.y;
+      m.timber(1.75, 2.25, 0.85);
+      m.timber(1.9, 2.4, 0.8);
+      m.roof(2.15, 2.65, 1.6, along: false);
+      m.chimney(0.36, 2.15, dx: 0, dz: -0.7);
+      // El cartel, colgado de la esquina bajo el voladizo: de frente no
+      // tapa ninguna ventana y de costado se lee entero.
       m.box(
-        PieceKind.chimney,
-        0.24,
-        0.24,
-        0.45,
-        dx: -1.75,
+        PieceKind.sign,
+        0.12,
+        1.0,
+        0.6,
+        dx: -0.74,
+        dz: 1.4,
+        at: baja - 0.4,
         ridge: true,
-        at: 0.55,
+        motif: Motif.jug,
       );
-      m.chimney(0.3, 0.9, dx: 0.7);
-      m.box(PieceKind.porch, 1.4, 0.5, 0.35, dz: 1.2, at: 1.0);
-      m.dormer(0.6, 0.55, dz: 0.5);
-      m.banner(0.7, dx: 1.1, dz: 1.1, at: 1.6);
-      m.field(2.2, 0.9, dz: -1.9);
-    },
-  ),
-
-  Landmark(
-    'carniceria',
-    'Carnicería',
-    11,
-    1,
-    'Con tabla a la calle y peso vigilado por el concejo. La carne deja de ser cosa de fiesta.',
-    (m) {
-      m.plinth(2.4, 1.9, 0.3);
-      m.floor(2.1, 1.65, 1.15);
-      m.floor(2.05, 1.6, 0.9);
-      m.roof(2.45, 2.0, 0.7);
-      m.arcade(2.1, 0.9, 0.6, dz: 1.2, at: 0.3);
-      m.beam(2.3, 0.6, 0.16, dz: 1.2, at: 1.2);
-      m.roof(2.5, 0.9, 0.35, dz: 1.35, at: 1.36);
-      m.chimney(0.28, 0.85, dx: -0.7);
-      m.dormer(0.55, 0.5, dz: 0.4);
-      m.water(0.9, 0.8, dx: 1.7, dz: -0.9);
-      m.palisade(2.2, 0.6, dz: -1.6);
-    },
-  ),
-
-  Landmark(
-    'pescaderia',
-    'Pescadería',
-    12,
-    1,
-    'Del río a la piedra fría en una mañana. Los viernes tienen arreglo.',
-    (m) {
-      m.water(3.6, 1.6, dz: 1.9);
-      m.plinth(2.4, 1.8, 0.34);
-      m.floor(2.1, 1.55, 1.1);
-      m.roof(2.45, 1.9, 0.7);
-      m.arcade(2.1, 0.85, 0.55, dz: 1.05, at: 0.34);
-      m.beam(2.3, 0.55, 0.15, dz: 1.05, at: 1.19);
-      m.roof(2.5, 0.9, 0.32, dz: 1.2, at: 1.34);
-      m.post(0.16, 1.0, dx: -1.5, dz: 1.9);
-      m.post(0.16, 1.0, dx: 1.5, dz: 1.9);
-      m.beam(3.2, 0.9, 0.14, dz: 1.9, at: 1.0);
-      m.dormer(0.55, 0.5, dz: -0.4);
-      m.tree(1.0, 1.8, dx: -2.0, dz: -1.2);
+      // El ala de la cocción, pegada a la casa y ciega: es donde se
+      // cuece y se guarda, no tiene ventanas. El tejado es un faldón que
+      // baja de la pared de la casa hacia el costado (la otra mitad queda
+      // dentro de la casa), así es parte del mismo edificio y su faldón
+      // mira para el mismo lado que el de la casa: el mismo color.
+      m.box(
+        PieceKind.cellar,
+        1.4,
+        1.9,
+        1.0,
+        dx: 1.5,
+        dz: 0.0,
+        at: 0,
+        ridge: true,
+      );
+      // El faldón llega siempre hasta arriba del primer piso de madera y no
+      // más: en un pueblo de tejados empinados no trepa por la casa. Lo que
+      // se empina el sitio se descuenta, así se ve igual que en la Ribera.
+      m.roof(
+        3.0,
+        2.15,
+        (baja + 0.85 - 1.0) / m.pitch,
+        dx: 0.8,
+        dz: 0.0,
+        at: 1.0,
+        along: false,
+      );
+      // La enseña: el tonel grande acostado contra el frente del ala.
+      m.barrel(1.0, 0.66, dx: 1.55, dz: 0.95 + 0.33, at: 0, lying: true);
+      // En la calle, la mesa con las jarras y dos toneles.
+      m.box(
+        PieceKind.table,
+        1.25,
+        0.95,
+        0.52,
+        dx: -0.05,
+        dz: 1.85,
+        at: 0,
+        ridge: true,
+      );
+      m.barrel(0.5, 0.64, dx: -1.3, dz: 0.55, deep: 1.1);
     },
   ),
 
   Landmark(
     'mercado',
     'Mercado cubierto',
-    14,
+    13,
     1,
-    'Un techo, unas arcadas y un día fijo a la semana. Aquí empieza a haber dinero.',
+    'Bajo un mismo techo se encuentran el campo, los oficios y la '
+        'gente. Un corazón que late cada semana.',
     (m) {
-      m.plinth(3.6, 2.8, 0.28);
-      m.arcade(3.4, 1.5, 2.6, rise: true);
-      m.beam(3.5, 2.7, 0.22);
-      m.floor(3.2, 2.5, 0.95);
-      m.roof(3.7, 3.0, 0.95);
-      m.dormer(0.7, 0.6, dz: 0.9);
-      m.dormer(0.7, 0.6, dz: -0.9);
-      m.chimney(0.3, 0.85, dx: 1.2);
-      m.banner(1.1, dx: -1.5, dz: 1.3, at: 1.7);
-      m.banner(1.1, dx: 1.5, dz: 1.3, at: 1.7);
-      m.box(PieceKind.parapet, 0.8, 0.8, 0.3, dx: -2.3, dz: 1.5, at: 0);
-      m.post(0.2, 1.4, dx: -2.3, dz: 1.5, at: 0.3);
-      m.stair(1.4, 0.28, 0.7, dz: 1.7);
-      m.tree(1.1, 2.0, dx: 2.4, dz: -1.4);
-    },
-  ),
-
-  Landmark(
-    'alhondiga',
-    'Alhóndiga',
-    14,
-    1,
-    'Se guarda el grano de todos y se vende al precio justo. Contra el hambre y contra el usurero.',
-    (m) {
-      m.plinth(3.2, 2.4, 0.34);
-      m.floor(2.9, 2.1, 1.2);
-      m.floor(2.85, 2.05, 1.05);
-      m.floor(2.8, 2.0, 0.95);
-      m.roof(3.25, 2.5, 0.9);
-      m.arcade(2.9, 1.0, 0.55, dz: 1.25, at: 0.34);
-      m.dormer(0.65, 0.6, dz: 0.8);
-      m.dormer(0.65, 0.6, dz: -0.8);
-      m.chimney(0.32, 0.9, dx: -1.0);
-      m.chimney(0.28, 0.8, dx: 1.0);
-      m.banner(1.0, dz: 1.4, at: 2.2);
-      m.stair(1.5, 0.34, 0.7, dz: 1.7);
-      m.box(PieceKind.parapet, 0.9, 0.6, 0.36, dx: -2.1, dz: 1.4, at: 0);
-      m.tree(1.0, 1.9, dx: 2.2, dz: 1.5);
-    },
-  ),
-
-  Landmark(
-    'salinas',
-    'Salinas',
-    15,
-    1,
-    'Charcas cuadradas y sol. La sal es lo que hace que el invierno se pueda comer.',
-    (m) {
-      for (var i = 0; i < 3; i++) {
-        for (var j = 0; j < 2; j++) {
-          m.water(1.5, 1.5, dx: -1.7 + i * 1.7, dz: -0.9 + j * 1.8);
-        }
-      }
-      m.palisade(3.4, 0.4, dz: -2.0);
-      m.palisade(3.4, 0.4, dz: 2.0);
-      m.plinth(1.6, 1.3, 0.34, dx: 2.4, dz: -1.2);
-      m.floor(1.35, 1.1, 0.85, dx: 2.4, dz: -1.2);
-      m.roof(1.6, 1.35, 0.45, dx: 2.4, dz: -1.2);
-      m.dome(1.0, 1.0, 0.9, dx: 2.4, dz: 1.2, at: 0);
-      m.post(0.16, 1.2, dx: -2.6, dz: 0.0);
-      m.beam(0.6, 3.0, 0.14, dx: -2.6, at: 1.2);
-      m.box(PieceKind.parapet, 3.4, 0.3, 0.22, dz: 0.0, at: 0);
-    },
-  ),
-
-  Landmark(
-    'aduana',
-    'Aduana',
-    12,
-    1,
-    'Lo que entra paga. Poco elegante, pero es lo que paga todo lo demás.',
-    (m) {
-      m.plinth(3.0, 2.2, 0.36);
-      m.floor(2.7, 1.95, 1.2);
-      m.floor(2.65, 1.9, 1.0);
-      m.roof(3.05, 2.3, 0.85);
-      m.arcade(2.7, 1.0, 0.5, dz: 1.15, at: 0.36);
-      m.dormer(0.6, 0.55, dz: 0.7);
-      m.chimney(0.3, 0.9, dx: -0.9);
-      m.banner(1.2, dz: 1.3, at: 2.0);
-      m.post(0.24, 1.8, dx: -2.2, dz: 1.4);
-      m.post(0.24, 1.8, dx: 2.2, dz: 1.4);
-      m.beam(4.6, 0.28, 0.2, dz: 1.4, at: 1.8);
-      m.stair(1.4, 0.36, 0.7, dz: 1.6);
+      // Lo que lo distingue de las otras veinte casas con tejado del catálogo
+      // es que **no tiene paredes**: se entra por cualquier lado. Toda la
+      // planta baja es arcada.
+      m.plinth(3.9, 3.1, 0.3);
+      m.arcade(3.7, 1.75, 2.9, rise: true);
+      m.parapet(3.95, 3.15, 0.3);
+      final cornisa = m.y;
+      m.roof(4.15, 3.35, 1.1);
+      m.dormer(0.8, 0.65, dz: 1.0);
+      m.dormer(0.8, 0.65, dz: -1.0);
+      m.banner(1.3, dx: -1.75, dz: 1.5, at: cornisa);
+      m.banner(1.3, dx: 1.75, dz: 1.5, at: cornisa);
+      m.stair(1.8, 0.3, 0.8, dz: 1.95);
+      m.water(1.05, 1.05, dx: -2.8, dz: 1.5);
+      m.tree(1.15, 2.1, dx: 2.8, dz: -1.6);
+      m.tree(0.95, 1.7, dx: -2.8, dz: -1.6);
+      m.box(PieceKind.parapet, 1.4, 0.42, 0.34, dx: -2.75, dz: -0.3, at: 0);
     },
   ),
 
   Landmark(
     'ceca',
     'Casa de la moneda',
-    14,
+    15,
     1,
-    'Moneda propia, con la marca del pueblo. Pocos sitios llegan a esto.',
+    'Monedas con el sello del pueblo, que viajan lejos y llevan su '
+        'nombre con orgullo.',
     (m) {
-      m.plinth(3.0, 2.3, 0.4);
-      m.floor(2.7, 2.0, 1.2);
-      m.floor(2.65, 1.95, 1.05);
-      m.parapet(2.95, 2.25, 0.35);
-      m.roof(2.9, 2.2, 0.7);
-      m.chimney(0.34, 1.0, dx: -0.9);
-      m.chimney(0.3, 0.9, dx: 0.9);
-      m.arcade(2.6, 0.9, 0.45, dz: 1.2, at: 0.4);
-      m.palisade(3.2, 0.9, dz: -1.6);
-      m.palisade(3.2, 0.9, dx: -1.9, along: false);
-      m.palisade(3.2, 0.9, dx: 1.9, along: false);
-      m.banner(1.0, dx: -1.0, dz: 1.3, at: 2.1);
-      m.banner(1.0, dx: 1.0, dz: 1.3, at: 2.1);
-      m.stair(1.3, 0.4, 0.7, dz: 1.6);
+      // Una ceca es un sitio cerrado: tapia alta alrededor, un bloque ciego
+      // dentro y la torre del arca en una esquina. Nada de esto se parece a
+      // una casa grande, que es lo que era antes.
+      m.box(PieceKind.parapet, 5.2, 0.32, 1.15, dz: -2.6, at: 0);
+      m.box(PieceKind.parapet, 5.2, 0.32, 1.15, dz: 2.6, at: 0);
+      m.box(PieceKind.parapet, 0.32, 5.5, 1.15, dx: -2.6, at: 0);
+      m.box(PieceKind.parapet, 0.32, 5.5, 1.15, dx: 2.6, at: 0);
+      m.plinth(2.7, 2.1, 0.4);
+      m.floor(2.4, 1.8, 1.35);
+      m.floor(2.35, 1.75, 1.15);
+      m.roof(2.7, 2.1, 0.75);
+      m.chimney(0.34, 1.0, dx: -0.85);
+      m.chimney(0.3, 0.9, dx: 0.85);
+      m.box(PieceKind.floor, 1.15, 1.15, 3.1, dx: 1.6, dz: -1.5, at: 0);
+      m.box(
+        PieceKind.parapet,
+        1.35,
+        1.35,
+        0.32,
+        dx: 1.6,
+        dz: -1.5,
+        ridge: true,
+        at: 3.1,
+      );
+      m.banner(1.05, dx: 1.6, dz: -1.5, at: 3.42);
+      m.sign(Motif.coin, dx: 0.7, front: 0.9, at: 1.75);
+      m.stair(1.3, 0.4, 0.75, dz: 1.5);
     },
   ),
 
   Landmark(
     'tejedores',
     'Gremio de tejedores',
-    13,
-    1,
-    'Telares en la planta alta y un gremio que fija el precio. El oficio se defiende junto.',
-    (m) {
-      m.plinth(2.8, 2.2, 0.32);
-      m.floor(2.5, 1.95, 1.15);
-      m.floor(2.45, 1.9, 1.05);
-      m.floor(2.4, 1.85, 0.95);
-      m.roof(2.85, 2.3, 0.85);
-      m.dormer(0.7, 0.62, dz: 0.85);
-      m.dormer(0.7, 0.62, dz: -0.85);
-      m.chimney(0.3, 0.9, dx: -0.9);
-      m.banner(1.0, dz: 1.25, at: 2.4);
-      m.post(0.16, 1.6, dx: -1.8, dz: 1.4);
-      m.post(0.16, 1.6, dx: 1.8, dz: 1.4);
-      m.beam(3.8, 0.9, 0.14, dz: 1.4, at: 1.6);
-      m.field(2.4, 0.9, dz: -1.9);
-    },
-  ),
-
-  Landmark(
-    'canteros',
-    'Gremio de canteros',
-    13,
-    1,
-    'Los que saben cortar piedra ya no vienen de fuera: viven aquí.',
-    (m) {
-      m.plinth(2.8, 2.2, 0.36);
-      m.floor(2.5, 1.95, 1.2);
-      m.floor(2.45, 1.9, 1.0);
-      m.parapet(2.75, 2.15, 0.32);
-      m.roof(2.7, 2.1, 0.7);
-      m.arcade(2.4, 0.95, 0.5, dz: 1.15, at: 0.36);
-      m.box(PieceKind.plinth, 1.1, 1.1, 0.5, dx: -2.0, dz: -0.8, at: 0);
-      m.box(PieceKind.plinth, 0.8, 0.8, 0.45, dx: -2.0, dz: 0.7, at: 0);
-      m.post(0.5, 1.4, dx: 2.0, dz: -0.9);
-      m.chimney(0.3, 0.9, dx: 0.8);
-      m.banner(0.9, dz: 1.25, at: 2.2);
-      m.stair(1.2, 0.36, 0.65, dz: 1.5);
-      m.tree(1.0, 1.9, dx: 2.2, dz: 1.5);
-    },
-  ),
-
-  Landmark(
-    'herrador',
-    'Casa del herrador',
     11,
     1,
-    'Un caballo cojo no llega a ningún lado. Todo el camino pasa por esta puerta.',
+    'Hilos que se cruzan para hacer algo más fuerte. Un oficio que se '
+        'sostiene entre todos.',
     (m) {
-      m.plinth(2.4, 1.9, 0.28);
-      m.floor(2.1, 1.65, 1.1);
-      m.floor(2.05, 1.6, 0.9);
-      m.roof(2.45, 2.0, 0.7);
-      m.chimney(0.4, 1.2, dx: -0.75);
-      m.post(0.18, 1.2, dx: -1.6, dz: 1.2);
-      m.post(0.18, 1.2, dx: 1.6, dz: 1.2);
-      m.beam(3.4, 1.0, 0.16, dz: 1.2, at: 1.2);
-      m.roof(3.5, 1.3, 0.4, dz: 1.25, at: 1.36);
-      m.water(0.85, 0.85, dx: 1.7, dz: -0.8);
-      m.palisade(2.4, 0.7, dz: -1.6);
-    },
-  ),
-
-  Landmark(
-    'cuadras',
-    'Cuadras',
-    12,
-    1,
-    'Cuadras y abrevadero. Los que van de paso ya pueden quedarse a dormir.',
-    (m) {
-      m.plinth(3.4, 2.0, 0.26);
-      m.floor(3.1, 1.75, 1.05);
-      m.roof(3.5, 2.15, 0.8);
-      m.dormer(0.6, 0.55, dx: -1.0, dz: 0.5);
-      m.dormer(0.6, 0.55, dx: 0.0, dz: 0.5);
-      m.dormer(0.6, 0.55, dx: 1.0, dz: 0.5);
-      m.palisade(3.4, 0.85, dz: -1.9);
-      m.palisade(2.6, 0.85, dx: -1.9, along: false);
-      m.palisade(2.6, 0.85, dx: 1.9, along: false);
-      m.water(1.0, 0.8, dz: -1.4);
-      m.field(3.0, 0.9, dz: -2.5);
-      m.tree(1.1, 2.0, dx: 2.2, dz: 1.4);
-    },
-  ),
-
-  Landmark(
-    'posadaCamino',
-    'Posada del camino',
-    14,
-    1,
-    'Cama, cuadra y fuego. El pueblo empieza a estar en el mapa de alguien.',
-    (m) {
-      m.plinth(3.0, 2.3, 0.3);
-      m.floor(2.7, 2.05, 1.15);
-      m.floor(2.65, 2.0, 1.05);
-      m.floor(2.6, 1.95, 0.95);
-      m.roof(3.05, 2.4, 0.9);
-      m.dormer(0.7, 0.6, dx: -0.8, dz: 0.8);
-      m.dormer(0.7, 0.6, dx: 0.8, dz: 0.8);
-      m.chimney(0.34, 1.0, dx: -1.1);
-      m.chimney(0.3, 0.9, dx: 1.1);
-      m.banner(1.0, dx: 1.2, dz: 1.35, at: 1.6);
-      m.outbuilding(1.6, 1.3, 0.9, 0.5, dx: 2.3, dz: -0.8);
-      m.water(0.9, 0.8, dx: -2.2, dz: 1.2);
-      m.tree(1.1, 2.1, dx: -2.2, dz: -1.2);
+      // El gremio: la casa grande con el soportal donde se vende, y delante
+      // los tendederos con las telas teñidas de colores, que es lo que se ve
+      // desde lejos. El cartel con las telas, en la esquina.
+      m.plinth(2.9, 2.3, 0.34);
+      m.floor(2.6, 2.0, 1.25);
+      m.floor(2.55, 1.95, 1.1);
+      m.arcade(2.5, 1.0, 1.9, rise: true);
+      m.roof(2.95, 2.4, 0.9);
+      m.dormer(0.7, 0.6, dz: 0.95);
+      m.chimney(0.32, 0.95, dx: -0.95);
+      m.sign(Motif.cloth, dx: 1.0, front: 1.0, at: 1.4);
+      m.cloths(2.2, 1.5, dx: -1.2, dz: 2.1);
+      m.cloths(2.2, 1.35, dx: 1.25, dz: 2.25);
+      m.field(2.8, 1.0, dz: -2.3);
     },
   ),
 
   Landmark(
     'hospederia',
     'Hospital de peregrinos',
-    15,
+    16,
     1,
-    'Camas para los que van de paso rezando. Se les da lo que haga falta y no se pregunta.',
+    'Un techo y un plato caliente para el viajero. La hospitalidad '
+        'hecha piedra.',
     (m) {
-      m.plinth(3.4, 2.4, 0.34);
-      m.floor(3.1, 2.15, 1.2);
-      m.floor(3.05, 2.1, 1.05);
-      m.roof(3.45, 2.5, 0.9);
-      m.arcade(3.0, 1.05, 0.6, dz: 1.25, at: 0.34);
-      m.beam(3.2, 0.65, 0.18, dz: 1.25, at: 1.39);
-      m.roof(3.4, 1.0, 0.4, dz: 1.35, at: 1.57);
-      m.dormer(0.7, 0.6, dx: -1.0, dz: 0.8);
-      m.dormer(0.7, 0.6, dx: 1.0, dz: 0.8);
-      m.chimney(0.32, 0.95, dx: -1.2);
-      m.box(PieceKind.parapet, 0.7, 0.3, 0.55, at: 2.59);
-      m.post(0.18, 0.4, at: 3.14);
-      m.water(1.0, 1.0, dx: -2.4, dz: -1.0);
-      m.tree(1.2, 2.2, dx: 2.4, dz: -1.2);
-      m.palisade(3.0, 0.6, dz: -1.9);
-    },
-  ),
-
-  Landmark(
-    'leproseria',
-    'Leprosería',
-    12,
-    1,
-    'Apartada, con su cerco y su pozo. Cuidar a los que dan miedo dice más que una catedral.',
-    (m) {
-      m.palisade(3.6, 1.0, dz: -2.0);
-      m.palisade(3.6, 1.0, dz: 2.0);
-      m.palisade(4.0, 1.0, dx: -1.8, along: false);
-      m.plinth(2.6, 2.0, 0.28, dx: 0.4);
-      m.floor(2.3, 1.75, 1.05, dx: 0.4);
-      m.roof(2.65, 2.1, 0.75, dx: 0.4);
-      m.box(PieceKind.parapet, 0.6, 0.26, 0.5, dx: 0.4, at: 1.33);
-      m.chimney(0.28, 0.85, dx: -0.4);
-      m.water(1.0, 0.9, dx: -1.0, dz: 1.5);
-      m.tree(1.1, 2.0, dx: 1.9, dz: -1.5);
-      m.tree(1.0, 1.8, dx: 1.9, dz: 1.5);
-      m.field(2.0, 0.9, dx: -0.6, dz: -1.5);
+      // El hospital de peregrinos: la casa larga con el soportal donde se
+      // espera, el pozo para el que llega con sed y el cartel de la cama.
+      m.plinth(3.7, 2.5, 0.34);
+      m.floor(3.4, 2.2, 1.3);
+      m.floor(3.35, 2.15, 1.1);
+      m.roof(3.75, 2.6, 1.0);
+      m.arcade(3.3, 1.2, 0.75, dz: 1.6, at: 0);
+      m.roof(3.5, 1.05, 0.45, dz: 1.62, at: 1.2);
+      m.dormer(0.7, 0.6, dx: -1.15, dz: 0.8);
+      m.dormer(0.7, 0.6, dx: 1.15, dz: 0.8);
+      m.chimney(0.34, 1.05, dx: -1.3);
+      m.sign(Motif.bed, dx: 1.5, front: 1.1, at: 1.55);
+      m.box(PieceKind.plinth, 1.0, 1.0, 0.26, dx: -2.8, dz: 1.3, at: 0);
+      m.box(
+        PieceKind.parapet,
+        0.75,
+        0.75,
+        0.45,
+        dx: -2.8,
+        dz: 1.3,
+        ridge: true,
+        at: 0.26,
+      );
+      m.water(1.2, 1.2, dx: -2.8, dz: -0.2);
+      m.tree(1.25, 2.3, dx: 2.8, dz: -1.4);
+      m.palisade(3.4, 0.6, dz: -2.2);
+      m.stair(1.5, 0.34, 0.7, dz: 2.15);
     },
   ),
 
   Landmark(
     'botica',
     'Botica',
-    11,
+    12,
     1,
-    'Frascos, hierbas y un libro. Empieza a haber remedio para algunas cosas.',
+    'Hierbas, saber y cuidado al alcance de todos. Aquí empieza la '
+        'curación.',
     (m) {
+      // La botica: la casa del boticario con su cartel del almirez, las
+      // tinajas de los ungüentos en la puerta y el huerto de hierbas al lado.
       m.plinth(2.3, 1.9, 0.3);
-      m.floor(2.0, 1.65, 1.1);
-      m.floor(1.95, 1.6, 1.0);
-      m.floor(1.9, 1.55, 0.9);
-      m.roof(2.35, 2.0, 0.75);
-      m.dormer(0.6, 0.55, dz: 0.7);
-      m.banner(0.8, dx: 0.8, dz: 1.05, at: 1.5);
-      m.chimney(0.28, 0.85, dx: -0.6);
-      m.field(1.8, 0.8, dz: -1.6);
-      m.tree(0.9, 1.6, dx: 1.6, dz: -1.2);
-      m.palisade(2.0, 0.55, dz: -2.1);
+      m.floor(2.0, 1.65, 1.15);
+      m.floor(1.95, 1.6, 1.05);
+      m.roof(2.35, 2.0, 0.8);
+      m.dormer(0.6, 0.55, dz: 0.72);
+      m.chimney(0.3, 0.9, dx: -0.6);
+      m.sign(Motif.mortar, dx: 0.55, front: 0.825, at: 1.0);
+      m.barrel(0.32, 0.42, dx: 0.2, dz: 1.2, motif: Motif.clay);
+      m.barrel(0.32, 0.42, dx: 0.6, dz: 1.2, motif: Motif.clay);
+      m.field(1.1, 1.0, dx: -1.75, dz: 1.0);
+      m.field(1.1, 1.0, dx: -1.75, dz: -0.25);
+      m.tree(0.95, 1.7, dx: 1.8, dz: -1.35);
     },
   ),
 
   Landmark(
     'escuela',
     'Escuela de gramática',
-    13,
+    11,
     1,
-    'Latín y cuentas para quien quiera. A partir de hoy se puede salir de aquí sabiendo.',
+    'Donde los niños aprenden a leer el mundo. Cada lección es una '
+        'puerta que se abre.',
     (m) {
-      m.plinth(3.0, 2.2, 0.34);
-      m.floor(2.7, 1.95, 1.2);
-      m.floor(2.65, 1.9, 1.05);
-      m.roof(3.05, 2.3, 0.85);
-      m.arcade(2.6, 1.0, 0.55, dz: 1.15, at: 0.34);
-      m.beam(2.8, 0.6, 0.16, dz: 1.15, at: 1.34);
-      m.dormer(0.65, 0.6, dx: -0.8, dz: 0.75);
-      m.dormer(0.65, 0.6, dx: 0.8, dz: 0.75);
-      m.chimney(0.3, 0.9, dx: -1.0);
-      m.box(PieceKind.parapet, 0.6, 0.5, 0.45, at: 2.59);
-      m.banner(0.8, at: 3.04);
-      m.tree(1.2, 2.2, dx: -2.2, dz: 1.3);
-      m.stair(1.3, 0.34, 0.65, dz: 1.55);
+      m.plinth(3.4, 2.8, 0.34, dz: 0.1);
+      m.floor(2.9, 2.0, 1.3);
+      m.floor(2.85, 1.95, 1.1);
+      m.roof(3.25, 2.4, 0.95);
+      m.arcade(2.8, 1.3, 0.7, dz: 1.0, at: 0);
+      m.beam(3.0, 0.8, 0.18, dz: 1.0, at: 1.25);
+      m.dormer(0.65, 0.6, dx: -0.9, dz: 0.75);
+      m.dormer(0.65, 0.6, dx: 0.9, dz: 0.75);
+      // El cartel del libro, colgado del soportal: lo que dice que aquí se
+      // enseña y no se vive.
+      m.sign(Motif.book, dx: 1.25, front: 1.35, at: 1.43);
+      m.tree(1.25, 2.3, dx: -2.4, dz: 1.5);
+      m.stair(2.8, 0.34, 0.7, dz: 1.45);
     },
   ),
 
   Landmark(
     'escribania',
     'Escribanía',
-    12,
+    11,
     1,
-    'Alguien que sabe escribir lo que se acuerda. Las palabras dejan de perderse.',
+    'La palabra escrita que guarda los acuerdos y la memoria. Aquí la '
+        'confianza tiene su casa.',
     (m) {
-      m.plinth(2.5, 2.0, 0.32);
-      m.floor(2.2, 1.75, 1.15);
-      m.floor(2.15, 1.7, 1.05);
-      m.floor(2.1, 1.65, 0.95);
-      m.roof(2.55, 2.05, 0.8);
-      m.dormer(0.6, 0.55, dz: 0.75);
+      // La escribanía: tres plantas estrechas, la escalera exterior hasta la
+      // puerta de arriba, donde se firma, y el cartel de la pluma.
+      m.plinth(2.4, 2.0, 0.32);
+      m.floor(2.1, 1.7, 1.2);
+      m.floor(2.05, 1.65, 1.1);
+      m.floor(2.0, 1.6, 1.0);
+      m.roof(2.45, 2.05, 0.85);
+      m.dormer(0.6, 0.55, dz: 0.78);
       m.chimney(0.3, 0.9, dx: -0.7);
-      m.chimney(0.26, 0.8, dx: 0.7);
-      m.banner(0.9, dz: 1.1, at: 2.2);
-      m.arcade(2.1, 0.9, 0.45, dz: 1.0, at: 0.32);
-      m.tree(1.0, 1.9, dx: 1.8, dz: 1.2);
-      m.stair(1.1, 0.32, 0.6, dz: 1.4);
-    },
-  ),
-
-  Landmark(
-    'banos',
-    'Baños',
-    12,
-    1,
-    'Agua caliente bajo una cúpula. Un lujo, y de los que se notan.',
-    (m) {
-      m.plinth(3.0, 2.6, 0.34);
-      m.floor(2.7, 2.3, 1.15);
-      m.dome(2.5, 2.1, 1.0);
-      m.dome(1.0, 1.0, 0.55, dx: -1.55, dz: -0.8, at: 0.34);
-      m.dome(1.0, 1.0, 0.55, dx: -1.55, dz: 0.8, at: 0.34);
-      m.chimney(0.28, 0.8, dx: 0.9);
-      m.water(1.6, 1.6, dx: 2.2, dz: 0.6);
-      m.arcade(2.0, 0.9, 0.5, dz: 1.4, at: 0.34);
-      m.post(0.2, 1.3, dx: 1.6, dz: 1.6);
-      m.beam(1.6, 0.24, 0.16, dx: 2.2, dz: 1.6, at: 1.3);
-      m.tree(1.1, 2.0, dx: -2.2, dz: 1.4);
-      m.stair(1.2, 0.34, 0.6, dz: 1.7);
+      m.stair(0.9, 1.52, 1.35, dz: 1.55);
+      m.box(PieceKind.porch, 0.95, 0.55, 0.5, dz: 1.15, at: 1.52);
+      m.sign(Motif.quill, dx: 0.8, front: 0.85, at: 1.25);
+      m.tree(1.0, 1.9, dx: -1.95, dz: -1.25);
     },
   ),
 
   Landmark(
     'capilla',
     'Capilla',
-    12,
+    11,
     1,
-    'Campana propia. Ahora las horas del pueblo las marca el pueblo.',
+    'Un rincón de recogimiento y de paz. Pequeña por fuera, inmensa por '
+        'dentro.',
     (m) {
-      m.plinth(2.4, 3.2, 0.34);
-      m.floor(2.1, 2.9, 1.35);
-      m.roof(2.45, 3.25, 1.0, along: false);
-      m.box(PieceKind.floor, 1.0, 1.0, 2.6, dz: -2.1, ridge: true, at: 0);
-      m.box(PieceKind.parapet, 1.2, 1.2, 0.3, dz: -2.1, ridge: true, at: 2.6);
-      m.spire(1.05, 1.05, 1.0, dz: -2.1, at: 2.9);
-      m.box(PieceKind.parapet, 0.6, 0.26, 0.5, at: 1.69);
-      m.arcade(2.0, 0.9, 0.4, dz: 1.5, at: 0.34);
-      m.tree(1.2, 2.3, dx: 1.9, dz: 1.4);
-      m.palisade(2.6, 0.55, dx: -1.7, along: false);
-      m.stair(1.2, 0.34, 0.6, dz: 1.85);
-      m.banner(0.7, dz: -2.1, at: 3.75);
+      m.plinth(2.5, 3.4, 0.34);
+      m.floor(2.2, 3.1, 1.45);
+      m.roof(2.55, 3.45, 1.15, along: false);
+      m.box(PieceKind.floor, 1.15, 1.15, 2.9, dz: -2.1, at: 0);
+      m.box(
+        PieceKind.parapet,
+        1.35,
+        1.35,
+        0.32,
+        dz: -2.1,
+        ridge: true,
+        at: 2.9,
+      );
+      m.spire(1.2, 1.2, 1.15, dz: -2.1, at: 3.22);
+      m.roof(1.8, 1.0, 0.3, dz: 1.6, at: 1.4);
+      m.stair(1.5, 0.34, 0.7, dz: 1.85);
+      m.tree(1.25, 2.5, dx: 1.95, dz: 1.55);
+      m.tree(1.15, 2.2, dx: -1.95, dz: 1.55);
+      m.palisade(3.2, 0.55, dx: -1.85, dz: -0.3, along: false);
     },
   ),
 
@@ -1299,17 +1246,21 @@ final List<Landmark> landmarks = [
     'Campanario exento',
     13,
     1,
-    'Suelto, alto, y se oye desde las eras. Para la misa, para el fuego y para el peligro.',
+    'Su voz marca las horas, las fiestas y los encuentros. Todo el '
+        'valle la reconoce.',
     (m) {
-      m.plinth(2.2, 2.2, 0.42);
-      m.shaft(1.7, 5, 0.85, taper: 0.07);
-      m.arcade(1.5, 0.9, 1.5, rise: true);
-      m.parapet(1.95, 1.95, 0.4);
-      m.spire(1.7, 1.7, 1.3);
-      m.stair(1.0, 0.42, 0.75, dz: 1.3);
-      m.banner(0.9, at: 7.1);
-      m.tree(1.1, 2.1, dx: 1.9, dz: 1.4);
-      m.palisade(2.4, 0.5, dz: -1.5);
+      m.plinth(2.4, 2.4, 0.42);
+      m.shaft(1.8, 4, 0.9);
+      // El cuerpo de campanas: dos pisos abiertos, que es lo que hace que una
+      // torre sea un campanario y no un torreón.
+      m.arcade(1.7, 1.1, 1.7, rise: true);
+      m.arcade(1.7, 1.0, 1.7, rise: true);
+      m.parapet(2.15, 2.15, 0.34);
+      m.spire(1.9, 1.9, 1.6);
+      m.stair(1.15, 0.42, 0.85, dz: 1.55);
+      m.box(PieceKind.parapet, 2.8, 0.3, 0.5, dz: -2.0, at: 0);
+      m.box(PieceKind.parapet, 1.3, 0.42, 0.35, dz: 1.6, at: 0);
+      m.tree(1.25, 2.3, dx: 2.1, dz: 1.4);
     },
   ),
 
@@ -1318,26 +1269,33 @@ final List<Landmark> landmarks = [
     'Claustro',
     18,
     1,
-    'Cuatro galerías, un pozo y silencio en medio. El sitio más quieto que hay.',
+    'Cuatro galerías en torno a un jardín sereno. Un lugar hecho para '
+        'pensar y estudiar.',
     (m) {
-      m.plinth(4.0, 4.0, 0.26);
-      for (final s in [-1.0, 1.0]) {
-        m.arcade(3.6, 1.15, 0.7, dz: s * 1.55, at: 0.26, along: true);
-        m.arcade(3.6, 1.15, 0.7, dx: s * 1.55, at: 0.26, along: false);
-      }
-      for (final s in [-1.0, 1.0]) {
-        m.beam(3.9, 0.8, 0.18, dz: s * 1.55, at: 1.41);
-        m.beam(0.8, 3.9, 0.18, dx: s * 1.55, at: 1.41);
-      }
-      for (final s in [-1.0, 1.0]) {
-        m.roof(4.1, 1.1, 0.5, dz: s * 1.6, at: 1.59, along: true);
-        m.roof(1.1, 4.1, 0.5, dx: s * 1.6, at: 1.59, along: false);
-      }
-      m.water(1.2, 1.2);
-      m.plinth(0.8, 0.8, 0.3);
-      m.tree(1.0, 1.7, dx: -0.9, dz: 0.9);
-      m.tree(1.0, 1.6, dx: 0.9, dz: -0.9);
-      m.field(1.0, 1.0, dx: 0.9, dz: 0.9);
+      // Un claustro es un **hueco**: cuatro galerías de arcos mirando a un
+      // patio. Antes era una casa con arcos en un lado, que es otra cosa.
+      m.arcade(5.0, 1.35, 0.95, dz: -2.2, at: 0);
+      m.arcade(5.0, 1.35, 0.95, dz: 2.2, at: 0);
+      m.arcade(5.0, 1.35, 0.95, dx: -2.2, along: false, at: 0);
+      m.arcade(5.0, 1.35, 0.95, dx: 2.2, along: false, at: 0);
+      m.roof(5.3, 1.15, 0.5, dz: 2.2, at: 1.35);
+      m.roof(1.15, 5.3, 0.5, dx: -2.2, along: false, at: 1.35);
+      m.roof(1.15, 5.3, 0.5, dx: 2.2, along: false, at: 1.35);
+      // El dormitorio, sobre la galería del norte. Va encima de **los arcos**
+      // y no encima del tejadillo: un tejado sube lo que sube en cada
+      // comarca, y lo que se apoye en su punta se queda en el aire en la
+      // comarca que construye plano.
+      m.box(PieceKind.floor, 5.0, 1.0, 1.15, dz: -2.2, ridge: true, at: 1.35);
+      m.roof(5.3, 1.25, 0.55, dz: -2.2, at: 2.5);
+      m.field(1.5, 1.5, dx: -0.85, dz: -0.85);
+      m.field(1.5, 1.5, dx: 0.85, dz: -0.85);
+      m.field(1.5, 1.5, dx: -0.85, dz: 0.85);
+      m.field(1.5, 1.5, dx: 0.85, dz: 0.85);
+      m.water(1.1, 1.1);
+      m.box(PieceKind.plinth, 0.85, 0.85, 0.3, at: 0);
+      m.box(PieceKind.parapet, 0.65, 0.65, 0.45, ridge: true, at: 0.3);
+      m.tree(1.15, 2.0, dx: -1.5, dz: 1.5);
+      m.tree(1.0, 1.7, dx: 1.5, dz: -1.5);
     },
   ),
 
@@ -1346,43 +1304,59 @@ final List<Landmark> landmarks = [
     'Refectorio',
     13,
     1,
-    'Una mesa larga y todos comiendo a la vez. Muchas cosas se arreglan así.',
+    'La mesa compartida que une a la comunidad. Cada comida es un acto '
+        'de hermandad.',
     (m) {
-      m.plinth(3.8, 2.4, 0.34);
-      m.floor(3.5, 2.1, 1.45);
-      m.roof(3.85, 2.5, 1.0);
-      m.arcade(3.4, 1.1, 0.55, dz: 1.2, at: 0.34);
-      m.dormer(0.7, 0.62, dx: -1.2, dz: 0.8);
-      m.dormer(0.7, 0.62, dx: 0.0, dz: 0.8);
-      m.dormer(0.7, 0.62, dx: 1.2, dz: 0.8);
-      m.chimney(0.34, 1.0, dx: -1.5);
-      m.box(PieceKind.parapet, 0.6, 0.26, 0.5, at: 1.79);
-      m.field(2.6, 1.0, dz: -1.9);
-      m.tree(1.1, 2.0, dx: -2.5, dz: 1.3);
-      m.tree(1.1, 1.9, dx: 2.5, dz: 1.3);
-      m.stair(1.4, 0.34, 0.65, dz: 1.6);
+      m.plinth(4.6, 2.4, 0.34);
+      m.floor(4.3, 2.1, 1.75);
+      m.roof(4.7, 2.5, 1.2);
+      // Contrafuertes: la nave es larga y baja, y son ellos los que la hacen
+      // leerse como refectorio y no como pajar grande.
+      m.box(PieceKind.parapet, 0.34, 0.55, 1.45, dx: -1.55, dz: 1.2, at: 0);
+      m.box(PieceKind.parapet, 0.34, 0.55, 1.45, dz: 1.2, at: 0);
+      m.box(PieceKind.parapet, 0.34, 0.55, 1.45, dx: 1.55, dz: 1.2, at: 0);
+      m.box(PieceKind.parapet, 0.34, 0.55, 1.45, dx: -1.55, dz: -1.2, at: 0);
+      m.box(PieceKind.parapet, 0.34, 0.55, 1.45, dz: -1.2, at: 0);
+      m.box(PieceKind.parapet, 0.34, 0.55, 1.45, dx: 1.55, dz: -1.2, at: 0);
+      m.dormer(0.7, 0.6, dz: 0.8);
+      m.chimney(0.34, 1.05, dx: -1.85);
+      m.stair(1.5, 0.34, 0.7, dz: 1.6);
+      m.tree(1.25, 2.3, dx: 2.9, dz: -1.3);
     },
   ),
 
   Landmark(
     'bodega',
     'Bodega',
-    12,
+    13,
     1,
-    'Bóveda fresca bajo tierra. El vino ya puede esperar unos años.',
+    'En la penumbra fresca, el vino madura sin prisa. La paciencia '
+        'también se cosecha.',
     (m) {
-      m.plinth(3.2, 2.2, 0.26);
-      m.arcade(3.0, 1.2, 2.0, rise: true);
-      m.beam(3.1, 2.1, 0.2);
-      m.floor(2.9, 1.95, 0.9);
-      m.roof(3.25, 2.3, 0.8);
-      m.stair(1.4, 0.26, 0.7, dz: 1.45);
-      m.dormer(0.65, 0.6, dz: 0.7);
-      m.chimney(0.28, 0.85, dx: 1.0);
-      for (var i = 0; i < 3; i++) {
-        m.palisade(2.8, 0.7, dz: -1.7 - i * 0.55);
-      }
-      m.tree(1.0, 1.8, dx: 2.2, dz: 1.3);
+      // La bodega: media está enterrada —los lomos de tierra con su
+      // respiradero— y se entra por las bocas de piedra. Lo que la dice son
+      // los toneles en la puerta, el cartel de las uvas y la viña detrás.
+      m.dome(1.9, 2.7, 0.95, dx: -1.7, at: 0);
+      m.dome(1.9, 2.7, 0.95, dx: 0.4, at: 0);
+      m.box(
+        PieceKind.chimney,
+        0.32,
+        0.32,
+        0.55,
+        dx: -1.7,
+        dz: -0.6,
+        ridge: true,
+        at: 0.7,
+      );
+      m.box(PieceKind.parapet, 1.25, 1.0, 0.95, dx: -1.7, dz: 1.55, at: 0);
+      m.box(PieceKind.parapet, 1.25, 1.0, 0.95, dx: 0.4, dz: 1.55, at: 0);
+      m.sign(Motif.grapes, dx: 0.4, front: 2.05, at: 0.45);
+      m.outbuilding(1.7, 1.35, 1.0, 0.58, dx: 2.5, dz: -0.4);
+      m.barrel(0.5, 0.62, dx: 1.5, dz: 1.75);
+      m.barrel(0.5, 0.62, dx: 2.1, dz: 1.75);
+      m.barrel(0.5, 0.62, dx: 1.8, dz: 1.75, at: 0.62);
+      m.field(3.8, 1.0, dz: -2.5);
+      m.palisade(3.8, 0.55, dz: -3.0);
     },
   ),
 
@@ -1391,67 +1365,22 @@ final List<Landmark> landmarks = [
     'Silos de grano',
     13,
     1,
-    'Tres cilindros llenos hasta arriba. Un mal año deja de ser una catástrofe.',
+    'Grano a salvo para los años que vienen. La tranquilidad de un '
+        'pueblo que mira adelante.',
     (m) {
-      m.plinth(3.6, 2.2, 0.3);
+      m.box(PieceKind.plinth, 5.6, 1.9, 0.32, at: 0);
       for (var i = 0; i < 3; i++) {
-        m.box(
-          PieceKind.floor,
-          1.0,
-          1.0,
-          1.8,
-          dx: -1.15 + i * 1.15,
-          dz: -0.2,
-          ridge: true,
-          at: 0.3,
-        );
+        final dx = -1.75 + i * 1.75;
+        // Ciegos y altos: un silo no tiene ventanas, y con planta de vivienda
+        // los tres salían siendo una hilera de casas con el tejado en punta.
+        m.box(PieceKind.parapet, 1.3, 1.3, 3.3, dx: dx, at: 0.32);
+        m.spire(1.45, 1.45, 1.1, dx: dx, at: 3.62);
       }
-      for (var i = 0; i < 3; i++) {
-        m.dome(1.05, 1.05, 0.75, dx: -1.15 + i * 1.15, dz: -0.2, at: 2.1);
-      }
-      m.outbuilding(1.5, 1.2, 1.0, 0.5, dz: 1.3);
-      m.beam(3.4, 0.3, 0.2, dz: 0.55, at: 1.6);
-      m.field(3.0, 1.0, dz: -1.6);
-      m.palisade(3.4, 0.6, dz: -2.2);
-      m.stair(1.0, 0.3, 0.6, dz: 2.1);
-    },
-  ),
-
-  Landmark(
-    'palomarTorre',
-    'Palomar torre',
-    12,
-    1,
-    'Mil nidos en una torre. Palomas, abono y correo, todo en la misma piedra.',
-    (m) {
-      m.plinth(2.2, 2.2, 0.36);
-      m.shaft(1.6, 4, 0.8, taper: 0.06);
-      m.parapet(1.85, 1.85, 0.32);
-      m.dome(1.6, 1.6, 0.9);
-      m.dome(0.5, 0.5, 0.4, at: 4.78);
-      m.arcade(1.4, 0.7, 0.4, dz: 0.85, at: 2.76);
-      m.palisade(2.6, 0.6, dz: -1.5);
-      m.tree(1.0, 1.8, dx: 1.8, dz: 1.3);
-      m.field(2.2, 0.9, dz: 1.9);
-    },
-  ),
-
-  Landmark(
-    'reloj',
-    'Torre del reloj',
-    15,
-    1,
-    'La misma hora para todos. Parece poca cosa y lo cambia todo.',
-    (m) {
-      m.plinth(2.3, 2.3, 0.42);
-      m.shaft(1.75, 6, 0.82);
-      m.parapet(2.05, 2.05, 0.4);
-      m.spire(1.8, 1.8, 1.5);
-      m.dormer(0.6, 0.6, dz: -0.95, at: 4.2);
-      m.stair(1.1, 0.42, 0.7, dz: 1.45);
-      m.banner(1.0, at: 7.24);
-      m.arcade(1.5, 0.8, 0.4, dz: 0.95, at: 4.9);
-      m.outbuilding(1.2, 1.1, 0.9, 0.5, dx: 2.0, dz: -0.9);
+      m.stair(1.25, 0.32, 0.72, dz: 1.3);
+      m.field(4.2, 1.2, dz: -2.3);
+      m.palisade(4.6, 0.6, dz: -2.8);
+      m.outbuilding(1.45, 1.2, 0.9, 0.5, dx: 3.1, dz: 1.3);
+      m.tree(1.05, 1.9, dx: -3.1, dz: 1.4);
     },
   ),
 
@@ -1460,206 +1389,51 @@ final List<Landmark> landmarks = [
     'Faro',
     17,
     1,
-    'Un fuego encendido toda la noche para gente que no conocés.',
+    'Una luz encendida cada noche para guiar a los que vuelven. Nadie '
+        'navega solo.',
     (m) {
-      m.water(4.2, 2.0, dz: 2.6);
-      m.plinth(2.8, 2.8, 0.5);
-      m.plinth(2.2, 2.2, 0.4);
-      m.shaft(1.7, 6, 0.85, taper: 0.1);
-      m.parapet(1.7, 1.7, 0.42);
-      m.arcade(1.2, 0.85, 1.2, rise: true);
-      m.dome(1.4, 1.4, 0.7);
-      m.banner(0.9);
-      m.stair(1.1, 0.5, 0.8, dz: 1.7);
-      m.outbuilding(1.3, 1.1, 0.9, 0.5, dx: 2.2, dz: -1.2);
-      m.post(0.2, 1.4, dx: -1.9, dz: 1.9);
-    },
-  ),
-
-  Landmark(
-    'puente',
-    'Puente de piedra',
-    15,
-    1,
-    'Arcos de piedra, y ya no importa cómo venga el río.',
-    (m) {
-      m.water(5.0, 2.6, dz: 0.2);
-      m.plinth(1.0, 2.4, 0.7, dx: -1.6, dz: 0.2);
-      m.plinth(1.0, 2.4, 0.7, dx: 0.0, dz: 0.2);
-      m.plinth(1.0, 2.4, 0.7, dx: 1.6, dz: 0.2);
-      m.arcade(4.6, 1.0, 2.2, dz: 0.2, along: true, at: 0.7);
-      m.beam(5.0, 2.4, 0.28, dz: 0.2, at: 1.7);
-      m.palisade(5.0, 0.55, dz: -0.95);
-      m.palisade(5.0, 0.55, dz: 1.35);
-      m.plinth(1.4, 1.4, 0.6, dx: -2.6, dz: 0.2);
-      m.plinth(1.4, 1.4, 0.6, dx: 2.6, dz: 0.2);
-      m.post(0.3, 1.6, dx: -2.6, dz: 0.2, at: 1.98);
-      m.post(0.3, 1.6, dx: 2.6, dz: 0.2, at: 1.98);
-      m.banner(0.8, dx: -2.6, dz: 0.2, at: 3.58);
-      m.stair(1.4, 0.4, 0.8, dx: -3.2, dz: 0.2);
-      m.tree(1.1, 2.0, dx: 2.6, dz: -1.8);
-    },
-  ),
-
-  Landmark(
-    'acueducto',
-    'Acueducto',
-    18,
-    1,
-    'Dos órdenes de arcos trayendo agua desde el monte. Se cruza el valle por encima.',
-    (m) {
-      for (var i = 0; i < 4; i++) {
-        m.plinth(0.7, 1.2, 0.5, dx: -2.4 + i * 1.6);
-      }
-      for (var i = 0; i < 4; i++) {
-        m.post(0.55, 2.0, dx: -2.4 + i * 1.6, at: 0.5);
-      }
-      m.arcade(5.4, 1.3, 1.1, at: 2.5, along: true);
-      m.beam(5.6, 1.2, 0.3, at: 3.8);
-      m.arcade(5.4, 0.9, 0.9, at: 4.1, along: true);
-      m.beam(5.6, 1.0, 0.26, at: 5.0);
-      m.box(PieceKind.parapet, 5.6, 0.24, 0.4, dz: -0.42, at: 5.26);
-      m.box(PieceKind.parapet, 5.6, 0.24, 0.4, dz: 0.42, at: 5.26);
-      m.water(5.2, 0.5, dz: 0.0);
-      m.tree(1.1, 2.1, dx: -3.2, dz: 1.4);
-      m.tree(1.0, 1.9, dx: 3.2, dz: -1.4);
-      m.field(3.0, 1.0, dz: 2.0);
-    },
-  ),
-
-  Landmark(
-    'presa',
-    'Presa y azud',
-    13,
-    1,
-    'El agua se remansa y se reparte cuando hace falta. Domesticar un río es cosa seria.',
-    (m) {
-      m.water(4.6, 2.0, dz: -1.3);
-      m.water(4.6, 1.4, dz: 1.4);
-      m.plinth(4.4, 0.9, 0.9, dz: 0.2);
-      m.parapet(4.6, 1.1, 0.4, dz: 0.2);
-      m.post(0.4, 1.4, dx: -2.0, dz: 0.2, at: 1.3);
-      m.post(0.4, 1.4, dx: 2.0, dz: 0.2, at: 1.3);
-      m.beam(4.6, 0.3, 0.2, dz: 0.2, at: 2.7);
-      m.outbuilding(1.4, 1.2, 0.95, 0.5, dx: 2.6, dz: -1.4);
-      m.wheel(1.3, dx: -2.4, dz: 0.9, along: false);
-      m.tree(1.1, 2.0, dx: -2.8, dz: -2.0);
-      m.field(2.6, 1.0, dz: 2.5);
-      m.palisade(3.0, 0.5, dz: 3.1);
-    },
-  ),
-
-  Landmark(
-    'embarcadero',
-    'Embarcadero',
-    12,
-    1,
-    'Postes hincados y una plataforma. Lo que llega por agua ya puede desembarcar.',
-    (m) {
-      m.water(5.0, 3.2, dz: 1.2);
-      for (var i = 0; i < 4; i++) {
-        m.post(0.22, 1.0, dx: -1.5 + i * 1.0, dz: 1.4);
-      }
-      m.beam(3.6, 1.4, 0.18, dz: 1.4, at: 1.0);
-      m.post(0.26, 2.2, dx: -1.8, dz: 1.4, at: 1.18);
-      m.banner(0.8, dx: -1.8, dz: 1.4, at: 3.38);
-      m.plinth(2.2, 1.6, 0.34, dz: -1.1);
-      m.floor(1.9, 1.35, 1.0, dz: -1.1);
-      m.roof(2.15, 1.6, 0.55, dz: -1.1);
-      m.tree(1.1, 2.0, dx: 2.4, dz: -1.6);
-    },
-  ),
-
-  Landmark(
-    'astillero',
-    'Astillero',
-    15,
-    1,
-    'Una quilla en la grada. Aquí se empieza a construir para irse lejos.',
-    (m) {
-      m.water(5.0, 2.2, dz: 2.0);
-      m.plinth(3.6, 2.2, 0.3, dz: -0.4);
-      m.post(0.24, 2.0, dx: -1.6, dz: -1.2);
-      m.post(0.24, 2.0, dx: 1.6, dz: -1.2);
-      m.post(0.24, 2.0, dx: -1.6, dz: 0.4);
-      m.post(0.24, 2.0, dx: 1.6, dz: 0.4);
-      m.beam(3.6, 2.0, 0.22, dz: -0.4, at: 2.0);
-      m.roof(3.9, 2.4, 0.7, dz: -0.4, at: 2.22);
-      m.box(PieceKind.porch, 2.4, 0.8, 0.45, dz: 0.9, at: 0.3);
-      m.post(0.2, 1.5, dz: 0.9, at: 0.75);
-      m.outbuilding(1.3, 1.1, 0.9, 0.5, dx: 2.4, dz: -1.4);
-      m.beam(0.4, 3.0, 0.2, dx: -2.3, at: 0.9);
-      m.tree(1.1, 2.1, dx: -2.6, dz: -1.8);
-      m.palisade(3.0, 0.6, dz: -1.9);
-    },
-  ),
-
-  Landmark(
-    'cantera',
-    'Cantera',
-    13,
-    1,
-    'De este agujero salió media villa. La cicatriz que deja construir.',
-    (m) {
-      m.plinth(4.0, 3.0, 0.16);
-      m.stair(2.4, 0.45, 0.8, dz: -1.0, along: true);
-      m.stair(2.0, 0.45, 0.7, dz: -0.3, at: 0.45, along: true);
-      m.stair(1.6, 0.45, 0.6, dz: 0.3, at: 0.9, along: true);
-      m.box(PieceKind.plinth, 1.2, 1.2, 0.6, dx: -1.4, dz: 1.2, at: 0.16);
-      m.box(PieceKind.plinth, 0.9, 0.9, 0.45, dx: 1.4, dz: 1.2, at: 0.16);
-      m.box(PieceKind.plinth, 0.7, 0.7, 0.4, dx: 0.2, dz: 1.5, at: 0.16);
-      m.post(0.24, 2.4, dx: -1.9, dz: -1.2);
-      m.beam(1.6, 0.24, 0.2, dx: -1.4, dz: -1.2, at: 2.4);
-      m.floor(1.3, 1.1, 0.9, dx: 2.2, dz: -1.4);
-      m.roof(1.55, 1.35, 0.5, dx: 2.2, dz: -1.4);
-      m.tree(1.0, 1.8, dx: -2.4, dz: 1.6);
-      m.palisade(3.2, 0.6, dz: 2.0);
+      m.water(5.2, 2.4, dz: 2.4);
+      m.water(5.2, 1.4, dz: -2.7);
+      m.plinth(3.3, 3.3, 0.5);
+      m.plinth(2.7, 2.7, 0.45);
+      m.shaft(2.05, 5, 0.95, taper: 0.13);
+      final galeria = m.y;
+      m.parapet(2.35, 2.35, 0.36);
+      m.box(PieceKind.floor, 1.5, 1.5, 0.95, at: m.y);
+      m.dome(1.65, 1.65, 0.75, at: m.y + 0.95);
+      m.banner(1.15, dx: 0.8, dz: 0.8, at: galeria + 0.36);
+      m.box(PieceKind.parapet, 5.2, 0.42, 0.55, dz: 1.9, at: 0);
+      m.arcade(2.5, 1.05, 0.65, dz: -2.1, at: 0);
+      m.roof(2.7, 0.85, 0.42, dz: -2.1, at: 1.05);
+      m.stair(1.3, 0.5, 0.95, dz: 1.4);
     },
   ),
 
   Landmark(
     'herreriaMayor',
     'Herrería mayor',
-    13,
+    14,
     1,
-    'Tres fraguas trabajando a la vez. Rejas, herramienta y, si hace falta, armas.',
+    'Fuego, hierro y fuerza. De su yunque salen las herramientas que '
+        'levantan el pueblo.',
     (m) {
-      m.plinth(3.2, 2.3, 0.3);
-      m.floor(2.9, 2.05, 1.25);
-      m.roof(3.25, 2.4, 0.85);
-      m.chimney(0.5, 1.6, dx: -1.0);
-      m.chimney(0.42, 1.3, dx: 0.3);
-      m.chimney(0.36, 1.1, dx: 1.1);
-      m.arcade(2.8, 1.0, 0.5, dz: 1.2, at: 0.3);
-      m.water(1.0, 0.9, dx: -2.2, dz: 0.9);
-      m.post(0.2, 1.4, dx: 2.2, dz: 1.2);
-      m.beam(1.4, 1.2, 0.16, dx: 2.2, dz: 1.2, at: 1.4);
-      m.box(PieceKind.plinth, 0.9, 0.9, 0.5, dx: 2.2, dz: -1.2, at: 0);
-      m.palisade(3.0, 0.7, dz: -1.7);
-      m.stair(1.4, 0.3, 0.6, dz: 1.5);
-    },
-  ),
-
-  Landmark(
-    'teneria',
-    'Tenería',
-    13,
-    1,
-    'Huele mal y está en las afueras por algo. Pero el cuero es cuero.',
-    (m) {
-      for (var i = 0; i < 3; i++) {
-        m.water(1.2, 1.2, dx: -1.6 + i * 1.6, dz: 1.6);
-      }
-      m.plinth(3.2, 2.0, 0.3, dz: -0.6);
-      m.floor(2.9, 1.75, 1.15, dz: -0.6);
-      m.roof(3.25, 2.1, 0.8, dz: -0.6);
-      m.chimney(0.32, 0.95, dx: -1.0, dz: -0.6);
-      m.post(0.18, 1.6, dx: -1.9, dz: 1.6);
-      m.post(0.18, 1.6, dx: 1.9, dz: 1.6);
-      m.beam(4.0, 0.9, 0.16, dz: 1.6, at: 1.6);
-      m.dormer(0.6, 0.55, dz: -0.2);
-      m.palisade(3.4, 0.6, dz: 2.4);
-      m.tree(1.0, 1.8, dx: 2.4, dz: -1.6);
+      // La herrería: la nave de las fraguas con sus dos chimeneas gordas y el
+      // cobertizo abierto delante, donde se trabaja; el pilón de templar,
+      // los toneles del agua y el carbón, y el cartel de la herradura.
+      m.plinth(3.2, 2.4, 0.34);
+      m.floor(2.9, 2.1, 1.55);
+      m.roof(3.3, 2.5, 0.95);
+      m.chimney(0.44, 1.5, dx: -0.9);
+      m.chimney(0.4, 1.25, dx: 0.9);
+      m.arcade(2.8, 1.25, 0.85, dz: 1.55, at: 0);
+      m.roof(3.0, 1.05, 0.45, dz: 1.6, at: 1.25);
+      m.sign(Motif.horseshoe, dx: 1.2, front: 1.05, at: 0.75);
+      m.water(1.35, 1.15, dx: -2.5, dz: 0.6);
+      m.barrel(0.5, 0.62, dx: 2.4, dz: -0.6);
+      m.barrel(0.5, 0.62, dx: 2.4, dz: 0.1);
+      m.box(PieceKind.parapet, 0.7, 0.7, 0.52, dx: 2.4, dz: 1.5, at: 0);
+      m.palisade(3.6, 0.6, dz: -2.1);
+      m.tree(1.05, 1.9, dx: -2.7, dz: -1.6);
     },
   ),
 
@@ -1668,20 +1442,23 @@ final List<Landmark> landmarks = [
     'Campo de la horca',
     11,
     1,
-    'Está en lo alto para que se vea de lejos. La justicia también se enseña.',
+    'El lugar donde se imparte justicia. Las leyes que todos respetan '
+        'protegen a todos.',
     (m) {
-      m.plinth(2.6, 2.6, 0.2);
-      m.plinth(1.6, 1.6, 0.24);
-      m.post(0.3, 2.6, dx: -0.55, at: 0.44);
-      m.post(0.3, 2.6, dx: 0.55, at: 0.44);
-      m.beam(1.5, 0.3, 0.26, at: 3.04);
-      m.stair(1.2, 0.44, 0.7, dz: -1.1);
-      m.palisade(2.8, 0.7, dz: -1.6);
-      m.palisade(2.8, 0.7, dz: 1.6);
-      m.tree(1.2, 2.4, dx: 2.0, dz: -1.4);
-      m.post(0.24, 1.4, dx: 1.9, dz: 1.2);
-      m.field(2.4, 0.9, dz: 2.2);
+      m.plinth(2.7, 2.7, 0.36);
+      m.plinth(2.1, 2.1, 0.3);
+      final alto = m.y;
+      m.post(0.3, 2.4, dx: -0.65, at: alto);
+      m.post(0.3, 2.4, dx: 0.65, at: alto);
+      m.beam(1.7, 0.3, 0.28, at: alto + 2.4);
+      m.box(PieceKind.parapet, 0.55, 0.55, 0.32, dz: 0.75, at: alto);
+      m.stair(1.05, 0.66, 1.0, dz: 1.55);
+      m.palisade(3.0, 0.6, dz: -1.8);
+      m.palisade(3.0, 0.6, dx: -1.8, along: false);
+      m.field(2.6, 0.9, dz: -2.4);
+      m.tree(1.15, 2.1, dx: 2.3, dz: -1.5);
     },
+    rigid: true,
   ),
 
   Landmark(
@@ -1689,23 +1466,25 @@ final List<Landmark> landmarks = [
     'Palenque de torneos',
     16,
     1,
-    'Liza cercada y estandartes. Un día al año esto se llena de gente de fuera.',
+    'Destreza, valor y fiesta bajo el sol. Las hazañas de hoy serán las '
+        'historias de mañana.',
     (m) {
-      m.field(5.0, 3.0);
-      for (final s in [-1.0, 1.0]) {
-        m.palisade(5.0, 0.9, dz: s * 1.7);
-        m.palisade(3.4, 0.9, dx: s * 2.6, along: false);
-      }
-      m.plinth(2.4, 1.2, 0.5, dz: -1.9);
-      m.arcade(2.2, 0.9, 1.0, dz: -1.9, at: 0.5, along: true);
-      m.beam(2.5, 1.3, 0.2, dz: -1.9, at: 1.4);
-      m.roof(2.7, 1.5, 0.5, dz: -1.9, at: 1.6);
-      for (var i = 0; i < 4; i++) {
-        m.banner(1.6, dx: -2.4 + i * 1.6, dz: 1.8, at: 0.9);
-      }
-      m.post(0.22, 0.9, dx: -2.4, dz: 1.8);
-      m.post(0.22, 0.9, dx: 2.4, dz: 1.8);
-      m.tree(1.1, 2.1, dx: -3.0, dz: -1.9);
+      m.field(5.2, 3.6);
+      m.palisade(5.6, 0.85, dz: -1.95);
+      m.palisade(5.6, 0.85, dz: 1.95);
+      m.palisade(3.9, 0.85, dx: -2.8, along: false);
+      m.palisade(3.9, 0.85, dx: 2.8, along: false);
+      m.box(PieceKind.plinth, 2.3, 1.05, 0.7, dz: -2.7, at: 0);
+      m.arcade(2.3, 0.95, 1.05, dz: -2.7, at: 0.7);
+      m.roof(2.6, 1.35, 0.5, dz: -2.7, at: 1.65);
+      m.box(PieceKind.plinth, 2.3, 1.05, 0.7, dz: 2.7, at: 0);
+      m.arcade(2.3, 0.95, 1.05, dz: 2.7, at: 0.7);
+      m.roof(2.6, 1.35, 0.5, dz: 2.7, at: 1.65);
+      m.post(0.2, 1.9, dx: -2.8, dz: -1.95, at: 0);
+      m.banner(0.95, dx: -2.8, dz: -1.95, at: 1.9);
+      m.post(0.2, 1.9, dx: 2.8, dz: 1.95, at: 0);
+      m.banner(0.95, dx: 2.8, dz: 1.95, at: 1.9);
+      m.tree(1.25, 2.3, dx: 3.3, dz: -2.3);
     },
   ),
 
@@ -1714,44 +1493,52 @@ final List<Landmark> landmarks = [
     'Huerto de los monjes',
     16,
     1,
-    'Bancales medidos, agua en medio y todo por su nombre en latín.',
+    'Cultivado con paciencia y devoción. Cada surco es una oración '
+        'hecha trabajo.',
     (m) {
-      for (var i = 0; i < 3; i++) {
-        for (var j = 0; j < 2; j++) {
-          m.field(1.5, 1.4, dx: -1.7 + i * 1.7, dz: -0.85 + j * 1.7);
-        }
-      }
-      m.palisade(4.0, 0.7, dz: -1.9);
-      m.palisade(4.0, 0.7, dz: 1.9);
-      m.palisade(3.8, 0.7, dx: -2.1, along: false);
-      m.palisade(3.8, 0.7, dx: 2.1, along: false);
-      m.water(1.0, 1.0);
-      m.plinth(0.7, 0.7, 0.3);
-      m.tree(1.1, 1.9, dx: -1.7, dz: -1.5);
-      m.tree(1.1, 1.8, dx: 1.7, dz: 1.5);
-      m.floor(1.2, 1.0, 0.85, dx: 2.6, dz: -1.4);
-      m.roof(1.45, 1.25, 0.45, dx: 2.6, dz: -1.4);
+      m.box(PieceKind.parapet, 5.8, 0.3, 0.95, dz: -2.75, at: 0);
+      m.box(PieceKind.parapet, 5.8, 0.3, 0.95, dz: 2.75, at: 0);
+      m.box(PieceKind.parapet, 0.3, 5.8, 0.95, dx: -2.75, at: 0);
+      m.box(PieceKind.parapet, 0.3, 5.8, 0.95, dx: 2.75, at: 0);
+      m.field(2.2, 2.2, dx: -1.3, dz: -1.3);
+      m.field(2.2, 2.2, dx: 1.3, dz: -1.3);
+      m.field(2.2, 2.2, dx: -1.3, dz: 1.3);
+      m.field(2.2, 2.2, dx: 1.3, dz: 1.3);
+      m.water(5.0, 0.45);
+      m.water(0.45, 5.0);
+      m.box(PieceKind.plinth, 1.0, 1.0, 0.3, at: 0);
+      m.box(PieceKind.parapet, 0.78, 0.78, 0.45, ridge: true, at: 0.3);
+      m.tree(1.2, 2.1, dx: -2.0, dz: -2.0);
+      m.tree(1.2, 1.9, dx: 2.0, dz: -2.0);
+      m.tree(1.2, 2.2, dx: -2.0, dz: 2.0);
+      m.tree(1.2, 2.0, dx: 2.0, dz: 2.0);
     },
   ),
 
   Landmark(
     'vinedo',
     'Viñedo del cabildo',
-    14,
+    15,
     1,
-    'Hileras hasta donde llega la vista. El vino de aquí ya tiene nombre.',
+    'Cepas que hunden sus raíces en la historia del pueblo. De ellas '
+        'brota la alegría de las fiestas.',
     (m) {
-      for (var i = 0; i < 6; i++) {
-        m.palisade(4.2, 0.8, dz: -2.2 + i * 0.9);
-      }
-      m.field(4.2, 4.6);
-      m.plinth(1.6, 1.4, 0.3, dx: 2.6, dz: -1.4);
-      m.floor(1.35, 1.15, 0.9, dx: 2.6, dz: -1.4);
-      m.roof(1.6, 1.4, 0.45, dx: 2.6, dz: -1.4);
-      m.water(1.0, 1.0, dx: 2.6, dz: 1.4);
-      m.post(0.2, 1.6, dx: -2.6, dz: 2.0);
-      m.banner(0.8, dx: -2.6, dz: 2.0, at: 1.6);
-      m.tree(1.1, 2.0, dx: -2.6, dz: -2.2);
+      m.field(5.2, 0.9, dz: -2.2);
+      m.field(5.2, 0.9, dz: -1.1);
+      m.field(5.2, 0.9);
+      m.field(5.2, 0.9, dz: 1.1);
+      m.palisade(5.4, 0.7, dz: -2.75);
+      m.palisade(5.4, 0.7, dz: 1.7);
+      m.plinth(2.4, 1.9, 0.3, dz: 2.6);
+      m.floor(2.1, 1.6, 1.25, dz: 2.6);
+      m.roof(2.45, 1.95, 0.75, dz: 2.6);
+      m.chimney(0.3, 0.9, dx: 0.6, dz: 2.6);
+      // Los toneles del vino y el cartel de las uvas.
+      m.barrel(0.5, 0.62, dx: -1.6, dz: 2.6);
+      m.barrel(0.5, 0.62, dx: -2.25, dz: 2.6);
+      m.sign(Motif.grapes, dx: 0.6, front: 3.4, at: 0.7);
+      m.water(1.05, 1.05, dx: 2.1, dz: 1.9);
+      m.tree(1.05, 1.8, dx: -2.7, dz: -2.6);
     },
   ),
 
@@ -1760,42 +1547,19 @@ final List<Landmark> landmarks = [
     'Colmenar mayor',
     12,
     1,
-    'Filas de colmenas y un guarda. La miel deja de ser un capricho.',
+    'Una miel tan buena que lleva el nombre del pueblo más allá del '
+        'valle.',
     (m) {
-      m.palisade(4.0, 0.8, dz: -1.7);
-      m.palisade(4.0, 0.8, dz: 1.7);
-      m.palisade(3.4, 0.8, dx: -2.1, along: false);
+      // Dos filas de colmenas de paja.
       for (var i = 0; i < 4; i++) {
-        m.dome(0.5, 0.5, 0.45, dx: -1.5 + i * 1.0, dz: -0.6, at: 0);
+        m.hive(0.66, 0.8, dx: -1.9 + i * 1.25, dz: -1.25);
       }
-      for (var i = 0; i < 3; i++) {
-        m.dome(0.5, 0.5, 0.45, dx: -1.0 + i * 1.0, dz: 0.6, at: 0);
+      for (var i = 0; i < 4; i++) {
+        m.hive(0.66, 0.8, dx: -1.9 + i * 1.25);
       }
-      m.floor(1.2, 1.0, 0.85, dx: 2.4, dz: 0.8);
-      m.roof(1.45, 1.25, 0.45, dx: 2.4, dz: 0.8);
-    },
-  ),
-
-  Landmark(
-    'dehesa',
-    'Dehesa',
-    13,
-    1,
-    'Encinas viejas y sombra. El ganado engorda solo y nadie lo apura.',
-    (m) {
-      m.palisade(4.4, 0.75, dz: -2.0);
-      m.palisade(4.4, 0.75, dz: 2.0);
-      m.palisade(4.0, 0.75, dx: -2.3, along: false);
-      m.palisade(4.0, 0.75, dx: 2.3, along: false);
-      m.tree(1.5, 2.6, dx: -1.4, dz: -1.0);
-      m.tree(1.5, 2.4, dx: 1.3, dz: 0.9);
-      m.tree(1.4, 2.2, dx: 0.1, dz: 1.4);
-      m.tree(1.4, 2.3, dx: 1.6, dz: -1.3);
-      m.water(1.4, 1.1, dx: -1.4, dz: 1.3);
-      m.floor(1.3, 1.0, 0.85, dx: 1.9, dz: -1.9);
-      m.roof(1.55, 1.25, 0.45, dx: 1.9, dz: -1.9);
-      m.field(2.0, 0.9, dx: -1.6, dz: 2.5);
-      m.post(0.2, 1.3, dx: 2.3, dz: 0.0);
+      m.outbuilding(1.7, 1.35, 1.0, 0.58, dz: 2.2);
+      m.palisade(4.8, 0.7, dz: -1.95);
+      m.tree(1.35, 2.3, dx: -2.7, dz: 0.9);
     },
   ),
 
@@ -1804,768 +1568,751 @@ final List<Landmark> landmarks = [
   Landmark(
     'castillo',
     'Castillo',
-    45,
+    51,
     2,
-    'Cuatro torres, foso y una torre del homenaje en medio. A partir de hoy nadie entra si no se le abre.',
+    'Muros firmes que protegen a todo el valle. La seguridad que '
+        'permite soñar en grande.',
     (m) {
-      m.water(7.0, 7.0);
-      m.plinth(5.6, 5.6, 0.5);
-      // Four corner towers, each built up its own side of the courtyard.
-      for (final sx in [-1.0, 1.0]) {
-        for (final sz in [-1.0, 1.0]) {
-          for (var i = 0; i < 4; i++) {
-            m.box(
-              PieceKind.floor,
-              1.5,
-              1.5,
-              0.85,
-              dx: sx * 2.1,
-              dz: sz * 2.1,
-              at: 0.5 + i * 0.85,
-            );
-          }
-          m.box(
-            PieceKind.parapet,
-            1.75,
-            1.75,
-            0.4,
-            dx: sx * 2.1,
-            dz: sz * 2.1,
-            at: 3.9,
-          );
-          m.spire(1.55, 1.55, 0.9, dx: sx * 2.1, dz: sz * 2.1, at: 4.3);
-        }
+      // Un castillo de verdad: foso alrededor, muralla con cuatro torres en
+      // las esquinas, puerta con su puente, y la torre grande en el patio.
+      m.water(11.8, 1.8, dz: -5.0);
+      m.water(11.8, 1.8, dz: 5.0);
+      m.water(1.8, 8.2, dx: -5.0);
+      m.water(1.8, 8.2, dx: 5.0);
+      m.box(PieceKind.parapet, 9.0, 0.6, 2.3, dz: -4.2, at: 0);
+      m.box(PieceKind.parapet, 9.0, 0.6, 2.3, dz: 4.2, at: 0);
+      m.box(PieceKind.parapet, 0.6, 9.0, 2.3, dx: -4.2, at: 0);
+      m.box(PieceKind.parapet, 0.6, 9.0, 2.3, dx: 4.2, at: 0);
+      m.box(PieceKind.parapet, 8.4, 0.34, 0.42, dz: -4.2, at: 2.3);
+      m.box(PieceKind.parapet, 8.4, 0.34, 0.42, dz: 4.2, at: 2.3);
+      m.box(PieceKind.parapet, 0.34, 8.4, 0.42, dx: -4.2, at: 2.3);
+      m.box(PieceKind.parapet, 0.34, 8.4, 0.42, dx: 4.2, at: 2.3);
+      for (final c in const [
+        (-4.2, -4.2),
+        (4.2, -4.2),
+        (-4.2, 4.2),
+        (4.2, 4.2),
+      ]) {
+        m.box(PieceKind.parapet, 1.9, 1.9, 2.4, dx: c.$1, dz: c.$2, at: 0);
+        m.box(PieceKind.floor, 1.85, 1.85, 0.9, dx: c.$1, dz: c.$2, at: 2.4);
+        m.box(
+          PieceKind.parapet,
+          2.2,
+          2.2,
+          0.42,
+          dx: c.$1,
+          dz: c.$2,
+          ridge: true,
+          at: 3.2,
+        );
+        m.spire(2.0, 2.0, 1.3, dx: c.$1, dz: c.$2, at: 3.62);
       }
-      // The curtain wall between them.
-      for (final s in [-1.0, 1.0]) {
-        m.box(PieceKind.floor, 2.7, 0.9, 2.6, dz: s * 2.1, at: 0.5);
-        m.box(PieceKind.parapet, 2.7, 1.1, 0.42, dz: s * 2.1, at: 3.1);
-        m.box(PieceKind.floor, 0.9, 2.7, 2.6, dx: s * 2.1, at: 0.5);
-        m.box(PieceKind.parapet, 1.1, 2.7, 0.42, dx: s * 2.1, at: 3.1);
-      }
-      // The keep in the middle of the courtyard.
-      m.box(PieceKind.floor, 2.6, 2.6, 1.2, at: 0.5);
-      m.box(PieceKind.floor, 2.5, 2.5, 1.1, at: 1.7);
-      m.box(PieceKind.floor, 2.45, 2.45, 1.05, at: 2.8);
-      m.box(PieceKind.parapet, 2.8, 2.8, 0.45, at: 3.85);
-      m.spire(2.5, 2.5, 1.4, at: 4.3);
-      m.banner(1.2, at: 5.7);
-      m.box(PieceKind.porch, 1.2, 0.6, 1.3, dz: 2.75, at: 0.5);
-      m.beam(3.0, 1.4, 0.3, dz: 3.6, at: 0.4);
-      m.stair(1.4, 0.4, 1.2, dz: 4.4);
-      m.banner(1.0, dx: -1.0, dz: 2.1, at: 3.52);
-      m.banner(1.0, dx: 1.0, dz: 2.1, at: 3.52);
+      m.box(PieceKind.parapet, 3.2, 1.7, 2.9, dz: 4.2, at: 0);
+      m.box(PieceKind.parapet, 3.5, 2.0, 0.46, dz: 4.2, ridge: true, at: 2.9);
+      m.banner(1.35, dx: -1.05, dz: 4.2, at: 3.36);
+      m.banner(1.35, dx: 1.05, dz: 4.2, at: 3.36);
+      m.box(PieceKind.plinth, 2.0, 2.6, 0.42, dz: 5.0, at: 0);
+      m.stair(1.7, 0.42, 0.95, dz: 5.9);
+      m.plinth(4.2, 4.2, 0.55);
+      m.floor(3.6, 3.6, 1.6);
+      m.floor(3.5, 3.5, 1.5);
+      m.floor(3.4, 3.4, 1.4);
+      final almenas = m.y;
+      m.parapet(4.0, 4.0, 0.55);
+      m.box(PieceKind.floor, 1.5, 1.5, 1.3, at: m.y);
+      m.spire(1.7, 1.7, 1.5, at: m.y + 1.3);
+      m.banner(1.5, dx: 1.35, dz: 1.35, at: almenas + 0.55);
+      m.outbuilding(2.3, 1.7, 1.25, 0.62, dx: -2.9, dz: 1.4);
+      m.outbuilding(2.0, 1.5, 1.15, 0.58, dx: 2.9, dz: 1.6);
+      m.box(PieceKind.plinth, 1.0, 1.0, 0.3, dx: -2.6, dz: -1.2, at: 0);
+      m.box(
+        PieceKind.parapet,
+        0.78,
+        0.78,
+        0.45,
+        dx: -2.6,
+        dz: -1.2,
+        ridge: true,
+        at: 0.3,
+      );
+      m.field(2.6, 1.8, dx: 2.4, dz: -2.4);
+      m.tree(1.25, 2.3, dx: -2.8, dz: -2.8);
+      m.tree(1.15, 2.1, dx: 2.8, dz: 2.8);
     },
+    scale: 0.65,
   ),
 
   Landmark(
     'homenaje',
     'Torre del homenaje',
-    24,
+    22,
     2,
-    'La torre última. Si cae todo lo demás, aquí se aguanta.',
+    'La torre más alta, donde se juran lealtades. Desde arriba se '
+        'contempla todo lo construido.',
     (m) {
-      m.plinth(4.0, 4.0, 0.6);
-      m.plinth(3.4, 3.4, 0.5);
-      m.shaft(2.9, 8, 0.9);
-      m.parapet(3.3, 3.3, 0.5);
-      for (final sx in [-1.0, 1.0]) {
-        for (final sz in [-1.0, 1.0]) {
-          m.box(
-            PieceKind.parapet,
-            0.8,
-            0.8,
-            0.7,
-            dx: sx * 1.4,
-            dz: sz * 1.4,
-            at: 8.7,
-          );
-        }
+      // Un dado de piedra enorme con el talud abajo, y nada más. Lo que la
+      // hace impresionante es que no tenga adornos.
+      m.box(PieceKind.parapet, 6.4, 0.5, 1.5, dz: -3.0, at: 0);
+      m.box(PieceKind.parapet, 6.4, 0.5, 1.5, dz: 3.0, at: 0);
+      m.box(PieceKind.parapet, 0.5, 6.4, 1.5, dx: -3.0, at: 0);
+      m.box(PieceKind.parapet, 0.5, 6.4, 1.5, dx: 3.0, at: 0);
+      m.plinth(5.0, 5.0, 0.9);
+      m.plinth(4.4, 4.4, 0.6);
+      // La torre, de piedra y ciega abajo; las ventanas, sólo en lo alto.
+      // Toda lisa se leía como un cajón con almenas, y con ventanas en todos
+      // los pisos, como una casa de vecinos.
+      final pie = m.y;
+      m.box(PieceKind.parapet, 4.0, 4.0, 1.7, at: pie);
+      m.box(PieceKind.parapet, 3.95, 3.95, 1.6, at: pie + 1.7);
+      m.box(PieceKind.parapet, 3.9, 3.9, 1.6, at: pie + 3.3);
+      // Se apilaban sin subir la hilada, y la planta de las ventanas caía
+      // abajo, dentro de las otras: la torre salía achatada.
+      m.y = pie + 4.9;
+      m.floor(3.85, 3.85, 1.5);
+      final remate = m.y;
+      m.parapet(4.5, 4.5, 0.62);
+      for (final c in const [
+        (-1.75, -1.75),
+        (1.75, -1.75),
+        (-1.75, 1.75),
+        (1.75, 1.75),
+      ]) {
+        m.box(
+          PieceKind.parapet,
+          0.75,
+          0.75,
+          0.55,
+          dx: c.$1,
+          dz: c.$2,
+          ridge: true,
+          at: remate + 0.62,
+        );
       }
-      m.spire(2.8, 2.8, 1.5);
-      m.banner(1.2);
-      m.stair(1.6, 1.1, 1.4, dz: 2.6);
-      m.arcade(2.4, 1.0, 0.5, dz: 1.55, at: 6.4);
-      m.palisade(4.4, 1.0, dz: -2.5);
-      m.palisade(4.4, 1.0, dx: -2.5, along: false);
-      m.palisade(4.4, 1.0, dx: 2.5, along: false);
-      m.water(5.2, 1.6, dz: 3.2);
-      m.tree(1.2, 2.2, dx: -2.8, dz: 2.4);
+      m.banner(1.5, at: remate + 0.62);
+      m.box(PieceKind.parapet, 1.5, 1.5, 2.2, dx: 2.4, dz: 2.4, at: 0);
+      m.stair(1.5, 1.5, 2.4, dz: 3.4);
+      m.water(1.3, 1.3, dx: -2.6, dz: 3.4);
+      m.tree(1.3, 2.4, dx: 3.4, dz: -3.2);
+      m.tree(1.2, 2.2, dx: -3.4, dz: -3.4);
+      m.field(3.0, 1.4, dz: -3.9);
     },
-  ),
-
-  Landmark(
-    'motte',
-    'Mota y empalizada',
-    23,
-    2,
-    'Un cerro levantado a mano, una empalizada y una torre encima. Así empezaron todos los castillos.',
-    (m) {
-      m.water(6.6, 6.6);
-      m.plinth(5.0, 5.0, 0.5);
-      m.plinth(4.2, 4.2, 0.55);
-      m.plinth(3.4, 3.4, 0.6);
-      for (final s in [-1.0, 1.0]) {
-        m.palisade(3.6, 1.1, dz: s * 1.75);
-        m.palisade(3.6, 1.1, dx: s * 1.75, along: false);
-      }
-      m.shaft(2.2, 3, 0.95);
-      m.parapet(2.5, 2.5, 0.45);
-      m.roof(2.4, 2.4, 1.1);
-      m.banner(1.1, at: 5.9);
-      m.stair(1.4, 0.5, 1.0, dz: -2.6);
-      m.stair(1.2, 0.55, 0.9, dz: -2.1, at: 0.5);
-      m.stair(1.0, 0.6, 0.8, dz: -1.6, at: 1.05);
-      m.box(PieceKind.floor, 1.4, 1.2, 0.9, dx: 2.6, dz: -2.2, at: 0);
-      m.roof(1.65, 1.45, 0.5, dx: 2.6, dz: -2.2, at: 0.9);
-      m.tree(1.2, 2.3, dx: -2.9, dz: -2.4);
-      m.palisade(4.6, 0.9, dz: -3.2);
-      m.banner(0.9, dx: -1.6, dz: -1.75, at: 1.65);
-      m.banner(0.9, dx: 1.6, dz: -1.75, at: 1.65);
-    },
-  ),
-
-  Landmark(
-    'barbacana',
-    'Barbacana',
-    26,
-    2,
-    'Dos torres delante de la puerta, para que quien llegue lo piense.',
-    (m) {
-      m.water(6.0, 2.6, dz: 2.4);
-      m.plinth(5.0, 3.0, 0.5);
-      for (final s in [-1.0, 1.0]) {
-        for (var i = 0; i < 5; i++) {
-          m.box(
-            PieceKind.floor,
-            1.5,
-            1.5,
-            0.8,
-            dx: s * 1.85,
-            dz: 0.0,
-            at: 0.5 + i * 0.8,
-          );
-        }
-        m.box(PieceKind.parapet, 1.8, 1.8, 0.45, dx: s * 1.85, at: 4.5);
-        m.spire(1.6, 1.6, 0.9, dx: s * 1.85, at: 4.95);
-        m.banner(0.9, dx: s * 1.85, at: 5.85);
-      }
-      m.box(PieceKind.arcade, 1.8, 1.6, 2.4, at: 0.5);
-      m.box(PieceKind.floor, 2.0, 1.6, 1.4, at: 2.9);
-      m.box(PieceKind.parapet, 2.3, 1.9, 0.45, at: 4.3);
-      m.beam(2.4, 1.2, 0.28, dz: 1.6, at: 0.4);
-      m.stair(1.6, 0.5, 1.2, dz: 2.9);
-      m.palisade(5.4, 1.0, dz: -1.7);
-      m.tree(1.2, 2.2, dx: -3.2, dz: -1.4);
-      m.tree(1.1, 2.0, dx: 3.2, dz: -1.4);
-    },
+    scale: 0.65,
   ),
 
   Landmark(
     'puertaVilla',
-    // Dos menos y no una: su puerta estaba escrita dentro del bucle que
-    // levanta los dos torreones, así que eran dos puertas y son dos logros.
     'Puerta de la villa',
     21,
     2,
-    'Ya se puede cerrar el pueblo por la noche. Un dentro de verdad.',
+    'Un umbral digno para un pueblo que ya es villa. Cada llegada se '
+        'convierte en bienvenida.',
     (m) {
-      m.plinth(5.2, 2.6, 0.45);
-      for (final s in [-1.0, 1.0]) {
-        for (var i = 0; i < 4; i++) {
-          m.box(
-            PieceKind.floor,
-            1.6,
-            2.2,
-            0.9,
-            dx: s * 1.9,
-            at: 0.45 + i * 0.9,
-          );
-        }
-        m.box(PieceKind.parapet, 1.9, 2.5, 0.45, dx: s * 1.9, at: 4.05);
-        m.roof(1.75, 2.35, 0.9, dx: s * 1.9, at: 4.5);
+      // Dos torreones **separados**, con el hueco de la puerta entre ellos y
+      // el arco cruzándolo: ver el arco de la villa, que es el mismo
+      // problema. Un trozo de muralla a cada lado para que se entienda que
+      // es una puerta y no dos torres.
+      for (final dx in const [-2.6, 2.6]) {
+        m.box(PieceKind.plinth, 2.7, 2.7, 0.5, dx: dx, at: 0);
+        m.box(PieceKind.parapet, 2.3, 2.3, 3.4, dx: dx, at: 0.5);
+        m.box(PieceKind.floor, 2.25, 2.25, 1.3, dx: dx, at: 3.9);
+        m.box(PieceKind.parapet, 2.6, 2.6, 0.5, dx: dx, ridge: true, at: 5.2);
+        m.spire(2.4, 2.4, 1.6, dx: dx, at: 5.7);
       }
-      m.box(PieceKind.arcade, 2.2, 2.2, 3.0, at: 0.45);
-      m.box(PieceKind.floor, 2.2, 2.0, 1.1, at: 3.45);
-      m.box(PieceKind.parapet, 2.5, 2.3, 0.45, at: 4.55);
-      m.banner(1.1, dx: -0.7, at: 5.0);
-      m.banner(1.1, dx: 0.7, at: 5.0);
-      m.box(PieceKind.parapet, 3.0, 0.5, 1.6, dz: -1.5, at: 0.45);
-      m.box(PieceKind.parapet, 3.0, 0.5, 1.6, dz: 1.5, at: 0.45);
-      m.stair(1.4, 0.45, 1.0, dz: 1.9);
+      m.arcade(3.3, 1.5, 2.3, at: 2.4);
+      m.box(PieceKind.parapet, 6.2, 2.4, 0.6, ridge: true, at: 3.9);
+      m.box(PieceKind.parapet, 2.6, 0.32, 0.45, dz: 1.0, at: 4.5);
+      m.banner(1.4, dx: -0.85, dz: 0.95, at: 4.5);
+      m.banner(1.4, dx: 0.85, dz: 0.95, at: 4.5);
+      m.box(PieceKind.parapet, 2.4, 0.6, 2.2, dx: -5.0, at: 0);
+      m.box(PieceKind.parapet, 2.4, 0.6, 2.2, dx: 5.0, at: 0);
+      m.box(PieceKind.parapet, 2.2, 0.34, 0.42, dx: -5.0, at: 2.2);
+      m.box(PieceKind.parapet, 2.2, 0.34, 0.42, dx: 5.0, at: 2.2);
+      m.box(PieceKind.plinth, 3.2, 2.8, 0.22, dz: 2.6, at: 0);
+      m.tree(1.3, 2.4, dx: -5.2, dz: 2.4);
     },
+    scale: 0.65,
   ),
 
   Landmark(
     'muralla',
     'Lienzo de muralla',
-    23,
+    22,
     2,
-    'Un lienzo con adarve y almenas. Se camina por encima del propio pueblo.',
+    'Piedra sobre piedra, un abrazo que rodea al pueblo. Juntos y a '
+        'salvo.',
     (m) {
-      m.plinth(6.0, 1.6, 0.4);
-      for (var i = 0; i < 5; i++) {
-        m.box(PieceKind.floor, 1.15, 1.2, 2.2, dx: -2.4 + i * 1.2, at: 0.4);
+      // Un lienzo largo con tres torres, el adarve por arriba y el foso
+      // delante. Se lee de un vistazo por lo largo que es.
+      m.box(PieceKind.parapet, 11.0, 0.9, 2.6, at: 0);
+      m.box(PieceKind.parapet, 10.6, 0.34, 0.5, dz: -0.28, at: 2.6);
+      m.box(PieceKind.parapet, 10.6, 0.34, 0.5, dz: 0.28, at: 2.6);
+      for (final dx in const [-4.2, 0.0, 4.2]) {
+        m.box(PieceKind.parapet, 1.9, 1.9, 3.4, dx: dx, at: 0);
+        m.box(PieceKind.parapet, 2.2, 2.2, 0.45, dx: dx, ridge: true, at: 3.4);
+        m.spire(2.0, 2.0, 1.2, dx: dx, at: 3.85);
       }
-      m.box(PieceKind.parapet, 6.0, 1.5, 0.5, at: 2.6);
-      for (var i = 0; i < 7; i++) {
-        m.box(
-          PieceKind.parapet,
-          0.55,
-          1.5,
-          0.45,
-          dx: -2.55 + i * 0.85,
-          at: 3.1,
-        );
-      }
-      m.box(PieceKind.floor, 1.7, 1.7, 3.4, dx: -2.8, at: 0.4);
-      m.box(PieceKind.parapet, 2.0, 2.0, 0.5, dx: -2.8, at: 3.8);
-      m.spire(1.8, 1.8, 1.0, dx: -2.8, at: 4.3);
-      m.box(PieceKind.floor, 1.7, 1.7, 3.4, dx: 2.8, at: 0.4);
-      m.box(PieceKind.parapet, 2.0, 2.0, 0.5, dx: 2.8, at: 3.8);
-      m.spire(1.8, 1.8, 1.0, dx: 2.8, at: 4.3);
-      m.banner(0.9, dx: -2.8, at: 5.3);
-      m.water(6.4, 1.2, dz: -1.6);
-      m.stair(1.2, 0.4, 1.0, dz: 1.3);
+      m.water(11.4, 1.8, dz: -2.2);
+      m.box(PieceKind.plinth, 2.2, 2.0, 0.3, dz: -2.2, at: 0);
+      m.stair(1.6, 2.6, 2.4, dz: 2.4);
+      m.banner(1.4, dx: -4.2, dz: 0.6, at: 3.85);
+      m.banner(1.4, dx: 4.2, dz: 0.6, at: 3.85);
+      m.box(PieceKind.parapet, 2.6, 0.5, 1.1, dx: -5.0, dz: 1.2, at: 0);
+      m.box(PieceKind.parapet, 2.6, 0.5, 1.1, dx: 5.0, dz: 1.2, at: 0);
+      m.tree(1.3, 2.4, dx: -5.6, dz: 2.6);
+      m.tree(1.2, 2.2, dx: 5.6, dz: 2.6);
+      m.field(4.0, 1.4, dz: 3.0);
     },
+    scale: 0.65,
   ),
 
   Landmark(
     'alcazar',
     'Alcázar',
-    31,
+    32,
     2,
-    'Palacio y fortaleza a la vez. Quien manda vive donde se defiende.',
+    'Fortaleza y palacio a la vez. La grandeza del pueblo, visible '
+        'desde lejos.',
     (m) {
-      m.plinth(5.4, 4.4, 0.55);
-      m.plinth(4.8, 3.9, 0.45);
-      for (final s in [-1.0, 1.0]) {
-        for (var i = 0; i < 5; i++) {
-          m.box(
-            PieceKind.floor,
-            1.4,
-            1.4,
-            0.85,
-            dx: s * 1.8,
-            dz: -1.3,
-            at: 1.0 + i * 0.85,
-          );
-        }
+      m.box(PieceKind.parapet, 10.4, 0.55, 2.0, dz: -4.6, at: 0);
+      m.box(PieceKind.parapet, 0.55, 9.8, 2.0, dx: -4.6, at: 0);
+      m.box(PieceKind.parapet, 0.55, 9.8, 2.0, dx: 4.6, at: 0);
+      m.box(PieceKind.parapet, 10.0, 0.32, 0.4, dz: -4.6, at: 2.0);
+      for (final c in const [(-4.6, -4.6), (4.6, -4.6)]) {
+        m.box(PieceKind.floor, 2.0, 2.0, 3.4, dx: c.$1, dz: c.$2, at: 0);
         m.box(
           PieceKind.parapet,
-          1.65,
-          1.65,
-          0.42,
-          dx: s * 1.8,
-          dz: -1.3,
-          at: 5.25,
+          2.3,
+          2.3,
+          0.45,
+          dx: c.$1,
+          dz: c.$2,
+          ridge: true,
+          at: 3.4,
         );
-        m.spire(1.45, 1.45, 0.95, dx: s * 1.8, dz: -1.3, at: 5.67);
+        m.spire(2.1, 2.1, 1.4, dx: c.$1, dz: c.$2, at: 3.85);
       }
-      m.box(PieceKind.floor, 4.2, 2.4, 1.3, dz: 0.5, at: 1.0);
-      m.box(PieceKind.floor, 4.1, 2.35, 1.2, dz: 0.5, at: 2.3);
-      m.box(PieceKind.floor, 4.0, 2.3, 1.1, dz: 0.5, at: 3.5);
-      m.roof(4.4, 2.7, 1.0, dz: 0.5, at: 4.6, along: true);
-      m.box(PieceKind.dormer, 0.8, 0.7, 0.65, dx: -1.2, dz: 1.1, at: 4.6);
-      m.box(PieceKind.dormer, 0.8, 0.7, 0.65, dx: 1.2, dz: 1.1, at: 4.6);
-      m.arcade(3.8, 1.2, 0.6, dz: 1.75, at: 1.0, along: true);
-      m.stair(1.8, 1.0, 1.4, dz: 2.7);
-      m.banner(1.1, dz: 0.5, at: 5.6);
-      m.chimney(0.4, 1.1, dx: -1.6, dz: 0.5);
-      m.chimney(0.36, 1.0, dx: 1.6, dz: 0.5);
-      m.water(6.0, 1.4, dz: -2.9);
-      m.tree(1.3, 2.4, dx: -3.0, dz: 1.8);
-      m.tree(1.2, 2.2, dx: 3.0, dz: 1.8);
-      m.palisade(5.6, 0.9, dz: 3.3);
+      m.plinth(8.4, 4.4, 0.5, dz: 2.2);
+      m.floor(7.8, 4.0, 1.8, dz: 2.2);
+      m.floor(7.7, 3.9, 1.6, dz: 2.2);
+      m.parapet(8.2, 4.3, 0.5, dz: 2.2);
+      m.roof(8.0, 4.2, 1.1, dz: 2.2);
+      m.arcade(7.4, 1.7, 0.9, dz: 0.55, at: 0.5);
+      m.arcade(7.4, 1.5, 0.9, dz: 0.55, at: 2.3);
+      m.box(PieceKind.floor, 2.4, 2.4, 5.2, dx: -3.2, dz: 2.2, at: 0);
+      m.box(
+        PieceKind.parapet,
+        2.7,
+        2.7,
+        0.5,
+        dx: -3.2,
+        dz: 2.2,
+        ridge: true,
+        at: 5.2,
+      );
+      m.spire(2.5, 2.5, 1.8, dx: -3.2, dz: 2.2, at: 5.7);
+      m.banner(1.5, dx: -3.2, dz: 2.2, at: 5.7);
+      m.water(3.4, 3.4, dz: -2.0);
+      m.field(2.0, 2.0, dx: -2.8, dz: -2.0);
+      m.field(2.0, 2.0, dx: 2.8, dz: -2.0);
+      m.box(PieceKind.plinth, 1.0, 1.0, 0.3, dz: -2.0, at: 0);
+      m.box(PieceKind.parapet, 0.8, 0.8, 0.45, dz: -2.0, ridge: true, at: 0.3);
+      m.stair(2.4, 0.5, 1.0, dz: -0.4);
+      m.tree(1.3, 2.4, dx: -3.4, dz: -3.4);
+      m.tree(1.3, 2.2, dx: 3.4, dz: -3.4);
+      m.tree(1.2, 2.0, dx: 3.6, dz: 0.2);
+      m.outbuilding(2.2, 1.6, 1.2, 0.6, dx: 3.2, dz: -3.6);
     },
+    scale: 0.65,
   ),
 
   Landmark(
     'palacio',
     'Palacio del señor',
-    24,
+    23,
     2,
-    'Galería de arcos, torres a los lados y jardín detrás. Aquí ya no se construye sólo por necesidad.',
+    'Salones que reciben a embajadores y viajeros. El pueblo muestra al '
+        'mundo lo mejor de sí.',
     (m) {
-      m.plinth(5.0, 3.4, 0.5);
-      m.arcade(4.6, 1.4, 3.0, rise: true);
-      m.beam(4.8, 3.2, 0.26);
-      m.box(PieceKind.floor, 4.4, 3.0, 1.25, at: 2.16);
-      m.box(PieceKind.floor, 4.35, 2.95, 1.15, at: 3.41);
-      m.box(PieceKind.parapet, 4.7, 3.3, 0.42, at: 4.56);
-      m.roof(4.6, 3.2, 1.0, at: 4.98, along: true);
-      for (final s in [-1.0, 1.0]) {
-        m.box(PieceKind.floor, 1.3, 1.3, 5.4, dx: s * 2.6, dz: -1.5, at: 0.5);
-        m.box(
-          PieceKind.parapet,
-          1.55,
-          1.55,
-          0.42,
-          dx: s * 2.6,
-          dz: -1.5,
-          at: 5.9,
-        );
-        m.spire(1.35, 1.35, 1.1, dx: s * 2.6, dz: -1.5, at: 6.32);
-        m.banner(0.9, dx: s * 2.6, dz: -1.5, at: 7.42);
-        m.box(PieceKind.dormer, 0.8, 0.7, 0.6, dx: s * 1.3, dz: 1.2, at: 4.98);
-      }
-      m.chimney(0.4, 1.2, dx: -0.8);
-      m.chimney(0.36, 1.1, dx: 0.8);
-      m.stair(2.0, 0.5, 1.4, dz: 2.4);
-      m.water(2.2, 2.2, dz: 3.4);
-      m.tree(1.3, 2.4, dx: -2.6, dz: 3.0);
-      m.tree(1.3, 2.3, dx: 2.6, dz: 3.0);
-      m.field(4.4, 1.2, dz: 4.6);
+      // En U: cuerpo al fondo y dos alas abriéndose, con el patio de honor
+      // en medio. La silueta no se parece a ninguna otra del catálogo.
+      m.box(PieceKind.plinth, 9.0, 2.6, 0.45, dz: -2.8, at: 0);
+      m.box(PieceKind.floor, 8.4, 2.2, 1.9, dz: -2.8, at: 0.45);
+      m.box(PieceKind.floor, 8.3, 2.1, 1.7, dz: -2.8, at: 2.35);
+      m.roof(8.8, 2.7, 1.2, dz: -2.8, at: 4.05);
+      m.box(PieceKind.plinth, 2.6, 4.4, 0.45, dx: -3.2, dz: 0.6, at: 0);
+      m.box(PieceKind.floor, 2.2, 4.0, 1.9, dx: -3.2, dz: 0.6, at: 0.45);
+      m.roof(2.7, 4.5, 1.0, dx: -3.2, dz: 0.6, along: false, at: 2.35);
+      m.box(PieceKind.plinth, 2.6, 4.4, 0.45, dx: 3.2, dz: 0.6, at: 0);
+      m.box(PieceKind.floor, 2.2, 4.0, 1.9, dx: 3.2, dz: 0.6, at: 0.45);
+      m.roof(2.7, 4.5, 1.0, dx: 3.2, dz: 0.6, along: false, at: 2.35);
+      m.arcade(4.0, 1.9, 0.8, dz: -1.5, at: 0.45);
+      m.box(PieceKind.floor, 2.8, 2.8, 4.6, dz: -2.8, at: 0);
+      m.box(PieceKind.parapet, 3.1, 3.1, 0.5, ridge: true, dz: -2.8, at: 4.6);
+      m.spire(2.9, 2.9, 2.0, dz: -2.8, at: 5.1);
+      m.banner(1.4, dx: -1.0, dz: -2.8, at: 5.1);
+      m.banner(1.4, dx: 1.0, dz: -2.8, at: 5.1);
+      m.water(2.2, 2.2, dz: 0.8);
+      m.field(1.8, 1.8, dx: -1.6, dz: 2.4);
+      m.field(1.8, 1.8, dx: 1.6, dz: 2.4);
+      m.box(PieceKind.parapet, 6.6, 0.4, 0.75, dz: 3.6, at: 0);
+      m.stair(2.6, 0.45, 1.0, dz: -0.6);
+      m.tree(1.3, 2.4, dx: -3.4, dz: 3.2);
+      m.tree(1.3, 2.3, dx: 3.4, dz: 3.2);
     },
+    scale: 0.65,
   ),
 
   Landmark(
     'concejo',
-    'Casa del concejo',
-    21,
+    'Casa comunal',
+    20,
     2,
-    'Balcón sobre la plaza y campana propia. Las decisiones se toman aquí, y en voz alta.',
+    'Donde se escuchan las voces del pueblo y se decide en común. El '
+        'gobierno de todos hecho casa.',
     (m) {
-      m.plinth(4.6, 3.0, 0.45);
-      m.arcade(4.2, 1.35, 2.6, rise: true);
-      m.beam(4.4, 2.8, 0.24);
-      m.box(PieceKind.floor, 4.0, 2.6, 1.25, at: 2.04);
-      m.box(PieceKind.floor, 3.95, 2.55, 1.1, at: 3.29);
-      m.roof(4.35, 3.0, 1.0, at: 4.39, along: true);
-      m.box(PieceKind.dormer, 0.8, 0.7, 0.65, dx: -1.2, dz: 1.0, at: 4.39);
-      m.box(PieceKind.dormer, 0.8, 0.7, 0.65, dx: 1.2, dz: 1.0, at: 4.39);
-      m.box(PieceKind.floor, 1.2, 1.2, 6.2, dz: -1.9, at: 0);
-      m.box(PieceKind.parapet, 1.45, 1.45, 0.4, dz: -1.9, at: 6.2);
-      m.spire(1.25, 1.25, 1.2, dz: -1.9, at: 6.6);
-      m.banner(1.0, dz: -1.9, at: 7.8);
-      m.box(PieceKind.dormer, 0.55, 0.16, 0.55, dz: -2.55, at: 4.95);
-      m.chimney(0.38, 1.1, dx: -1.5);
-      m.chimney(0.34, 1.0, dx: 1.5);
-      m.stair(2.0, 0.45, 1.2, dz: 1.9);
-      m.banner(1.0, dx: -1.6, dz: 1.5, at: 2.3);
-      m.banner(1.0, dx: 1.6, dz: 1.5, at: 2.3);
-      m.tree(1.2, 2.2, dx: -3.0, dz: 1.6);
-      m.tree(1.2, 2.1, dx: 3.0, dz: 1.6);
-      m.box(
-        PieceKind.plinth,
-        0.9,
-        0.9,
-        0.3,
-        dx: 2.6,
-        dz: -1.6,
-        ridge: true,
-        at: 0,
-      );
+      // Lo que hace a un ayuntamiento: soportal abierto abajo, balcón corrido
+      // arriba y el campanario del reloj encima.
+      m.box(PieceKind.plinth, 6.6, 4.2, 0.4, at: 0);
+      m.arcade(6.2, 1.9, 3.8, rise: true, at: 0.4);
+      m.box(PieceKind.floor, 6.2, 3.8, 1.8, at: 2.3);
+      m.box(PieceKind.parapet, 6.6, 0.34, 0.45, dz: 1.82, at: 2.4);
+      m.box(PieceKind.parapet, 6.7, 4.3, 0.42, ridge: true, at: 4.1);
+      m.roof(6.8, 4.4, 1.3, at: 4.52);
+      m.dormer(0.9, 0.7, dz: 1.2);
+      m.dormer(0.9, 0.7, dz: -1.2);
+      // La torre del reloj, **desde el suelo y a un costado**. Encajada
+      // encima del tejado del salón era una torre apoyada en unas tejas: el
+      // tejado sube lo que sube en cada comarca y la torre se quedaba
+      // flotando por encima del caballete en media docena de ellas.
+      m.box(PieceKind.floor, 2.1, 2.1, 6.2, dx: 4.0, at: 0);
+      m.arcade(1.8, 1.4, 1.8, dx: 4.0, at: 6.2);
+      m.box(PieceKind.parapet, 2.4, 2.4, 0.42, dx: 4.0, ridge: true, at: 7.6);
+      m.spire(2.2, 2.2, 1.7, dx: 4.0, at: 8.02);
+      m.banner(1.4, dx: -2.6, dz: 1.9, at: 2.85);
+      m.banner(1.4, dx: 2.6, dz: 1.9, at: 2.85);
+      m.stair(2.4, 0.4, 0.9, dz: 2.5);
+      m.box(PieceKind.parapet, 1.3, 0.45, 0.35, dx: -3.6, dz: 1.4, at: 0);
+      m.box(PieceKind.parapet, 1.3, 0.45, 0.35, dx: -3.6, dz: -1.4, at: 0);
+      m.tree(1.3, 2.4, dx: -4.6, dz: -1.4);
+      m.tree(1.2, 2.2, dx: 4.4, dz: 2.6);
+      m.box(PieceKind.plinth, 5.0, 1.6, 0.22, dz: 3.2, at: 0);
     },
+    scale: 0.65,
   ),
 
   Landmark(
     'lonja',
     'Lonja de mercaderes',
-    21,
+    20,
     2,
-    'Bajo estos arcos se cierran los tratos. Media comarca viene a este suelo.',
+    'Comercio honrado bajo arcos elegantes. Aquí la palabra dada vale '
+        'más que el oro.',
     (m) {
-      m.plinth(5.0, 3.6, 0.4);
-      m.arcade(4.6, 1.6, 3.2, rise: true);
-      m.beam(4.8, 3.4, 0.28);
-      m.box(PieceKind.floor, 4.4, 3.2, 1.4, at: 2.28);
-      m.box(PieceKind.parapet, 4.75, 3.5, 0.45, at: 3.68);
-      m.roof(4.6, 3.4, 1.1, at: 4.13, along: true);
-      for (final s in [-1.0, 1.0]) {
-        m.box(PieceKind.floor, 1.2, 1.2, 4.6, dx: s * 2.5, dz: -1.7, at: 0.4);
+      // Una sola sala enorme, alta y sin pisos, sobre una lonja de arcos. Lo
+      // que impresiona de una lonja es el vacío de dentro.
+      m.box(PieceKind.plinth, 8.2, 5.2, 0.5, at: 0);
+      m.box(PieceKind.floor, 7.6, 4.6, 3.6, at: 0.5);
+      m.box(PieceKind.parapet, 7.9, 4.9, 0.55, ridge: true, at: 4.1);
+      m.roof(8.0, 5.0, 1.2, at: 4.65);
+      m.arcade(7.2, 2.4, 1.0, dz: 2.3, at: 0.5);
+      m.arcade(7.2, 2.4, 1.0, dz: -2.3, at: 0.5);
+      m.arcade(4.2, 2.4, 1.0, dx: -3.3, along: false, at: 0.5);
+      m.arcade(4.2, 2.4, 1.0, dx: 3.3, along: false, at: 0.5);
+      for (final c in const [
+        (-3.8, -2.6),
+        (3.8, -2.6),
+        (-3.8, 2.6),
+        (3.8, 2.6),
+      ]) {
         m.box(
           PieceKind.parapet,
-          1.45,
-          1.45,
-          0.4,
-          dx: s * 2.5,
-          dz: -1.7,
-          at: 5.0,
+          0.75,
+          0.75,
+          0.7,
+          dx: c.$1,
+          dz: c.$2,
+          ridge: true,
+          at: 4.65,
         );
-        m.spire(1.25, 1.25, 1.0, dx: s * 2.5, dz: -1.7, at: 5.4);
-        m.box(PieceKind.dormer, 0.8, 0.7, 0.6, dx: s * 1.3, dz: 1.2, at: 4.13);
-        m.banner(1.0, dx: s * 1.8, dz: 1.8, at: 2.0);
       }
-      m.stair(2.2, 0.4, 1.2, dz: 2.3);
-      m.chimney(0.36, 1.1, dx: -1.0);
-      m.box(
-        PieceKind.plinth,
-        1.0,
-        1.0,
-        0.3,
-        dx: 3.0,
-        dz: 1.8,
-        ridge: true,
-        at: 0,
-      );
-      m.post(0.3, 1.3, dx: 3.0, dz: 1.8, at: 0.3);
-      m.tree(1.2, 2.2, dx: -3.2, dz: 1.8);
+      m.banner(1.4, dx: -3.8, dz: 2.6, at: 5.35);
+      m.banner(1.4, dx: 3.8, dz: 2.6, at: 5.35);
+      m.stair(3.0, 0.5, 1.0, dz: 3.3);
+      m.box(PieceKind.parapet, 1.4, 0.5, 0.36, dx: -4.6, dz: 1.6, at: 0);
+      m.box(PieceKind.parapet, 1.4, 0.5, 0.36, dx: 4.6, dz: 1.6, at: 0);
+      m.tree(1.3, 2.4, dx: -4.8, dz: -1.8);
+      m.tree(1.2, 2.2, dx: 4.8, dz: -1.8);
+      m.box(PieceKind.plinth, 5.4, 1.5, 0.22, dz: 4.0, at: 0);
     },
+    scale: 0.65,
   ),
 
   Landmark(
     'iglesia',
     'Iglesia',
-    22,
+    20,
     2,
-    'Nave, dos naves laterales y campanario. El edificio donde cabe el pueblo entero.',
+    'El lugar donde el pueblo se reúne en los momentos más importantes '
+        'de la vida.',
     (m) {
-      m.plinth(3.2, 5.0, 0.4);
-      m.box(PieceKind.floor, 2.8, 4.6, 1.9, at: 0.4);
-      m.roof(3.2, 5.0, 1.3, at: 2.3, along: false);
-      for (final s in [-1.0, 1.0]) {
-        m.box(PieceKind.floor, 1.0, 4.0, 1.1, dx: s * 1.9, at: 0.4);
-        m.roof(1.2, 4.2, 0.55, dx: s * 1.9, at: 1.5, along: false);
-        m.arcade(3.6, 0.95, 0.5, dx: s * 1.9, along: false, at: 0.4);
-      }
-      m.box(PieceKind.floor, 1.6, 1.6, 5.4, dz: -3.0, at: 0);
-      m.box(PieceKind.parapet, 1.85, 1.85, 0.4, dz: -3.0, at: 5.4);
-      m.spire(1.65, 1.65, 1.8, dz: -3.0, at: 5.8);
-      m.banner(0.9, dz: -3.0, at: 7.6);
-      m.box(PieceKind.dormer, 0.6, 0.18, 0.6, dz: -3.85, at: 4.0);
-      m.box(PieceKind.floor, 1.6, 1.2, 1.5, dz: 2.8, at: 0.4);
-      m.roof(1.8, 1.4, 0.7, dz: 2.8, at: 1.9, along: true);
-      m.stair(1.6, 0.4, 0.9, dz: 3.6);
-      m.box(
-        PieceKind.plinth,
-        0.8,
-        0.8,
-        0.3,
-        dx: 2.9,
-        dz: 1.4,
-        ridge: true,
-        at: 0,
-      );
-      m.post(0.24, 1.4, dx: 2.9, dz: 1.4, at: 0.3);
-      m.tree(1.3, 2.6, dx: -2.9, dz: 1.6);
-      m.tree(1.2, 2.3, dx: 2.9, dz: -1.4);
-      m.palisade(4.6, 0.6, dx: -2.9, along: false);
+      // Nave larga, crucero cruzado y torre a los pies: la planta de cruz es
+      // lo que la distingue de la capilla, que es una caja con campanario.
+      m.box(PieceKind.plinth, 4.0, 9.0, 0.45, at: 0);
+      m.box(PieceKind.floor, 3.5, 8.4, 2.6, at: 0.45);
+      m.roof(3.9, 8.8, 1.5, along: false, at: 3.05);
+      m.box(PieceKind.plinth, 7.4, 3.2, 0.45, dz: -1.6, at: 0);
+      m.box(PieceKind.floor, 6.9, 2.8, 2.6, dz: -1.6, at: 0.45);
+      m.roof(7.3, 3.2, 1.3, dz: -1.6, at: 3.05);
+      m.box(PieceKind.floor, 2.6, 2.6, 5.6, dz: 4.0, at: 0);
+      m.arcade(2.2, 1.4, 2.2, dz: 4.0, at: 5.6);
+      m.box(PieceKind.parapet, 2.9, 2.9, 0.5, dz: 4.0, ridge: true, at: 7.0);
+      m.spire(2.7, 2.7, 2.4, dz: 4.0, at: 7.5);
+      // El cimborrio arranca de **los muros** del crucero y no de su tejado:
+      // un tejado sube lo que sube en cada comarca, y lo que se apoye en su
+      // punta se queda en el aire donde se construye plano.
+      m.box(PieceKind.floor, 2.5, 2.5, 1.3, dz: -1.6, at: 3.05);
+      m.dome(2.7, 2.7, 1.5, dz: -1.6, at: 4.35);
+      m.box(PieceKind.parapet, 0.42, 0.5, 1.3, dx: -1.95, dz: 1.2, at: 0.45);
+      m.box(PieceKind.parapet, 0.42, 0.5, 1.3, dx: 1.95, dz: 1.2, at: 0.45);
+      m.stair(2.2, 0.45, 0.9, dz: 5.8);
+      m.box(PieceKind.parapet, 4.6, 0.4, 0.8, dx: -3.4, dz: 2.6, at: 0);
+      m.tree(1.3, 2.6, dx: 3.4, dz: 3.4);
+      m.tree(1.3, 2.4, dx: -3.6, dz: 4.4);
+      m.tree(1.2, 2.2, dx: 3.6, dz: -3.6);
+      m.field(3.0, 1.4, dx: -3.2, dz: -3.4);
     },
+    scale: 0.65,
   ),
 
   Landmark(
     'catedral',
     'Catedral',
-    36,
+    32,
     2,
-    'Dos torres al poniente, cimborrio y contrafuertes. Se empieza sabiendo que la terminan otros.',
+    'La fe y el esfuerzo de generaciones, hechos piedra y luz hacia el '
+        'cielo.',
     (m) {
-      m.plinth(4.0, 6.4, 0.5);
-      m.box(PieceKind.floor, 3.5, 5.9, 2.4, at: 0.5);
-      m.box(PieceKind.floor, 3.45, 5.85, 1.1, at: 2.9);
-      m.roof(3.9, 6.3, 1.5, at: 4.0, along: false);
-      for (final s in [-1.0, 1.0]) {
-        m.box(PieceKind.floor, 1.3, 5.2, 1.5, dx: s * 2.4, at: 0.5);
-        m.roof(1.5, 5.4, 0.7, dx: s * 2.4, at: 2.0, along: false);
-        m.arcade(4.8, 1.2, 0.6, dx: s * 2.4, along: false, at: 0.5);
-        m.arcade(4.8, 0.9, 0.5, dx: s * 1.6, along: false, at: 2.9);
-        for (var i = 0; i < 3; i++) {
-          m.box(
-            PieceKind.parapet,
-            0.4,
-            0.4,
-            1.4,
-            dx: s * 3.15,
-            dz: -1.6 + i * 1.6,
-            at: 2.0,
-          );
-        }
-        // The pair of west towers.
-        m.box(PieceKind.floor, 1.7, 1.7, 6.4, dx: s * 1.5, dz: -3.9, at: 0);
+      // Lo mismo que la iglesia, llevado al límite: nave más alta, dos torres
+      // a los pies, cimborrio sobre el crucero y contrafuertes a los lados.
+      m.box(PieceKind.plinth, 5.0, 10.4, 0.5, at: 0);
+      m.box(PieceKind.floor, 4.4, 9.8, 4.2, at: 0.5);
+      m.box(PieceKind.parapet, 4.7, 10.1, 0.5, ridge: true, at: 4.7);
+      m.roof(4.6, 10.0, 1.8, along: false, at: 5.2);
+      m.box(PieceKind.plinth, 9.6, 4.0, 0.5, dz: -1.8, at: 0);
+      m.box(PieceKind.floor, 9.0, 3.5, 4.2, dz: -1.8, at: 0.5);
+      m.roof(9.4, 3.9, 1.5, dz: -1.8, at: 4.7);
+      m.box(PieceKind.floor, 3.2, 3.2, 5.4, dz: -1.8, at: 4.7);
+      m.dome(3.4, 3.4, 2.2, dz: -1.8, at: 10.1);
+      for (final dx in const [-1.7, 1.7]) {
+        m.box(PieceKind.floor, 2.4, 2.4, 6.6, dx: dx, dz: 4.6, at: 0);
+        m.arcade(2.0, 1.5, 2.0, dx: dx, dz: 4.6, at: 6.6);
         m.box(
           PieceKind.parapet,
-          1.95,
-          1.95,
-          0.45,
-          dx: s * 1.5,
-          dz: -3.9,
-          at: 6.4,
+          2.7,
+          2.7,
+          0.5,
+          dx: dx,
+          dz: 4.6,
+          ridge: true,
+          at: 8.1,
         );
-        m.spire(1.75, 1.75, 2.2, dx: s * 1.5, dz: -3.9, at: 6.85);
-        m.banner(0.9, dx: s * 1.5, dz: -3.9, at: 9.05);
-        m.box(
-          PieceKind.dormer,
-          0.55,
-          0.18,
-          0.55,
-          dx: s * 1.5,
-          dz: -4.75,
-          at: 4.7,
-        );
+        m.spire(2.5, 2.5, 2.6, dx: dx, dz: 4.6, at: 8.6);
       }
-      m.box(PieceKind.floor, 1.4, 1.4, 1.6, at: 5.5);
-      m.spire(1.3, 1.3, 2.4, at: 7.1);
-      m.box(PieceKind.floor, 2.0, 1.6, 2.0, dz: 3.6, at: 0.5);
-      m.roof(2.2, 1.8, 0.9, dz: 3.6, at: 2.5, along: true);
-      m.box(PieceKind.arcade, 1.6, 0.6, 2.2, dz: -3.05, at: 0.5);
-      m.stair(2.4, 0.5, 1.1, dz: 4.6);
-      m.box(
-        PieceKind.plinth,
-        0.9,
-        0.9,
-        0.34,
-        dx: 3.4,
-        dz: 2.0,
-        ridge: true,
-        at: 0,
-      );
-      m.tree(1.3, 2.6, dx: -3.6, dz: 2.2);
+      for (final dz in const [-4.6, -3.0, 1.0, 2.6]) {
+        m.box(PieceKind.parapet, 0.45, 0.6, 3.4, dx: -2.4, dz: dz, at: 0.5);
+        m.box(PieceKind.parapet, 0.45, 0.6, 3.4, dx: 2.4, dz: dz, at: 0.5);
+      }
+      m.box(PieceKind.parapet, 3.0, 0.8, 0.6, dz: 5.6, ridge: true, at: 2.4);
+      m.stair(3.0, 0.5, 0.9, dz: 5.95);
+      m.box(PieceKind.parapet, 0.6, 0.6, 1.4, dz: -5.0, at: 4.7);
+      m.banner(1.4, dx: -1.7, dz: 5.5, at: 8.6);
+      m.banner(1.4, dx: 1.7, dz: 5.5, at: 8.6);
+      m.tree(1.3, 2.6, dx: -4.4, dz: 4.4);
+      m.tree(1.3, 2.4, dx: 4.4, dz: 4.4);
     },
+    scale: 0.65,
   ),
 
   Landmark(
     'monasterio',
     'Monasterio',
-    28,
+    26,
     2,
-    'Iglesia, claustro y huerto. Un pueblo pequeño dentro del pueblo.',
+    'Una vida dedicada al silencio, al estudio y al trabajo. Un faro de '
+        'saber y serenidad.',
     (m) {
-      // The church along one side, the cloister beside it.
-      m.plinth(2.6, 5.4, 0.4, dx: -1.9);
-      m.box(PieceKind.floor, 2.3, 5.0, 1.9, dx: -1.9, at: 0.4);
-      m.roof(2.6, 5.4, 1.2, dx: -1.9, at: 2.3, along: false);
-      m.box(PieceKind.floor, 1.3, 1.3, 4.6, dx: -1.9, dz: -3.3, at: 0);
-      m.box(PieceKind.parapet, 1.55, 1.55, 0.4, dx: -1.9, dz: -3.3, at: 4.6);
-      m.spire(1.35, 1.35, 1.5, dx: -1.9, dz: -3.3, at: 5.0);
-      m.banner(0.8, dx: -1.9, dz: -3.3, at: 6.5);
-      m.plinth(4.4, 4.4, 0.26, dx: 1.9);
-      for (final s in [-1.0, 1.0]) {
-        m.arcade(4.0, 1.15, 0.7, dx: 1.9, dz: s * 1.75, at: 0.26, along: true);
-        m.arcade(4.0, 1.15, 0.7, dx: 1.9 + s * 1.75, at: 0.26, along: false);
-        m.beam(4.3, 0.8, 0.18, dx: 1.9, dz: s * 1.75, at: 1.41);
-        m.beam(0.8, 4.3, 0.18, dx: 1.9 + s * 1.75, at: 1.41);
-        m.roof(4.5, 1.1, 0.5, dx: 1.9, dz: s * 1.75, at: 1.59, along: true);
-        m.roof(1.1, 4.5, 0.5, dx: 1.9 + s * 1.75, at: 1.59, along: false);
-      }
-      m.water(1.1, 1.1, dx: 1.9);
-      m.plinth(0.7, 0.7, 0.3, dx: 1.9);
-      m.tree(1.0, 1.7, dx: 1.0, dz: 0.9);
-      m.field(1.1, 1.1, dx: 2.8, dz: -0.9);
-      m.field(3.6, 1.2, dz: 4.0);
-      m.palisade(7.0, 0.8, dz: 4.8);
-      m.tree(1.2, 2.2, dx: -3.6, dz: 2.6);
-      m.stair(1.4, 0.4, 0.8, dx: -1.9, dz: 3.4);
+      // Un recinto: tapia, iglesia a un lado, claustro al otro y la huerta al
+      // fondo. Es el único hito que es **varios edificios**.
+      m.box(PieceKind.parapet, 12.0, 0.4, 1.1, dz: -5.4, at: 0);
+      m.box(PieceKind.parapet, 12.0, 0.4, 1.1, dz: 5.4, at: 0);
+      m.box(PieceKind.parapet, 0.4, 11.2, 1.1, dx: -5.8, at: 0);
+      m.box(PieceKind.parapet, 0.4, 11.2, 1.1, dx: 5.8, at: 0);
+      m.box(PieceKind.plinth, 3.4, 7.6, 0.4, dx: -3.6, dz: -1.0, at: 0);
+      m.box(PieceKind.floor, 3.0, 7.0, 2.8, dx: -3.6, dz: -1.0, at: 0.4);
+      m.roof(3.4, 7.4, 1.4, dx: -3.6, dz: -1.0, along: false, at: 3.2);
+      m.box(PieceKind.floor, 2.2, 2.2, 5.4, dx: -3.6, dz: 2.4, at: 0);
+      m.box(
+        PieceKind.parapet,
+        2.5,
+        2.5,
+        0.45,
+        dx: -3.6,
+        dz: 2.4,
+        ridge: true,
+        at: 5.4,
+      );
+      m.spire(2.3, 2.3, 2.0, dx: -3.6, dz: 2.4, at: 5.85);
+      m.arcade(4.6, 1.5, 0.9, dx: 1.8, dz: -2.6, at: 0);
+      m.arcade(4.6, 1.5, 0.9, dx: 1.8, dz: 1.8, at: 0);
+      m.arcade(4.4, 1.5, 0.9, dx: -0.4, dz: -0.4, along: false, at: 0);
+      m.arcade(4.4, 1.5, 0.9, dx: 4.0, dz: -0.4, along: false, at: 0);
+      m.roof(4.9, 1.1, 0.5, dx: 1.8, dz: -2.6, at: 1.5);
+      m.roof(4.9, 1.1, 0.5, dx: 1.8, dz: 1.8, at: 1.5);
+      m.roof(1.1, 4.7, 0.5, dx: -0.4, dz: -0.4, along: false, at: 1.5);
+      m.roof(1.1, 4.7, 0.5, dx: 4.0, dz: -0.4, along: false, at: 1.5);
+      m.water(1.0, 1.0, dx: 1.8, dz: -0.4);
+      m.box(PieceKind.plinth, 0.9, 0.9, 0.3, dx: 1.8, dz: -0.4, at: 0);
+      m.field(3.0, 1.6, dx: 1.4, dz: 3.8);
+      m.field(3.0, 1.6, dx: 4.4, dz: 3.8);
+      m.field(3.0, 1.6, dx: 1.4, dz: -4.4);
+      m.tree(1.3, 2.4, dx: 4.6, dz: -4.4);
+      m.tree(1.2, 2.2, dx: -5.0, dz: 4.4);
+      m.stair(1.8, 0.4, 0.8, dz: -6.0);
     },
+    scale: 0.65,
   ),
 
   Landmark(
     'abadia',
     'Abadía',
-    25,
+    23,
     2,
-    'Nave, torres gemelas y una comunidad que reza a horas fijas desde antes que amanezca.',
+    'Oración, trabajo y generosidad. En los tiempos difíciles, sus '
+        'puertas siempre están abiertas.',
     (m) {
-      m.plinth(3.4, 5.6, 0.45);
-      m.box(PieceKind.floor, 3.0, 5.2, 2.1, at: 0.45);
-      m.roof(3.4, 5.6, 1.4, at: 2.55, along: false);
-      for (final s in [-1.0, 1.0]) {
-        m.box(PieceKind.floor, 1.1, 4.4, 1.2, dx: s * 2.05, at: 0.45);
-        m.roof(1.3, 4.6, 0.6, dx: s * 2.05, at: 1.65, along: false);
-        m.arcade(4.0, 1.0, 0.55, dx: s * 2.05, along: false, at: 0.45);
-        m.box(PieceKind.floor, 1.4, 1.4, 4.8, dx: s * 1.1, dz: -3.4, at: 0);
-        m.box(
-          PieceKind.parapet,
-          1.65,
-          1.65,
-          0.4,
-          dx: s * 1.1,
-          dz: -3.4,
-          at: 4.8,
-        );
-        m.spire(1.45, 1.45, 1.6, dx: s * 1.1, dz: -3.4, at: 5.2);
+      m.box(PieceKind.plinth, 4.6, 9.4, 0.45, dx: -2.4, at: 0);
+      m.box(PieceKind.floor, 4.0, 8.8, 3.4, dx: -2.4, at: 0.45);
+      m.box(PieceKind.parapet, 4.3, 9.1, 0.45, dx: -2.4, ridge: true, at: 3.85);
+      m.roof(4.2, 9.0, 1.6, dx: -2.4, along: false, at: 4.3);
+      m.box(PieceKind.floor, 2.6, 2.6, 6.2, dx: -2.4, dz: 3.6, at: 0);
+      m.box(
+        PieceKind.parapet,
+        2.9,
+        2.9,
+        0.45,
+        dx: -2.4,
+        dz: 3.6,
+        ridge: true,
+        at: 6.2,
+      );
+      m.spire(2.7, 2.7, 2.4, dx: -2.4, dz: 3.6, at: 6.65);
+      for (final dz in const [-3.4, -1.2, 1.0]) {
+        m.box(PieceKind.parapet, 0.45, 0.7, 2.8, dx: -4.5, dz: dz, at: 0.45);
+        m.box(PieceKind.parapet, 0.45, 0.7, 2.8, dx: -0.3, dz: dz, at: 0.45);
       }
-      m.box(PieceKind.floor, 1.2, 1.2, 1.3, at: 3.95);
-      m.spire(1.1, 1.1, 1.9, at: 5.25);
-      m.box(PieceKind.floor, 3.0, 1.6, 1.4, dz: 3.5, at: 0.45);
-      m.roof(3.2, 1.8, 0.8, dz: 3.5, at: 1.85, along: true);
-      m.chimney(0.34, 1.0, dx: 1.0, dz: 3.5);
-      m.stair(1.8, 0.45, 1.0, dz: 4.4);
-      m.field(3.0, 1.2, dz: 5.4);
-      m.tree(1.3, 2.5, dx: -3.2, dz: 2.4);
-      m.tree(1.2, 2.3, dx: 3.2, dz: 2.4);
-      m.palisade(5.0, 0.7, dz: 6.1);
+      m.box(PieceKind.plinth, 5.0, 6.4, 0.4, dx: 3.2, dz: -1.0, at: 0);
+      m.box(PieceKind.floor, 4.5, 5.8, 2.6, dx: 3.2, dz: -1.0, at: 0.4);
+      m.roof(4.9, 6.2, 1.8, dx: 3.2, dz: -1.0, along: false, at: 3.0);
+      m.dome(1.8, 2.4, 0.9, dx: 3.4, dz: 3.6, at: 0);
+      m.box(
+        PieceKind.chimney,
+        0.32,
+        0.32,
+        0.5,
+        dx: 3.4,
+        dz: 3.2,
+        ridge: true,
+        at: 0.7,
+      );
+      m.field(4.0, 1.6, dz: -5.4);
+      m.palisade(5.4, 0.7, dz: -6.2);
+      m.tree(1.3, 2.5, dx: 5.4, dz: 4.2);
+      m.tree(1.2, 2.2, dx: -5.4, dz: 5.2);
+      m.stair(2.0, 0.45, 0.85, dz: 5.4);
     },
+    scale: 0.65,
   ),
 
   Landmark(
     'colegiata',
     'Colegiata',
-    22,
+    21,
     2,
-    'No es catedral porque no hay obispo. Por lo demás, lo es.',
+    'Una iglesia majestuosa que refleja la ambición y el orgullo de su '
+        'gente.',
     (m) {
-      m.plinth(3.2, 5.2, 0.42);
-      m.box(PieceKind.floor, 2.85, 4.8, 2.2, at: 0.42);
-      m.roof(3.2, 5.2, 1.3, at: 2.62, along: false);
-      for (final s in [-1.0, 1.0]) {
-        m.box(PieceKind.floor, 1.05, 4.2, 1.3, dx: s * 1.95, at: 0.42);
-        m.roof(1.25, 4.4, 0.6, dx: s * 1.95, at: 1.72, along: false);
-        m.arcade(3.8, 1.05, 0.5, dx: s * 1.95, along: false, at: 0.42);
-        m.box(PieceKind.dormer, 0.6, 0.5, 0.5, dx: s * 0.9, dz: 1.2, at: 2.62);
-      }
-      m.box(PieceKind.floor, 1.7, 1.7, 5.6, dz: -3.1, at: 0.42);
-      m.arcade(1.4, 0.9, 0.4, dz: -3.95, at: 4.6);
-      m.box(PieceKind.parapet, 1.95, 1.95, 0.42, dz: -3.1, at: 6.02);
-      m.spire(1.75, 1.75, 1.9, dz: -3.1, at: 6.44);
-      m.banner(0.9, dz: -3.1, at: 8.34);
-      m.box(PieceKind.floor, 1.8, 1.4, 1.6, dz: 2.9, at: 0.42);
-      m.roof(2.0, 1.6, 0.75, dz: 2.9, at: 2.02, along: true);
-      m.stair(1.7, 0.42, 0.95, dz: 3.7);
-      m.plinth(0.85, 0.85, 0.32, dx: 2.9, dz: 1.6);
-      m.post(0.24, 1.3, dx: 2.9, dz: 1.6, at: 0.32);
-      m.tree(1.3, 2.5, dx: -2.9, dz: 1.8);
+      // Iglesia con claustrillo pegado: dos cosas distintas cosidas, que es
+      // exactamente lo que es una colegiata.
+      m.box(PieceKind.plinth, 4.2, 7.6, 0.45, dx: -1.6, at: 0);
+      m.box(PieceKind.floor, 3.7, 7.0, 3.0, dx: -1.6, at: 0.45);
+      m.roof(4.1, 7.4, 1.5, dx: -1.6, along: false, at: 3.45);
+      m.box(PieceKind.floor, 2.4, 2.4, 6.0, dx: -1.6, dz: 3.2, at: 0);
+      m.arcade(2.0, 1.3, 2.0, dx: -1.6, dz: 3.2, at: 6.0);
+      m.box(
+        PieceKind.parapet,
+        2.7,
+        2.7,
+        0.45,
+        dx: -1.6,
+        dz: 3.2,
+        ridge: true,
+        at: 7.3,
+      );
+      m.spire(2.5, 2.5, 2.2, dx: -1.6, dz: 3.2, at: 7.75);
+      m.arcade(4.0, 1.5, 0.9, dx: 2.6, dz: -2.4, at: 0);
+      m.arcade(4.0, 1.5, 0.9, dx: 2.6, dz: 1.6, at: 0);
+      m.arcade(4.0, 1.5, 0.9, dx: 0.9, along: false, dz: -0.4, at: 0);
+      m.arcade(4.0, 1.5, 0.9, dx: 4.3, along: false, dz: -0.4, at: 0);
+      m.roof(4.3, 1.1, 0.5, dx: 2.6, dz: -2.4, at: 1.5);
+      m.roof(4.3, 1.1, 0.5, dx: 2.6, dz: 1.6, at: 1.5);
+      m.roof(1.1, 4.3, 0.5, dx: 0.9, dz: -0.4, along: false, at: 1.5);
+      m.roof(1.1, 4.3, 0.5, dx: 4.3, dz: -0.4, along: false, at: 1.5);
+      m.field(1.6, 1.6, dx: 2.6, dz: -0.4);
+      m.water(0.9, 0.9, dx: 2.6, dz: -0.4);
+      m.box(PieceKind.parapet, 0.55, 0.55, 1.3, dx: -1.6, dz: -3.4, at: 3.45);
+      m.stair(2.0, 0.45, 0.85, dz: 4.9);
+      m.tree(1.3, 2.5, dx: -3.8, dz: -3.0);
+      m.tree(1.2, 2.2, dx: 4.6, dz: 3.0);
     },
+    scale: 0.65,
   ),
 
   Landmark(
     'sinagoga',
     'Sinagoga',
-    20,
+    21,
     2,
-    'El pueblo tiene sitio para más de una manera de rezar.',
+    'Una casa de oración y de estudio con raíces antiguas. Parte '
+        'esencial del alma del pueblo.',
     (m) {
-      m.plinth(3.4, 4.2, 0.44);
-      m.box(PieceKind.floor, 3.0, 3.8, 2.3, at: 0.44);
-      m.box(PieceKind.floor, 2.95, 3.75, 1.0, at: 2.74);
-      m.roof(3.35, 4.15, 1.1, at: 3.74, along: false);
-      m.arcade(3.4, 1.2, 0.55, dz: 2.0, at: 0.44);
-      m.beam(3.6, 0.65, 0.2, dz: 2.0, at: 1.64);
-      m.roof(3.8, 1.0, 0.45, dz: 2.1, at: 1.84, along: true);
-      for (final s in [-1.0, 1.0]) {
-        m.box(PieceKind.floor, 0.9, 0.9, 4.4, dx: s * 1.75, dz: -1.8, at: 0.44);
-        m.box(
-          PieceKind.parapet,
-          1.1,
-          1.1,
-          0.35,
-          dx: s * 1.75,
-          dz: -1.8,
-          at: 4.84,
-        );
-        m.dome(0.95, 0.95, 0.7, dx: s * 1.75, dz: -1.8, at: 5.19);
-        m.box(PieceKind.dormer, 0.55, 0.5, 0.5, dx: s * 0.9, dz: 0.9, at: 3.74);
+      m.box(PieceKind.plinth, 6.4, 5.4, 0.5, dz: -1.4, at: 0);
+      m.box(PieceKind.floor, 5.8, 4.8, 3.6, dz: -1.4, at: 0.5);
+      m.box(PieceKind.parapet, 6.1, 5.1, 0.5, dz: -1.4, ridge: true, at: 4.1);
+      m.dome(4.6, 4.0, 1.9, dz: -1.4, at: 4.6);
+      for (final dx in const [-2.9, 2.9]) {
+        m.box(PieceKind.parapet, 0.7, 0.7, 0.9, dx: dx, dz: -3.6, at: 4.6);
+        m.box(PieceKind.parapet, 0.7, 0.7, 0.9, dx: dx, dz: 0.8, at: 4.6);
       }
-      m.stair(1.6, 0.44, 0.9, dz: 2.8);
-      m.tree(1.2, 2.3, dx: -2.9, dz: 1.6);
-      m.tree(1.2, 2.2, dx: 2.9, dz: 1.6);
-      m.water(1.0, 1.0, dz: -2.6);
-      m.palisade(4.0, 0.6, dz: -3.2);
+      m.arcade(4.4, 2.2, 0.8, dz: 1.4, at: 0.5);
+      m.box(PieceKind.parapet, 4.8, 1.0, 0.5, dz: 1.4, ridge: true, at: 2.7);
+      m.box(PieceKind.parapet, 6.2, 0.4, 1.0, dz: 4.6, at: 0);
+      m.box(PieceKind.parapet, 0.4, 3.4, 1.0, dx: -3.0, dz: 3.0, at: 0);
+      m.box(PieceKind.parapet, 0.4, 3.4, 1.0, dx: 3.0, dz: 3.0, at: 0);
+      m.water(1.4, 1.4, dz: 3.0);
+      m.box(PieceKind.plinth, 1.1, 1.1, 0.3, dz: 3.0, at: 0);
+      m.box(PieceKind.parapet, 0.85, 0.85, 0.5, dz: 3.0, ridge: true, at: 0.3);
+      m.field(1.6, 1.6, dx: -2.0, dz: 3.2);
+      m.field(1.6, 1.6, dx: 2.0, dz: 3.2);
+      m.stair(2.2, 0.5, 0.9, dz: 2.1);
+      m.tree(1.3, 2.4, dx: -3.6, dz: 4.6);
+      m.tree(1.2, 2.2, dx: 3.6, dz: 4.6);
     },
+    scale: 0.65,
   ),
 
   Landmark(
     'mezquita',
     'Mezquita',
-    21,
+    20,
     2,
-    'Cúpula, alminar y patio con agua. La misma villa, otra voz.',
+    'Patios serenos y arcos sin fin. La llamada a la oración marca el '
+        'ritmo del barrio.',
     (m) {
-      m.plinth(4.4, 4.4, 0.42);
-      m.box(PieceKind.floor, 4.0, 4.0, 2.0, at: 0.42);
-      m.dome(3.6, 3.6, 1.6, at: 2.42);
-      m.dome(1.3, 1.3, 0.8, dx: -1.3, dz: -1.3, at: 2.42);
-      m.dome(1.3, 1.3, 0.8, dx: 1.3, dz: -1.3, at: 2.42);
-      m.dome(1.3, 1.3, 0.8, dx: -1.3, dz: 1.3, at: 2.42);
-      m.dome(1.3, 1.3, 0.8, dx: 1.3, dz: 1.3, at: 2.42);
-      m.box(PieceKind.floor, 1.0, 1.0, 6.2, dx: -2.7, dz: -2.0, at: 0);
-      m.arcade(0.8, 0.8, 0.8, dx: -2.7, dz: -2.0, at: 5.0);
-      m.box(PieceKind.parapet, 1.25, 1.25, 0.34, dx: -2.7, dz: -2.0, at: 6.2);
-      m.dome(1.05, 1.05, 0.8, dx: -2.7, dz: -2.0, at: 6.54);
-      m.banner(0.8, dx: -2.7, dz: -2.0, at: 7.34);
-      m.arcade(4.0, 1.3, 0.6, dz: 2.4, at: 0.42, along: true);
-      m.beam(4.2, 0.7, 0.22, dz: 2.4, at: 1.72);
-      m.roof(4.4, 1.1, 0.5, dz: 2.5, at: 1.94, along: true);
-      m.water(1.6, 1.6, dz: 3.6);
-      m.plinth(1.0, 1.0, 0.3, dz: 3.6);
-      m.stair(1.8, 0.42, 0.9, dz: 3.0);
-      m.tree(1.2, 2.2, dx: -3.0, dz: 2.6);
-      m.tree(1.2, 2.1, dx: 3.0, dz: 2.6);
-      m.palisade(5.0, 0.7, dz: 4.4);
+      // Una mezquita es un **bosque de columnas**: la sala es toda arcada,
+      // sin pisos, y el alminar sale del patio.
+      m.box(PieceKind.plinth, 8.0, 6.0, 0.45, dz: -1.6, at: 0);
+      for (final dz in const [-3.6, -2.2, -0.8, 0.6]) {
+        m.arcade(7.4, 2.8, 1.1, dz: dz, at: 0.45);
+      }
+      m.box(PieceKind.parapet, 8.0, 6.0, 0.5, dz: -1.6, ridge: true, at: 3.25);
+      m.roof(8.2, 6.2, 1.1, dz: -1.6, at: 3.75);
+      m.dome(2.6, 2.6, 1.5, dz: -3.2, at: 3.75);
+      m.box(PieceKind.floor, 2.0, 2.0, 6.4, dx: -3.2, dz: 3.4, at: 0);
+      m.arcade(1.7, 1.2, 1.7, dx: -3.2, dz: 3.4, at: 6.4);
+      m.box(
+        PieceKind.parapet,
+        2.3,
+        2.3,
+        0.4,
+        dx: -3.2,
+        dz: 3.4,
+        ridge: true,
+        at: 7.6,
+      );
+      m.spire(2.1, 2.1, 1.6, dx: -3.2, dz: 3.4, at: 8.0);
+      m.box(PieceKind.parapet, 8.0, 0.4, 1.2, dz: 5.4, at: 0);
+      m.box(PieceKind.parapet, 0.4, 4.2, 1.2, dx: 3.8, dz: 3.4, at: 0);
+      m.water(2.0, 1.2, dz: 3.4);
+      m.tree(1.2, 2.0, dx: 1.6, dz: 2.6);
+      m.tree(1.2, 2.1, dx: 1.6, dz: 4.2);
+      m.tree(1.2, 2.0, dx: -0.2, dz: 2.6);
+      m.tree(1.2, 2.1, dx: -0.2, dz: 4.2);
+      m.stair(2.0, 0.45, 0.85, dz: 5.9);
     },
+    scale: 0.65,
   ),
 
   Landmark(
     'baptisterio',
     'Baptisterio',
-    18,
+    17,
     2,
-    'Octógono con una pila en medio. Aquí entra la gente al pueblo por primera vez.',
+    'Aquí cada nueva vida recibe su nombre y su lugar en la comunidad.',
     (m) {
-      m.plinth(3.6, 3.6, 0.5);
-      m.plinth(3.2, 3.2, 0.4);
-      m.box(PieceKind.floor, 2.9, 2.9, 1.4, at: 0.9);
-      m.arcade(2.7, 1.0, 2.7, at: 2.3, rise: true);
-      m.box(PieceKind.floor, 2.85, 2.85, 0.9, at: 3.3);
-      m.box(PieceKind.parapet, 3.1, 3.1, 0.35, at: 4.2);
-      m.dome(2.8, 2.8, 1.6, at: 4.55);
-      m.dome(0.7, 0.7, 0.5, at: 6.15);
-      m.banner(0.8, at: 6.65);
-      for (final s in [-1.0, 1.0]) {
-        m.box(
-          PieceKind.parapet,
-          0.5,
-          0.5,
-          1.2,
-          dx: s * 1.35,
-          dz: -1.35,
-          at: 3.3,
-        );
-        m.box(
-          PieceKind.parapet,
-          0.5,
-          0.5,
-          1.2,
-          dx: s * 1.35,
-          dz: 1.35,
-          at: 3.3,
-        );
-      }
-      m.box(PieceKind.arcade, 1.2, 0.6, 1.6, dz: 1.75, at: 0.9);
-      m.stair(1.6, 0.9, 1.0, dz: 2.5);
-      m.water(1.4, 1.4, dz: 3.4);
-      m.tree(1.2, 2.3, dx: -2.6, dz: 2.2);
-      m.tree(1.2, 2.2, dx: 2.6, dz: 2.2);
+      // Un octógono exento: tres cuerpos que se van estrechando y la linterna
+      // encima. Pequeño de planta y alto, que es lo contrario que la lonja.
+      m.box(PieceKind.plinth, 5.6, 5.6, 0.5, at: 0);
+      m.box(PieceKind.plinth, 4.8, 4.8, 0.45, at: 0.5);
+      m.box(PieceKind.floor, 4.0, 4.0, 2.4, at: 0.95);
+      m.arcade(3.6, 1.4, 3.6, at: 3.35);
+      m.box(PieceKind.parapet, 4.3, 4.3, 0.5, ridge: true, at: 4.75);
+      m.dome(3.9, 3.9, 2.0, at: 5.25);
+      m.box(PieceKind.floor, 1.2, 1.2, 0.9, at: 6.55);
+      m.spire(1.4, 1.4, 1.0, at: 7.45);
+      m.box(PieceKind.parapet, 2.8, 1.0, 0.5, dz: 2.4, ridge: true, at: 3.15);
+      m.stair(2.6, 0.95, 1.2, dz: 3.5);
+      m.water(1.6, 1.6, dx: -3.4, dz: -1.6);
+      m.box(PieceKind.parapet, 4.4, 0.4, 0.7, dz: -3.4, at: 0);
+      m.box(PieceKind.parapet, 0.4, 2.6, 0.7, dx: -2.2, dz: -2.2, at: 0);
+      m.box(PieceKind.parapet, 0.4, 2.6, 0.7, dx: 2.2, dz: -2.2, at: 0);
+      m.tree(1.3, 2.5, dx: -3.4, dz: 2.4);
+      m.tree(1.2, 2.2, dx: 3.4, dz: 2.4);
+      m.tree(1.2, 2.0, dx: 3.4, dz: -2.6);
     },
+    scale: 0.65,
   ),
 
   Landmark(
     'hospitalMayor',
     'Hospital mayor',
-    22,
+    19,
     2,
-    'Salas largas y camas de verdad. Estar enfermo deja de ser estar solo.',
+    'Cuidado para todo el que lo necesite. La compasión del pueblo '
+        'convertida en institución.',
     (m) {
-      m.plinth(5.2, 3.4, 0.44);
-      m.box(PieceKind.floor, 4.8, 3.05, 1.35, at: 0.44);
-      m.box(PieceKind.floor, 4.75, 3.0, 1.2, at: 1.79);
-      m.roof(5.15, 3.45, 1.1, at: 2.99, along: true);
-      m.arcade(4.6, 1.2, 0.65, dz: 1.75, at: 0.44, along: true);
-      m.beam(4.8, 0.7, 0.2, dz: 1.75, at: 1.64);
-      m.roof(5.0, 1.1, 0.5, dz: 1.85, at: 1.84, along: true);
-      for (var i = 0; i < 4; i++) {
-        m.box(
-          PieceKind.dormer,
-          0.75,
-          0.65,
-          0.6,
-          dx: -1.8 + i * 1.2,
-          dz: 1.2,
-          at: 2.99,
-        );
-      }
-      m.chimney(0.38, 1.1, dx: -2.0);
-      m.chimney(0.34, 1.0, dx: 2.0);
-      m.box(PieceKind.floor, 1.4, 1.4, 4.6, dx: -3.0, dz: -0.8, at: 0);
-      m.box(PieceKind.parapet, 1.65, 1.65, 0.4, dx: -3.0, dz: -0.8, at: 4.6);
-      m.spire(1.45, 1.45, 1.4, dx: -3.0, dz: -0.8, at: 5.0);
-      m.banner(0.9, dx: -3.0, dz: -0.8, at: 6.4);
-      m.box(PieceKind.parapet, 0.7, 0.3, 0.55, at: 4.09);
-      m.stair(2.0, 0.44, 1.0, dz: 2.4);
-      m.water(1.2, 1.2, dx: 3.2, dz: 1.8);
-      m.field(3.0, 1.2, dz: -2.6);
-      m.tree(1.2, 2.3, dx: -3.4, dz: 2.4);
+      // La planta en cruz no es un adorno: es la idea del sitio, cuatro salas
+      // que miran todas al mismo centro.
+      m.box(PieceKind.plinth, 3.8, 10.0, 0.45, at: 0);
+      m.box(PieceKind.floor, 3.3, 9.4, 2.8, at: 0.45);
+      m.roof(3.7, 9.8, 1.4, along: false, at: 3.25);
+      m.box(PieceKind.plinth, 10.0, 3.8, 0.45, at: 0);
+      m.box(PieceKind.floor, 9.4, 3.3, 2.8, at: 0.45);
+      m.roof(9.8, 3.7, 1.4, at: 3.25);
+      m.box(PieceKind.floor, 3.2, 3.2, 1.6, at: 3.25);
+      m.box(PieceKind.parapet, 3.5, 3.5, 0.45, ridge: true, at: 4.85);
+      m.dome(3.3, 3.3, 1.9, at: 5.3);
+      m.box(PieceKind.floor, 1.0, 1.0, 0.8, at: 7.2);
+      m.spire(1.2, 1.2, 0.9, at: 8.0);
+      m.stair(2.4, 0.45, 0.9, dz: 5.9);
+      m.water(1.4, 1.4, dx: -3.4, dz: -3.4);
+      m.box(PieceKind.plinth, 1.1, 1.1, 0.3, dx: -3.4, dz: -3.4, at: 0);
+      m.field(2.6, 2.6, dx: 3.4, dz: -3.4);
+      m.field(2.6, 2.6, dx: -3.4, dz: 3.4);
+      m.tree(1.3, 2.5, dx: 3.4, dz: 3.4);
+      m.tree(1.2, 2.2, dx: 3.6, dz: -1.0);
+      m.box(PieceKind.parapet, 5.0, 0.4, 0.8, dz: -5.6, at: 0);
     },
+    scale: 0.65,
   ),
 
   Landmark(
@@ -2573,92 +2320,78 @@ final List<Landmark> landmarks = [
     'Universidad',
     29,
     2,
-    'Claustro, aulas y libros encadenados. Gente que viene de lejos sólo a leer.',
+    'La casa del saber, que atrae mentes de todas partes. Aquí se '
+        'forman quienes darán forma al futuro.',
     (m) {
-      m.plinth(5.0, 5.0, 0.4);
-      for (final s in [-1.0, 1.0]) {
-        m.arcade(4.6, 1.4, 0.8, dz: s * 1.9, at: 0.4, along: true);
-        m.arcade(4.6, 1.4, 0.8, dx: s * 1.9, at: 0.4, along: false);
-        m.beam(4.8, 0.9, 0.22, dz: s * 1.9, at: 1.8);
-        m.beam(0.9, 4.8, 0.22, dx: s * 1.9, at: 1.8);
-        m.box(PieceKind.floor, 4.8, 0.9, 1.2, dz: s * 1.9, at: 2.02);
-        m.box(PieceKind.floor, 0.9, 4.8, 1.2, dx: s * 1.9, at: 2.02);
-        m.roof(5.0, 1.2, 0.6, dz: s * 1.95, at: 3.22, along: true);
-        m.roof(1.2, 5.0, 0.6, dx: s * 1.95, at: 3.22, along: false);
-        m.box(
-          PieceKind.dormer,
-          0.7,
-          0.6,
-          0.55,
-          dx: s * 1.2,
-          dz: 1.95,
-          at: 3.22,
-        );
+      // Un patio cuadrado de dos pisos de arcos, con la torre del reloj en
+      // una esquina. Es el claustro llevado a lo civil, y más alto.
+      m.box(PieceKind.plinth, 11.0, 10.4, 0.4, at: 0);
+      for (final dz in const [-4.4, 4.4]) {
+        m.arcade(10.2, 2.1, 1.4, dz: dz, at: 0.4);
+        m.arcade(10.2, 1.9, 1.4, dz: dz, at: 2.5);
+        m.roof(10.6, 1.7, 0.7, dz: dz, at: 4.4);
       }
-      m.box(PieceKind.floor, 1.5, 1.5, 5.0, dx: -2.6, dz: -2.6, at: 0.4);
-      m.box(PieceKind.parapet, 1.75, 1.75, 0.4, dx: -2.6, dz: -2.6, at: 5.4);
-      m.spire(1.55, 1.55, 1.5, dx: -2.6, dz: -2.6, at: 5.8);
-      m.banner(0.9, dx: -2.6, dz: -2.6, at: 7.3);
-      m.box(PieceKind.arcade, 1.4, 0.9, 2.0, dz: 2.4, at: 0.4);
-      m.stair(1.8, 0.4, 1.0, dz: 3.0);
-      m.tree(1.1, 1.9, dx: -0.9, dz: 0.9);
-      m.tree(1.1, 1.8, dx: 0.9, dz: -0.9);
-      m.water(1.1, 1.1);
-      m.plinth(0.7, 0.7, 0.3);
+      for (final dx in const [-4.6, 4.6]) {
+        m.arcade(7.2, 2.1, 1.4, dx: dx, along: false, at: 0.4);
+        m.arcade(7.2, 1.9, 1.4, dx: dx, along: false, at: 2.5);
+        m.roof(1.7, 7.6, 0.7, dx: dx, along: false, at: 4.4);
+      }
+      m.box(PieceKind.floor, 2.6, 2.6, 5.6, dx: -4.6, dz: -4.4, at: 0.4);
+      m.arcade(2.2, 1.4, 2.2, dx: -4.6, dz: -4.4, at: 6.0);
+      m.box(
+        PieceKind.parapet,
+        2.9,
+        2.9,
+        0.45,
+        dx: -4.6,
+        dz: -4.4,
+        ridge: true,
+        at: 7.4,
+      );
+      m.spire(2.7, 2.7, 2.2, dx: -4.6, dz: -4.4, at: 7.85);
+      m.field(3.0, 2.6, dx: -1.8, dz: -1.6);
+      m.field(3.0, 2.6, dx: 1.8, dz: -1.6);
+      m.field(3.0, 2.6, dx: -1.8, dz: 1.6);
+      m.field(3.0, 2.6, dx: 1.8, dz: 1.6);
+      m.water(1.3, 1.3);
+      m.box(PieceKind.plinth, 1.0, 1.0, 0.3, at: 0);
+      m.box(PieceKind.parapet, 0.8, 0.8, 0.45, ridge: true, at: 0.3);
+      m.box(PieceKind.parapet, 3.2, 1.7, 0.6, dz: 4.4, ridge: true, at: 3.0);
+      m.banner(1.4, dx: -1.4, dz: 4.4, at: 3.6);
+      m.banner(1.4, dx: 1.4, dz: 4.4, at: 3.6);
+      m.stair(2.8, 0.4, 0.9, dz: 5.6);
+      m.tree(1.3, 2.5, dx: 5.3, dz: -5.6);
     },
+    scale: 0.65,
   ),
 
   Landmark(
     'biblioteca',
     'Biblioteca',
-    20,
+    19,
     2,
-    'Estanterías hasta el techo. Lo que sabía uno ya lo pueden saber todos.',
+    'El conocimiento de la humanidad reunido bajo un mismo techo. Cada '
+        'libro es una voz que atraviesa los siglos.',
     (m) {
-      m.plinth(4.4, 3.0, 0.5);
-      m.plinth(4.0, 2.7, 0.4);
-      m.arcade(3.7, 1.3, 0.6, dz: 1.15, at: 0.9, along: true);
-      m.box(PieceKind.floor, 3.7, 2.4, 1.5, at: 0.9);
-      m.box(PieceKind.floor, 3.65, 2.35, 1.3, at: 2.4);
-      m.box(PieceKind.parapet, 4.0, 2.7, 0.42, at: 3.7);
-      m.roof(3.85, 2.6, 0.95, at: 4.12, along: true);
-      for (final s in [-1.0, 1.0]) {
-        m.box(
-          PieceKind.parapet,
-          0.55,
-          0.55,
-          1.0,
-          dx: s * 1.7,
-          dz: -1.05,
-          at: 3.7,
-        );
-        m.box(
-          PieceKind.parapet,
-          0.55,
-          0.55,
-          1.0,
-          dx: s * 1.7,
-          dz: 1.05,
-          at: 3.7,
-        );
-        m.box(
-          PieceKind.dormer,
-          0.7,
-          0.6,
-          0.55,
-          dx: s * 1.1,
-          dz: 0.95,
-          at: 4.12,
-        );
+      // Una sola sala altísima, de ventanal en ventanal, sobre un podio.
+      // Nada de pisos: lo que se ve es la altura de dentro.
+      m.box(PieceKind.plinth, 6.0, 10.0, 0.6, at: 0);
+      m.box(PieceKind.plinth, 5.4, 9.4, 0.4, at: 0.6);
+      m.box(PieceKind.floor, 4.8, 8.8, 4.4, at: 1.0);
+      m.box(PieceKind.parapet, 5.1, 9.1, 0.55, ridge: true, at: 5.4);
+      m.roof(5.0, 9.0, 1.4, along: false, at: 5.95);
+      for (final dz in const [-3.2, -1.1, 1.0, 3.1]) {
+        m.box(PieceKind.parapet, 0.5, 0.7, 3.8, dx: -2.5, dz: dz, at: 1.0);
+        m.box(PieceKind.parapet, 0.5, 0.7, 3.8, dx: 2.5, dz: dz, at: 1.0);
       }
-      m.chimney(0.34, 1.0, dx: -0.6);
-      m.stair(1.8, 0.9, 1.1, dz: 2.1);
-      m.banner(1.0, dx: -1.4, dz: 1.4, at: 2.2);
-      m.banner(1.0, dx: 1.4, dz: 1.4, at: 2.2);
-      m.tree(1.2, 2.3, dx: -2.9, dz: 1.6);
-      m.tree(1.2, 2.2, dx: 2.9, dz: 1.6);
-      m.field(3.0, 1.0, dz: -2.2);
+      m.stair(3.2, 1.0, 1.0, dz: 5.9);
+      m.box(PieceKind.parapet, 1.4, 0.5, 0.4, dx: -3.4, dz: 4.4, at: 0);
+      m.box(PieceKind.parapet, 1.4, 0.5, 0.4, dx: 3.4, dz: 4.4, at: 0);
+      m.tree(1.3, 2.6, dx: -4.2, dz: 2.4);
+      m.tree(1.3, 2.4, dx: 4.2, dz: 2.4);
+      m.field(3.4, 1.6, dz: -5.6);
     },
+    scale: 0.65,
   ),
 
   Landmark(
@@ -2666,142 +2399,154 @@ final List<Landmark> landmarks = [
     'Corral de misterios',
     24,
     2,
-    'Corredores, un tablado y bancos. Una vez al año el pueblo se cuenta a sí mismo.',
+    'Historias, música y emoción compartidas. El pueblo se mira en el '
+        'escenario y se reconoce.',
     (m) {
-      m.plinth(4.6, 4.2, 0.3);
-      for (final s in [-1.0, 1.0]) {
-        m.box(PieceKind.floor, 0.9, 3.6, 1.1, dx: s * 1.8, at: 0.3);
-        m.arcade(3.4, 1.0, 0.5, dx: s * 1.8, along: false, at: 1.4);
-        m.beam(1.1, 3.6, 0.2, dx: s * 1.8, at: 2.4);
-        m.box(PieceKind.floor, 1.0, 3.6, 1.0, dx: s * 1.8, at: 2.6);
-        m.roof(1.2, 3.8, 0.5, dx: s * 1.8, at: 3.6, along: false);
-        m.banner(1.0, dx: s * 1.8, dz: -1.6, at: 4.1);
-      }
-      m.box(PieceKind.floor, 3.0, 0.9, 1.1, dz: -1.7, at: 0.3);
-      m.arcade(2.8, 1.0, 0.5, dz: -1.7, at: 1.4, along: true);
-      m.beam(3.2, 1.1, 0.2, dz: -1.7, at: 2.4);
-      m.roof(3.4, 1.3, 0.5, dz: -1.7, at: 2.6, along: true);
-      m.box(PieceKind.porch, 2.4, 1.2, 0.8, dz: 1.2, at: 0.3);
-      m.post(0.2, 1.6, dx: -1.0, dz: 1.7, at: 1.1);
-      m.post(0.2, 1.6, dx: 1.0, dz: 1.7, at: 1.1);
-      m.beam(2.6, 0.3, 0.18, dz: 1.7, at: 2.7);
-      m.roof(2.8, 1.5, 0.5, dz: 1.4, at: 2.88, along: true);
-      m.stair(1.6, 0.3, 0.8, dz: 2.4);
-      m.tree(1.2, 2.2, dx: -3.0, dz: 2.2);
+      // Un corral de comedias: patio descubierto, galerías de madera en tres
+      // lados y el tablado al fondo, bajo cubierta.
+      m.box(PieceKind.plinth, 8.0, 7.0, 0.3, at: 0);
+      m.arcade(7.6, 1.6, 1.0, dz: -2.9, at: 0.3);
+      m.arcade(7.6, 1.5, 1.0, dz: -2.9, at: 1.9);
+      m.arcade(5.6, 1.6, 1.0, dx: -3.4, along: false, at: 0.3);
+      m.arcade(5.6, 1.5, 1.0, dx: -3.4, along: false, at: 1.9);
+      m.arcade(5.6, 1.6, 1.0, dx: 3.4, along: false, at: 0.3);
+      m.arcade(5.6, 1.5, 1.0, dx: 3.4, along: false, at: 1.9);
+      m.roof(7.9, 1.3, 0.6, dz: -2.9, at: 3.4);
+      m.roof(1.3, 5.9, 0.6, dx: -3.4, along: false, at: 3.4);
+      m.roof(1.3, 5.9, 0.6, dx: 3.4, along: false, at: 3.4);
+      m.box(PieceKind.plinth, 4.6, 2.0, 0.85, dz: 2.6, at: 0.3);
+      m.box(PieceKind.floor, 4.2, 0.5, 2.6, dz: 3.4, at: 1.15);
+      m.box(PieceKind.parapet, 0.42, 1.9, 2.6, dx: -2.0, dz: 2.6, at: 1.15);
+      m.box(PieceKind.parapet, 0.42, 1.9, 2.6, dx: 2.0, dz: 2.6, at: 1.15);
+      m.roof(4.9, 2.4, 0.9, dz: 2.8, at: 3.75);
+      m.banner(1.3, dx: -2.0, dz: 2.6, at: 3.75);
+      m.banner(1.3, dx: 2.0, dz: 2.6, at: 3.75);
+      m.field(6.4, 4.4, dz: -0.4);
+      m.box(PieceKind.parapet, 3.0, 0.45, 0.4, dz: -3.9, at: 0);
+      m.stair(2.0, 0.3, 0.8, dz: -4.2);
+      m.tree(1.3, 2.4, dx: -4.4, dz: 3.4);
+      m.tree(1.2, 2.2, dx: 4.4, dz: 3.4);
+      m.post(0.22, 2.0, dx: -3.9, dz: -3.6, at: 0);
+      m.banner(1.1, dx: -3.9, dz: -3.6, at: 2.0);
     },
+    scale: 0.65,
   ),
 
   Landmark(
     'coso',
     'Coso y graderío',
-    26,
+    27,
     2,
-    'Ruedo de arena y graderío de piedra. Cabe el pueblo entero mirando lo mismo.',
+    'Un gran escenario al aire libre donde todo el pueblo vibra a la '
+        'vez.',
     (m) {
-      m.plinth(5.6, 5.6, 0.24);
-      m.field(3.6, 3.6);
-      for (final s in [-1.0, 1.0]) {
-        m.box(PieceKind.plinth, 5.2, 0.9, 0.7, dz: s * 2.15, at: 0.24);
-        m.box(PieceKind.plinth, 0.9, 5.2, 0.7, dx: s * 2.15, at: 0.24);
-        m.arcade(5.0, 1.1, 0.7, dz: s * 2.15, at: 0.94, along: true);
-        m.arcade(5.0, 1.1, 0.7, dx: s * 2.15, at: 0.94, along: false);
-        m.beam(5.4, 1.0, 0.2, dz: s * 2.15, at: 2.04);
-        m.beam(1.0, 5.4, 0.2, dx: s * 2.15, at: 2.04);
-        m.roof(5.6, 1.3, 0.5, dz: s * 2.2, at: 2.24, along: true);
-        m.roof(1.3, 5.6, 0.5, dx: s * 2.2, at: 2.24, along: false);
-        m.banner(1.2, dx: s * 2.4, dz: -2.4, at: 2.24);
-        m.banner(1.2, dx: s * 2.4, dz: 2.4, at: 2.24);
+      // **La obra más grande que sabe hacer el pueblo**: un anillo cerrado de
+      // arcos, dos pisos, con la arena dentro. Cuatro lienzos de arcada por
+      // planta, que en esta geometría es lo que se lee como un anfiteatro.
+      m.field(7.6, 7.6);
+      for (final lado in const [-1, 1]) {
+        m.arcade(10.0, 2.4, 1.3, dz: lado * 4.4, at: 0);
+        m.arcade(10.0, 2.2, 1.3, dz: lado * 4.4, at: 2.4);
+        m.arcade(8.0, 2.4, 1.3, dx: lado * 4.4, along: false, at: 0);
+        m.arcade(8.0, 2.2, 1.3, dx: lado * 4.4, along: false, at: 2.4);
       }
-      m.box(PieceKind.arcade, 1.4, 1.0, 1.6, dz: -2.15, at: 0.24);
-      m.stair(1.6, 0.24, 0.9, dz: 3.0);
-      m.tree(1.2, 2.3, dx: -3.4, dz: 3.0);
-      m.tree(1.2, 2.2, dx: 3.4, dz: 3.0);
+      m.box(PieceKind.parapet, 10.4, 1.5, 0.5, dz: -4.4, ridge: true, at: 4.6);
+      m.box(PieceKind.parapet, 10.4, 1.5, 0.5, dz: 4.4, ridge: true, at: 4.6);
+      m.box(PieceKind.parapet, 1.5, 8.4, 0.5, dx: -4.4, ridge: true, at: 4.6);
+      m.box(PieceKind.parapet, 1.5, 8.4, 0.5, dx: 4.4, ridge: true, at: 4.6);
+      for (final c in const [
+        (-4.4, -4.4),
+        (4.4, -4.4),
+        (-4.4, 4.4),
+        (4.4, 4.4),
+      ]) {
+        m.box(PieceKind.floor, 1.7, 1.7, 5.1, dx: c.$1, dz: c.$2, at: 0);
+        m.banner(1.5, dx: c.$1, dz: c.$2, at: 5.1);
+      }
+      m.box(PieceKind.plinth, 2.6, 1.6, 0.35, dz: 5.4, at: 0);
+      m.stair(2.2, 0.35, 0.9, dz: 5.9);
+      m.box(PieceKind.parapet, 3.0, 1.6, 0.5, dz: 4.4, ridge: true, at: 2.6);
+      m.box(PieceKind.parapet, 3.4, 0.5, 0.6, dz: -5.4, at: 0);
+      m.tree(1.3, 2.4, dx: -5.5, dz: -5.0);
+      m.tree(1.2, 2.2, dx: 5.5, dz: -5.0);
     },
+    scale: 0.65,
   ),
 
   Landmark(
     'jardin',
     'Jardín del palacio',
-    26,
+    25,
     2,
-    'Setos, agua en medio y un banco a la sombra. Lo primero que se hace sin que sirva para nada.',
+    'Flores, fuentes y sombra para el descanso. La belleza cultivada '
+        'por puro amor a ella.',
     (m) {
-      m.plinth(5.4, 5.4, 0.18);
-      m.water(2.4, 2.4);
-      m.plinth(1.2, 1.2, 0.3);
-      m.post(0.4, 0.7, at: 0.3);
-      m.dome(0.6, 0.6, 0.4, at: 1.0);
-      for (final sx in [-1.0, 1.0]) {
-        for (final sz in [-1.0, 1.0]) {
-          m.field(1.5, 1.5, dx: sx * 1.8, dz: sz * 1.8);
-          m.tree(1.1, 1.9, dx: sx * 1.8, dz: sz * 1.8);
-          m.palisade(1.7, 0.45, dx: sx * 1.8, dz: sz * 2.7);
-        }
+      // Todo el hito es suelo: parterres, agua y setos, con un templete
+      // pequeño al fondo. Es la única obra del catálogo que casi no sube.
+      m.box(PieceKind.parapet, 12.0, 0.36, 0.85, dz: -5.6, at: 0);
+      m.box(PieceKind.parapet, 12.0, 0.36, 0.85, dz: 5.6, at: 0);
+      m.box(PieceKind.parapet, 0.36, 11.2, 0.85, dx: -5.8, at: 0);
+      m.box(PieceKind.parapet, 0.36, 11.2, 0.85, dx: 5.8, at: 0);
+      for (final c in const [
+        (-2.9, -2.9),
+        (2.9, -2.9),
+        (-2.9, 2.9),
+        (2.9, 2.9),
+      ]) {
+        m.field(4.0, 4.0, dx: c.$1, dz: c.$2);
+        m.palisade(3.9, 0.5, dx: c.$1, dz: c.$2 - 2.0);
       }
-      for (final s in [-1.0, 1.0]) {
-        m.palisade(5.4, 0.7, dz: s * 2.9);
-        m.palisade(5.4, 0.7, dx: s * 2.9, along: false);
-      }
-      m.plinth(1.4, 1.0, 0.4, dz: -2.6);
-      m.post(0.22, 1.6, dx: -0.5, dz: -2.6, at: 0.4);
-      m.post(0.22, 1.6, dx: 0.5, dz: -2.6, at: 0.4);
-      m.beam(1.5, 1.0, 0.16, dz: -2.6, at: 2.0);
-      m.roof(1.7, 1.2, 0.5, dz: -2.6, at: 2.16);
+      m.water(2.6, 2.6);
+      m.box(PieceKind.plinth, 3.2, 3.2, 0.24, at: 0);
+      m.box(PieceKind.plinth, 1.0, 1.0, 0.3, at: 0);
+      m.box(PieceKind.parapet, 0.8, 0.8, 0.5, ridge: true, at: 0.3);
+      m.box(PieceKind.plinth, 3.6, 3.6, 0.45, dz: -4.0, at: 0);
+      m.arcade(3.0, 2.2, 3.0, dz: -4.0, at: 0.45);
+      m.box(PieceKind.parapet, 3.4, 3.4, 0.4, dz: -4.0, ridge: true, at: 2.65);
+      m.dome(3.2, 3.2, 1.5, dz: -4.0, at: 3.05);
+      m.stair(2.4, 0.45, 0.9, dz: -2.0);
+      m.tree(1.4, 2.8, dx: -5.0, dz: -5.0);
+      m.tree(1.4, 2.6, dx: 5.0, dz: -5.0);
+      m.tree(1.4, 2.8, dx: -5.0, dz: 5.0);
+      m.tree(1.4, 2.6, dx: 5.0, dz: 5.0);
     },
+    scale: 0.65,
   ),
 
   Landmark(
     'arcoVilla',
     'Arco de la villa',
-    20,
+    19,
     2,
-    'Un arco por el que no hace falta pasar. Está para decir que se llegó.',
+    'Un monumento a todo lo que el pueblo ha logrado. La celebración de '
+        'un largo camino.',
     (m) {
-      m.plinth(4.6, 2.0, 0.5);
-      for (final s in [-1.0, 1.0]) {
-        m.box(PieceKind.floor, 1.2, 1.7, 3.2, dx: s * 1.65, at: 0.5);
-        m.box(PieceKind.parapet, 1.4, 1.9, 0.4, dx: s * 1.65, at: 3.7);
-        m.box(
-          PieceKind.parapet,
-          0.4,
-          0.4,
-          0.9,
-          dx: s * 1.65,
-          dz: -0.6,
-          at: 4.1,
-        );
-        m.box(PieceKind.parapet, 0.4, 0.4, 0.9, dx: s * 1.65, dz: 0.6, at: 4.1);
-      }
-      m.box(PieceKind.arcade, 2.1, 1.7, 2.6, at: 0.5);
-      m.beam(4.6, 1.9, 0.3, at: 3.1);
-      m.box(PieceKind.floor, 3.4, 1.6, 1.1, at: 3.4);
-      m.box(PieceKind.parapet, 3.7, 1.9, 0.4, at: 4.5);
-      m.banner(1.2, dx: -1.0, at: 4.9);
-      m.banner(1.2, dx: 1.0, at: 4.9);
-      m.box(PieceKind.dormer, 1.0, 0.2, 0.7, dz: -0.9, at: 3.6);
-      m.box(
-        PieceKind.plinth,
-        0.8,
-        0.8,
-        0.3,
-        dx: -2.9,
-        dz: 1.0,
-        ridge: true,
-        at: 0,
-      );
-      m.box(
-        PieceKind.plinth,
-        0.8,
-        0.8,
-        0.3,
-        dx: 2.9,
-        dz: 1.0,
-        ridge: true,
-        at: 0,
-      );
-      m.stair(2.0, 0.5, 1.0, dz: 1.4);
-      m.tree(1.2, 2.2, dx: -3.2, dz: -1.4);
+      // **Lo que hace que un arco se lea como un arco es el agujero.** Dos
+      // pilares separados de verdad, con aire entre ellos, y el arco cruzando
+      // ese aire: si se rellena el hueco con obra, por mucha arcada que se le
+      // dibuje encima lo que se ve es un bloque.
+      m.box(PieceKind.plinth, 7.6, 3.6, 0.45, at: 0);
+      m.box(PieceKind.plinth, 2.4, 3.0, 0.4, dx: -2.5, at: 0.45);
+      m.box(PieceKind.plinth, 2.4, 3.0, 0.4, dx: 2.5, at: 0.45);
+      m.box(PieceKind.parapet, 2.0, 2.7, 3.9, dx: -2.5, at: 0.85);
+      m.box(PieceKind.parapet, 2.0, 2.7, 3.9, dx: 2.5, at: 0.85);
+      m.arcade(3.4, 1.3, 2.7, at: 3.45);
+      m.box(PieceKind.parapet, 7.2, 3.1, 0.55, ridge: true, at: 4.75);
+      m.box(PieceKind.parapet, 6.6, 2.8, 0.85, ridge: true, at: 5.3);
+      m.box(PieceKind.parapet, 3.6, 2.4, 0.95, ridge: true, at: 6.15);
+      m.post(0.46, 3.0, dx: -3.3, dz: 1.5, at: 0.85);
+      m.post(0.46, 3.0, dx: -1.7, dz: 1.5, at: 0.85);
+      m.post(0.46, 3.0, dx: 1.7, dz: 1.5, at: 0.85);
+      m.post(0.46, 3.0, dx: 3.3, dz: 1.5, at: 0.85);
+      m.banner(1.5, dx: -2.5, dz: 0.9, at: 6.15);
+      m.banner(1.5, dx: 2.5, dz: 0.9, at: 6.15);
+      m.stair(3.2, 0.45, 0.95, dz: 2.25);
+      m.box(PieceKind.plinth, 3.0, 2.0, 0.2, dz: -2.4, at: 0);
+      m.tree(1.3, 2.4, dx: -4.8, dz: 2.0);
+      m.tree(1.2, 2.2, dx: 4.8, dz: 2.0);
     },
+    scale: 0.65,
+    rigid: true,
   ),
 
   Landmark(
@@ -2809,116 +2554,31 @@ final List<Landmark> landmarks = [
     'Panteón de los fundadores',
     18,
     2,
-    'Cúpula sobre los que empezaron todo esto. La primera piedra la puso alguien.',
+    'Honor eterno a quienes fundaron el pueblo. Su sueño sigue vivo en '
+        'cada piedra.',
     (m) {
-      m.plinth(4.0, 4.0, 0.55);
-      m.plinth(3.5, 3.5, 0.45);
-      m.arcade(3.2, 1.3, 3.2, at: 1.0, rise: true);
-      m.beam(3.6, 3.6, 0.26, at: 2.3);
-      m.box(PieceKind.floor, 3.1, 3.1, 1.1, at: 2.56);
-      m.box(PieceKind.parapet, 3.4, 3.4, 0.38, at: 3.66);
-      m.dome(3.1, 3.1, 1.8, at: 4.04);
-      m.dome(0.8, 0.8, 0.55, at: 5.84);
-      m.post(0.24, 0.6, at: 6.39);
-      for (final s in [-1.0, 1.0]) {
-        m.box(
-          PieceKind.parapet,
-          0.45,
-          0.45,
-          1.0,
-          dx: s * 1.5,
-          dz: -1.5,
-          at: 3.66,
-        );
-        m.box(
-          PieceKind.parapet,
-          0.45,
-          0.45,
-          1.0,
-          dx: s * 1.5,
-          dz: 1.5,
-          at: 3.66,
-        );
-      }
-      m.stair(1.8, 1.0, 1.1, dz: 2.6);
-      m.tree(1.3, 2.6, dx: -2.8, dz: 2.4);
-      m.tree(1.3, 2.5, dx: 2.8, dz: 2.4);
-      m.palisade(4.4, 0.6, dz: 3.4);
-      m.box(
-        PieceKind.plinth,
-        0.7,
-        0.7,
-        0.28,
-        dx: -2.6,
-        dz: -1.8,
-        ridge: true,
-        at: 0,
-      );
+      // Una rotonda: podio, escalinata, pórtico de columnas y cúpula. Es la
+      // única obra del catálogo que es redonda por fuera y por dentro.
+      m.box(PieceKind.plinth, 6.2, 6.2, 0.45, at: 0);
+      m.box(PieceKind.plinth, 5.4, 5.4, 0.4, at: 0.45);
+      m.box(PieceKind.floor, 4.4, 4.4, 2.6, at: 0.85);
+      m.box(PieceKind.parapet, 4.9, 4.9, 0.5, ridge: true, at: 3.45);
+      m.dome(4.4, 4.4, 2.2, at: 3.95);
+      m.arcade(3.4, 2.6, 1.1, dz: 2.6, at: 0.85);
+      m.box(PieceKind.parapet, 3.7, 1.35, 0.55, ridge: true, at: 3.45);
+      m.spire(3.4, 1.4, 1.0, dz: 2.6, at: 4.0);
+      m.post(0.42, 2.6, dx: -1.35, dz: 3.05, at: 0.85);
+      m.post(0.42, 2.6, dx: -0.45, dz: 3.05, at: 0.85);
+      m.post(0.42, 2.6, dx: 0.45, dz: 3.05, at: 0.85);
+      m.post(0.42, 2.6, dx: 1.35, dz: 3.05, at: 0.85);
+      m.stair(3.6, 0.85, 1.2, dz: 4.2);
+      m.tree(1.3, 2.6, dx: -3.6, dz: 3.2);
+      m.tree(1.3, 2.4, dx: 3.6, dz: 3.2);
+      m.box(PieceKind.parapet, 1.4, 0.45, 0.35, dx: -3.4, dz: 1.4, at: 0);
+      m.box(PieceKind.parapet, 1.4, 0.45, 0.35, dx: 3.4, dz: 1.4, at: 0);
+      m.palisade(5.6, 0.7, dz: -3.4);
     },
-  ),
-
-  Landmark(
-    'aljibe',
-    'Aljibe mayor',
-    24,
-    2,
-    'Bóvedas llenas de agua de lluvia. Un asedio o una sequía dejan de dar miedo.',
-    (m) {
-      m.plinth(4.6, 4.6, 0.4);
-      m.water(3.4, 3.4, dx: 0, dz: 0);
-      for (final s in [-1.0, 1.0]) {
-        m.box(PieceKind.plinth, 4.4, 0.7, 0.8, dz: s * 1.85, at: 0.4);
-        m.box(PieceKind.plinth, 0.7, 4.4, 0.8, dx: s * 1.85, at: 0.4);
-        m.arcade(4.2, 1.2, 0.6, dz: s * 1.85, at: 1.2, along: true);
-        m.arcade(4.2, 1.2, 0.6, dx: s * 1.85, at: 1.2, along: false);
-        m.beam(4.6, 0.8, 0.22, dz: s * 1.85, at: 2.4);
-        m.beam(0.8, 4.6, 0.22, dx: s * 1.85, at: 2.4);
-        m.roof(4.8, 1.1, 0.5, dz: s * 1.9, at: 2.62, along: true);
-        m.roof(1.1, 4.8, 0.5, dx: s * 1.9, at: 2.62, along: false);
-      }
-      m.plinth(1.0, 1.0, 0.5, dz: 2.6);
-      m.parapet(0.8, 0.8, 0.4);
-      m.post(0.16, 1.0, dx: -0.3, dz: 2.6, at: 0.9);
-      m.post(0.16, 1.0, dx: 0.3, dz: 2.6, at: 0.9);
-      m.roof(1.1, 0.9, 0.3, dz: 2.6, at: 1.9);
-      m.tree(1.2, 2.2, dx: -2.9, dz: 2.6);
-    },
-  ),
-  Landmark(
-    'observatorio',
-    'Observatorio',
-    35,
-    2,
-    'Una torre con una cúpula que se abre. Desde esta noche el pueblo no sólo '
-        'mira el suelo que pisa: hay alguien arriba anotando lo que pasa en el '
-        'cielo, y lo que anota queda escrito para todo el valle.',
-    (m) {
-      m.plinth(4.6, 4.6, 0.42);
-      m.stair(1.7, 0.42, 1.2, dz: -2.9);
-      m.stair(1.7, 0.30, 0.9, dz: -3.8, at: -0.30);
-      // La columnata de la terraza: ocho postes y el arquitrabe encima. Una
-      // cúpula sobre un tambor pelado es un silo.
-      for (final (dx, dz) in const [
-        (-2.1, -2.1), (0.0, -2.1), (2.1, -2.1), (2.1, 0.0), //
-        (2.1, 2.1), (0.0, 2.1), (-2.1, 2.1), (-2.1, 0.0),
-      ]) {
-        m.post(0.24, 1.7, dx: dx, dz: dz, at: 0.42);
-      }
-      for (final dz in const [-2.1, 2.1]) {
-        m.beam(4.6, 0.3, 0.24, dz: dz, at: 2.12);
-      }
-      for (final dx in const [-2.1, 2.1]) {
-        m.beam(0.3, 4.6, 0.24, dx: dx, at: 2.12);
-      }
-      // El tambor, que se estrecha al subir: una cúpula pesa, y una torre que
-      // sube recta debajo de una parece un bidón.
-      m.shaft(3.3, 16, 0.42, taper: 0.055);
-      m.parapet(3.0, 3.0, 0.34);
-      m.dome(2.6, 2.6, 1.5);
-      // Y la mira asomando por la abertura, que es lo que dice que esto es un
-      // observatorio y no una cúpula más.
-      m.post(0.22, 1.2, dx: 0.4);
-      m.beam(1.5, 0.28, 0.28, dx: 0.4);
-    },
+    scale: 0.65,
+    rigid: true,
   ),
 ];

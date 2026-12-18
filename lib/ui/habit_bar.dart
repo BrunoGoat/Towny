@@ -2,8 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../data/pacing.dart';
-import '../engine/sigils.dart';
 import '../fx/sensory.dart';
 import '../model/habit.dart';
 import '../model/store.dart';
@@ -55,7 +53,6 @@ class HabitBar extends StatelessWidget {
     // el anillo. El primer día no: un candado en la cara de alguien que
     // todavía no puso su primera piedra es la app pidiéndole que se apure. En
     // cuanto hay algo hecho, el anillo aparece y ya no se va.
-    final ganados = locked ? store.unlockProgress : 0;
 
     // Esta fila no se esconde nunca, y el motivo no tiene nada que ver con el
     // candado: tocar tu propia marca es **la única puerta** que hay a la hoja
@@ -67,8 +64,6 @@ class HabitBar extends StatelessWidget {
     // hábito siempre se podía fundar el segundo—. Con el candado sí pasa, y es
     // justo el primer día de la primera persona que instala la app: un valle
     // con un pueblo sin nombre y ninguna forma de nombrarlo.
-    final crown = store.leader;
-
     return SizedBox(
       height: height,
       child: ListView(
@@ -78,9 +73,7 @@ class HabitBar extends StatelessWidget {
           for (var i = 0; i < store.habits.length; i++)
             _Mark(
               habit: store.habits[i],
-              lit: Store.integrityOf(store.habits[i]),
               on: i == store.active,
-              crowned: i == crown,
               theme: t,
               onTap: () {
                 if (i == store.active) {
@@ -96,7 +89,7 @@ class HabitBar extends StatelessWidget {
             onTap: onAdd,
             enabled: store.canAddHabit,
             locked: locked,
-            progress: ganados / Pacing.unlockDays,
+            progress: locked ? store.unlockProgress : 0,
           ),
         ],
       ),
@@ -107,30 +100,25 @@ class HabitBar extends StatelessWidget {
 class _Mark extends StatelessWidget {
   const _Mark({
     required this.habit,
-    required this.lit,
     required this.on,
-    required this.crowned,
     required this.theme,
     required this.onTap,
   });
 
   final Habit habit;
-  final double lit;
   final bool on;
 
   /// The most pieces in the valley. A whole competition in one small mark.
-  final bool crowned;
   final UiTheme theme;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = theme;
-    // Dimmed when the habit has been left: the row of symbols is itself a
-    // small readout of how every habit is going.
-    final ink = (on ? t.accent : t.fg).withValues(
-      alpha: on ? 1.0 : 0.30 + 0.34 * lit,
-    );
+    // La tinta de abajo sale del prado y no del cielo: ver [UiTheme.grassInk].
+    // Iba en `t.fg` —pardo oscuro mientras el cielo está claro— al treinta por
+    // ciento sobre un verde de pradera, que es no ir.
+    final ink = (on ? t.accent : t.grassInk).withValues(alpha: on ? 1.0 : 0.76);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -155,17 +143,6 @@ class _Mark extends StatelessWidget {
                       size: 21,
                     ),
                   ),
-                  if (crowned)
-                    Positioned(
-                      top: -6,
-                      right: -1,
-                      child: CustomPaint(
-                        size: const Size(11, 9),
-                        painter: _CrownMark(
-                          const Color(0xFFE8B84B).withValues(alpha: 0.92),
-                        ),
-                      ),
-                    ),
                   // Un pueblo dormido no se apaga, así que sin esto se ve
                   // exactamente igual que uno al día — que es cierto en cuanto
                   // a que no ha perdido nada, y confuso en cuanto a por qué no
@@ -178,7 +155,9 @@ class _Mark extends StatelessWidget {
                       child: Icon(
                         Icons.bedtime,
                         size: 9,
-                        color: (on ? t.accent : t.fg).withValues(alpha: 0.7),
+                        color: (on ? t.accent : t.grassInk).withValues(
+                          alpha: 0.8,
+                        ),
                       ),
                     ),
                 ],
@@ -193,7 +172,7 @@ class _Mark extends StatelessWidget {
               decoration: BoxDecoration(
                 color: on
                     ? t.accent.withValues(alpha: 0.9)
-                    : t.fg.withValues(alpha: 0.16),
+                    : t.grassInk.withValues(alpha: 0.30),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -253,13 +232,13 @@ class _AddMark extends StatelessWidget {
                     painter: _UnlockRing(
                       progress,
                       t.accent.withValues(alpha: 0.75),
-                      t.fg.withValues(alpha: 0.14),
+                      t.grassInk.withValues(alpha: 0.26),
                     ),
                     child: Center(
                       child: Icon(
                         Icons.add,
                         size: 12,
-                        color: t.fg.withValues(alpha: 0.34),
+                        color: t.grassInk.withValues(alpha: 0.50),
                         shadows: t.halo,
                       ),
                     ),
@@ -268,7 +247,7 @@ class _AddMark extends StatelessWidget {
               : Icon(
                   Icons.add,
                   size: 18,
-                  color: t.fg.withValues(alpha: enabled ? 0.42 : 0.16),
+                  color: t.grassInk.withValues(alpha: enabled ? 0.58 : 0.26),
                   shadows: t.halo,
                 ),
         ),
@@ -309,17 +288,4 @@ class _UnlockRing extends CustomPainter {
   @override
   bool shouldRepaint(_UnlockRing old) =>
       old.progress != progress || old.on != on;
-}
-
-/// The valley's crown, small enough to sit over a mark.
-class _CrownMark extends CustomPainter {
-  const _CrownMark(this.color);
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) =>
-      HabitSigils.crown(canvas, Offset.zero & size, color);
-
-  @override
-  bool shouldRepaint(_CrownMark old) => old.color != color;
 }

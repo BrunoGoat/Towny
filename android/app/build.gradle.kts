@@ -17,7 +17,7 @@ plugins {
 // every run and threw it away. Two consecutive builds had two different
 // certificates and neither could update the other.
 //
-// The keystore is `android/muralla.jks`, and it is committed — which is not
+// The keystore is `android/towny.jks`, and it is committed — which is not
 // where a signing key normally lives. It is here on purpose: the app is not
 // published anywhere, so there is no installed copy of anybody's that somebody
 // holding this key could replace, and in exchange a clone of this repository
@@ -38,11 +38,15 @@ if (keyFile.exists()) {
 val signedForReal = keyProps.getProperty("storeFile") != null
 
 android {
-    namespace = "com.lamuralla.la_muralla"
+    namespace = "com.towny.app"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // Lo pide `flutter_local_notifications`: usa las clases de fecha y
+        // hora de Java 8, que en Android 7 no existen, y el desugaring es lo
+        // que las trae. Sin esto la APK no compila — y como la app sostiene
+        // Android 7 a propósito, subir el mínimo no era una opción.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
@@ -52,7 +56,17 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.lamuralla.la_muralla"
+        // Esto es la identidad de la app para Android, y cambiarla no renombra
+        // nada: crea otra. Decía `com.lamuralla.la_muralla`, de cuando esto se
+        // llamaba La Muralla, y se cambió a sabiendas de que la build siguiente
+        // se instala **al lado** de la anterior en vez de encima — con el valle
+        // vacío, mientras la vieja se queda con los pueblos. Se pudo hacer
+        // porque la app no está publicada y la única copia instalada es la de
+        // quien la escribe, que sacó su copia antes.
+        //
+        // A partir de aquí vuelve a ser intocable, y por el mismo motivo de
+        // siempre. El paquete de Kotlin y la clave de firma van con ésta.
+        applicationId = "com.towny.app"
         // Flutter's default (API 24) already clears every plugin here, and
         // leaving the reference in place keeps `flutter build` from rewriting
         // this line into Groovy syntax inside a Kotlin script.
@@ -64,7 +78,7 @@ android {
 
     signingConfigs {
         if (signedForReal) {
-            create("muralla") {
+            create("towny") {
                 storeFile = rootProject.file(keyProps.getProperty("storeFile"))
                 storePassword = keyProps.getProperty("storePassword")
                 keyAlias = keyProps.getProperty("keyAlias")
@@ -76,7 +90,7 @@ android {
     buildTypes {
         release {
             signingConfig = if (signedForReal) {
-                signingConfigs.getByName("muralla")
+                signingConfigs.getByName("towny")
             } else {
                 signingConfigs.getByName("debug")
             }
@@ -88,4 +102,8 @@ android {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

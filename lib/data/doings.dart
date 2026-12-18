@@ -12,10 +12,12 @@
 /// sostener una tabla. De ahí salen todas.
 ///
 /// **Y ninguna se gana ni se compra.** Son consecuencia de lo construido, como
-/// la gente misma: un pueblo con fuente tiene quien eche un barco de papel
-/// porque tiene fuente. La regla de una pieza un logro no la toca nada de
+/// la gente misma: un pueblo con río tiene quien pesque porque tiene río. La regla de una pieza un logro no la toca nada de
 /// esto.
 library;
+
+import '../l10n/en_doings.dart';
+import '../l10n/lang.dart';
 
 /// Dónde tiene sentido hacer algo.
 ///
@@ -67,13 +69,29 @@ enum PropKind {
 
   /// Una banqueta de tres patas. Quien la tiene se sienta en ella.
   stool,
+
+  /// Una caña larga con su sedal hasta el agua.
+  rod,
+
+  /// Un laúd: la caja de peras contra el pecho y el mástil cruzado.
+  lute,
+
+  /// Un tambor colgado a la altura de la tripa y las dos baquetas.
+  drum,
+
+  /// La carretilla del maestro de obras, empujada con la rueda delante, con
+  /// piedras: del taller a la obra.
+  barrow,
+
+  /// La misma carretilla, vacía: de la obra al taller.
+  barrowEmpty,
 }
 
 /// Una cosa que se hace.
 class Doing {
   const Doing(
     this.id,
-    this.name, {
+    this.nameEs, {
     required this.where,
     this.who = Who.anyone,
     this.weight = 1.0,
@@ -85,6 +103,8 @@ class Doing {
     this.turn = 1.0,
     this.prop = PropKind.none,
     this.lying = false,
+    this.seated = false,
+    this.hop = false,
   });
 
   /// Lo que se guarda si algún día se guarda. Nunca se reutiliza uno.
@@ -93,7 +113,10 @@ class Doing {
   /// Dicho en castellano, para el tablón y para los tests. Que el test diga
   /// «nadie amasa pan en el prado» y no «el doing 34 no va en el where 4» es
   /// la diferencia entre poder leer lo que falla y no.
-  final String name;
+  final String nameEs;
+
+  /// Lo mismo en el idioma de ahora, para enseñarlo.
+  String get name => inEnglish ? doingsEn[id] ?? nameEs : nameEs;
 
   final Where where;
   final Who who;
@@ -126,20 +149,30 @@ class Doing {
   /// con lo agachado que está alguien.
   final bool lying;
 
+  /// Sentado: la postura de sentarse de todos, en el suelo o en lo que haya
+  /// (ver `folkSolids`). El torso, dos tercios del cuerpo, y las piernas, el
+  /// otro tercio, hacia delante y del mismo color — una L. Agacharlo lo
+  /// encogía, y alguien encogido se lee como más chico, no como sentado.
+  final bool seated;
+
+  /// Que sube y baja **saltando**: despega del suelo y vuelve a él, sin
+  /// hundirse nunca por debajo. Es lo que hace quien salta a la comba, y no
+  /// se puede decir con [bob], que sube tanto como baja.
+  final bool hop;
+
+  /// **Y lo que se lleva pero no cabe en un bolsillo se saca de casa.** La
+  /// banqueta: quien la usa entra en su casa, sale con ella, la lleva hasta
+  /// donde la usa, y al terminar la vuelve a guardar.
+  bool get fetched => _traidos.contains(prop);
+
+  static const Set<PropKind> _traidos = {PropKind.stool};
+
   /// Si esto se lo puede hacer alguien de esta edad.
   bool fits(bool kid) => switch (who) {
     Who.anyone => true,
     Who.kid => kid,
     Who.grown => !kid,
   };
-
-  /// Andar. No está en la tabla porque no es un recado: es lo que se hace
-  /// entre recado y recado.
-  static const Doing walking = Doing(
-    'andar',
-    'va de camino',
-    where: Where.door,
-  );
 
   /// Quedarse mirando, que es lo que hace alguien que llega a un sitio donde
   /// todavía no hay nada escrito que hacer.
@@ -161,13 +194,97 @@ class Doing {
 
   /// Las que están bien.
   ///
-  /// **Nueve, y crece de a poco.** Hubo noventa y cuatro y se fueron todas: la
-  /// mitad no se distinguía de estar quieto y la otra mitad llevaba un objeto
-  /// que no era el objeto —la escoba era un palo—. Un catálogo grande de cosas
-  /// que no se entienden vale menos que nueve que sí.
+  /// **Veintidós, y crece de a poco.** Hubo noventa y cuatro y se fueron todas:
+  /// la mitad no se distinguía de estar quieto y la otra mitad llevaba un
+  /// objeto que no era el objeto —la escoba era un palo—. Un catálogo grande
+  /// de cosas que no se entienden vale menos que catorce que sí.
   ///
-  /// Para entrar en esta lista hay que pasar el expositor: mirarla de cerca,
-  /// dando la vuelta, y saber qué está haciendo sin leer el nombre.
+  /// Para entrar en esta lista hay que pasar dos cosas. Una, el expositor:
+  /// mirarla de cerca, dando la vuelta, y saber qué está haciendo sin leer el
+  /// nombre. Y dos, **no ser otra con otro nombre**. Hubo una siesta en la
+  /// puerta y alguien mirando las nubes en el prado, y eran la misma persona
+  /// tumbada con los mismos números: dos filas, un gesto. Se quedó la del
+  /// prado, que es donde tumbarse se lee como tumbarse y no como caerse.
+  ///
+  /// Lo que distingue a una de otra no es el nombre ni el sitio: es la
+  /// **silueta** y el **movimiento**. Por eso cada una tiene su objeto, y por
+  /// eso ninguna repite el gesto de otra — quien pica piedra dobla el espinazo
+  /// a golpes, quien sierra va de lado, quien saca agua sube y baja el
+  /// caldero, y quien se tumba a mirar las nubes es el único que mira hacia
+  /// arriba.
+  /// El consejero, sentado en el banco de la plaza mirando el agua. No está
+  /// en [all]: es suyo y de nadie más.
+  static const Doing bench = Doing(
+    'banco',
+    'se sienta en el banco',
+    where: Where.square,
+    weight: 0,
+    bob: 0.003,
+    rate: 0.35,
+    seated: true,
+  );
+
+  /// El consejero, saludando: de pie, con la mano en alto que va y viene.
+  /// Sólo al llegar con la fundación, como [bench], fuera de [all].
+  static const Doing greet = Doing(
+    'saludar',
+    'saluda',
+    where: Where.square,
+    weight: 0,
+    bob: 0.006,
+    rate: 2.2,
+  );
+
+  /// El maestro de obras martillando en su mesa: golpes cortos y seguidos.
+  /// Fuera de [all], como [bench]: sólo lo hace él.
+  static const Doing hammer = Doing(
+    'martillar',
+    'martilla en su mesa',
+    where: Where.square,
+    weight: 0,
+    bob: 0.004,
+    rate: 5.5,
+    lean: 0.03,
+    turn: 0.1,
+  );
+
+  /// Charlando con alguien: se mece un poco y mira al otro, sin irse con la
+  /// vista a otro lado.
+  static const Doing chat = Doing(
+    'charlar',
+    'charla',
+    where: Where.square,
+    weight: 0,
+    bob: 0.006,
+    rate: 1.6,
+    turn: 0.25,
+  );
+
+  /// Sentado en el banco al lado del consejero, que es quien da de comer a
+  /// las palomas. Es [bench] con otro nombre para que las palomas sepan cuál
+  /// de los dos ratos del maestro en el banco es el suyo.
+  static const Doing benchSide = Doing(
+    'banco_al_lado',
+    'se sienta al lado del consejero',
+    where: Where.square,
+    weight: 0,
+    bob: 0.003,
+    rate: 0.35,
+    seated: true,
+  );
+
+  /// Cargando o descargando la carretilla: de pie, un poco inclinado.
+  static const Doing unload = Doing(
+    'descargar',
+    'descarga la carretilla',
+    where: Where.square,
+    weight: 0,
+    bob: 0.008,
+    rate: 1.8,
+    lean: 0.05,
+    turn: 0.3,
+  );
+
   static const List<Doing> all = [
     // ------------------------------------------------------ en su propia puerta
     Doing(
@@ -187,30 +304,55 @@ class Doing {
       'se sienta en una banqueta',
       where: Where.door,
       weight: 1.6,
-      sink: 1.0,
       bob: 0.005,
       rate: 0.45,
       lean: -0.02,
       turn: 0.7,
       prop: PropKind.stool,
-    ),
-    Doing(
-      'siesta',
-      'se echa una siesta',
-      where: Where.door,
-      who: Who.grown,
-      weight: 1.0,
-      bob: 0.010,
-      rate: 0.30,
-      turn: 0.0,
-      lying: true,
+      seated: true,
     ),
 
     // ---------------------------------------------------------------- la plaza
+    Doing(
+      'laud',
+      'toca el laúd',
+      where: Where.square,
+      weight: 0.9,
+      bob: 0.014,
+      rate: 1.6,
+      wag: 0.055,
+      lean: 0.03,
+      turn: 0.3,
+      prop: PropKind.lute,
+    ),
+
+    Doing(
+      'tambor',
+      'toca el tambor',
+      where: Where.square,
+      weight: 0.8,
+      // El cuerpo baila como el del laúd; las baquetas van por su cuenta,
+      // mucho más rápido (ver el tambor en `folk_body.dart`).
+      bob: 0.014,
+      rate: 1.6,
+      wag: 0.055,
+      lean: 0.03,
+      turn: 0.25,
+      prop: PropKind.drum,
+    ),
 
     // ------------------------------------------------------------- donde hay agua
-
-    // ------------------------------------------------------------ al pie de la obra
+    Doing(
+      'pescar',
+      'pesca',
+      where: Where.water,
+      weight: 1.2,
+      bob: 0.004,
+      rate: 0.35,
+      turn: 0.08,
+      prop: PropKind.rod,
+      seated: true,
+    ),
 
     // ---------------------------------------------------------------- el prado
     Doing(
@@ -218,12 +360,12 @@ class Doing {
       'lee',
       where: Where.meadow,
       weight: 1.4,
-      sink: 0.60,
       bob: 0.004,
       rate: 0.55,
       lean: 0.030,
       turn: 0.1,
       prop: PropKind.book,
+      seated: true,
     ),
     Doing(
       'nubes',

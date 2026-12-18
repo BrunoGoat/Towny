@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../data/landmarks.dart';
 import '../fx/sensory.dart';
-import 'legend_card.dart';
-import 'papyrus.dart';
+import '../l10n/dates.dart';
+import '../l10n/lang.dart';
+import '../model/census.dart';
+import '../model/piece.dart';
+import '../model/works_log.dart';
 import 'style.dart';
 
 /// The card for a landmark the town has just finished.
@@ -18,12 +21,33 @@ class TownLandmarkOverlay extends StatelessWidget {
     required this.theme,
     required this.onDismiss,
     required this.ordinal,
+    this.span,
   });
 
   final Landmark mark;
   final UiTheme theme;
   final VoidCallback onDismiss;
   final int ordinal;
+
+  /// Cuándo se empezó y cuándo se remató, si se sabe.
+  ///
+  /// Es el momento en que esa fecha vale algo: la obra acaba de terminarse y
+  /// lo que hay debajo de ella son dos meses de tu vida. Dicho aquí, el hito
+  /// deja de ser un adorno del pueblo y pasa a ser una marca en el calendario.
+  final WorkSpan? span;
+
+  /// «del 3 de mayo al 2 de julio · 61 días»
+  String? get _cuando {
+    final s = span;
+    if (s == null || !s.done) return null;
+    final a = dayMonth(s.began);
+    final b = dayMonth(s.ended!);
+    final d = s.days!;
+    return tr(
+      'del $a al $b · $d ${d == 1 ? 'día' : 'días'}',
+      '$a to $b · $d ${d == 1 ? 'day' : 'days'}',
+    );
+  }
 
   static const _icons = [
     Icons.water_drop_outlined,
@@ -72,7 +96,7 @@ class TownLandmarkOverlay extends StatelessWidget {
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      'HITO $ordinal DEL PUEBLO',
+                      tr('HITO $ordinal DEL PUEBLO', 'TOWN LANDMARK $ordinal'),
                       style: TextStyle(
                         color: t.accent,
                         fontSize: 10.5,
@@ -87,7 +111,7 @@ class TownLandmarkOverlay extends StatelessWidget {
                       style: TextStyle(
                         color: t.fg,
                         fontSize: 24,
-                        fontFamily: Papyrus.serif,
+                        fontFamily: 'Chronicle',
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -99,13 +123,28 @@ class TownLandmarkOverlay extends StatelessWidget {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      'levantado con ${mark.cost} piezas tuyas',
+                      tr(
+                        'levantado con ${mark.cost} piezas tuyas',
+                        'raised with ${mark.cost} of your pieces',
+                      ),
                       style: TextStyle(
                         color: t.fgFaint,
                         fontSize: 11,
                         letterSpacing: 1.2,
                       ),
                     ),
+                    if (_cuando != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        _cuando!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: t.fgFaint,
+                          fontSize: 11,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -154,57 +193,31 @@ class Whisper extends StatelessWidget {
   }
 }
 
-/// Para qué fue una pieza, al tocarla.
+/// Una pieza, al tocarla: cuál es y cuándo se puso.
 ///
-/// La leyenda se escribe aquí mismo. Antes esto abría una hoja por debajo con
-/// su título, su explicación y sus botones de guardar y cancelar: una pantalla
-/// entera para una frase de sesenta letras que ya estaba en pantalla. Ahora el
-/// texto se convierte en el campo y se escribe donde se lee.
-///
-/// Y no hay botón de guardar. Tocar fuera guarda, que es lo que iba a pasar de
-/// todas formas.
-class StoneCard extends StatefulWidget {
+/// Tocar el día corrige el día, y tocar la hora corrige la hora. Lo que se
+/// apunta es cuándo tocaste el botón, y a veces se pone hoy lo que se hizo
+/// ayer y no hubo forma de ponerlo a tiempo.
+class StoneCard extends StatelessWidget {
   const StoneCard({
     super.key,
     required this.theme,
     required this.when,
     required this.number,
-    required this.label,
-    required this.onWrite,
     required this.onWhen,
   });
 
   final UiTheme theme;
   final DateTime when;
   final int number;
-  final String? label;
 
-  /// La leyenda nueva. Vacía quiere decir que se borró.
-  final void Function(String text) onWrite;
-
-  /// La hora corregida.
+  /// El momento corregido, el día o la hora.
   ///
   /// La app apunta la hora en que tocaste el botón, y ésa no siempre es la
   /// hora en que hiciste la cosa: se corre a las once de la noche lo que se
   /// hizo al levantarse, y el pueblo lo anota como una costumbre nocturna —el
-  /// tablón se fija justo en eso. Se toca la fecha de la cabecera y se
-  /// arregla.
+  /// tablón se fija justo en eso. Se toca la fecha y se arregla.
   final void Function(DateTime when) onWhen;
-
-  static const _months = [
-    'ene',
-    'feb',
-    'mar',
-    'abr',
-    'may',
-    'jun',
-    'jul',
-    'ago',
-    'sep',
-    'oct',
-    'nov',
-    'dic',
-  ];
 
   /// La misma fecha pero contada desde hoy: «hoy 21:44», «ayer 07:12»,
   /// «10 sep 12:23».
@@ -216,139 +229,263 @@ class StoneCard extends StatefulWidget {
     final ahora = from ?? DateTime.now();
     final hoy = DateTime(ahora.year, ahora.month, ahora.day);
     final suyo = DateTime(w.year, w.month, w.day);
-    final dias = hoy.difference(suyo).inDays;
+    final dias = daysBetween(suyo, hoy);
     final hora =
         '${w.hour.toString().padLeft(2, '0')}:'
         '${w.minute.toString().padLeft(2, '0')}';
-    if (dias == 0) return 'hoy $hora';
-    if (dias == 1) return 'ayer $hora';
+    if (dias == 0) return tr('hoy $hora', 'today $hora');
+    if (dias == 1) return tr('ayer $hora', 'yesterday $hora');
     final ano = w.year == ahora.year ? '' : ' ${w.year}';
-    return '${w.day} ${_months[w.month - 1]}$ano $hora';
+    return '${dayMonthShort(w)}$ano $hora';
   }
 
   static String formatDate(DateTime w) =>
-      '${w.day} ${_months[w.month - 1]} ${w.year} · '
+      '${dayMonthShort(w)} ${w.year} · '
       '${w.hour.toString().padLeft(2, '0')}:${w.minute.toString().padLeft(2, '0')}';
 
-  @override
-  State<StoneCard> createState() => _StoneCardState();
-}
-
-class _StoneCardState extends State<StoneCard> {
-  late final TextEditingController _text = TextEditingController(
-    text: widget.label ?? '',
+  ThemeData _tema(BuildContext context) => Theme.of(context).copyWith(
+    colorScheme: (theme.dark ? ColorScheme.dark() : ColorScheme.light())
+        .copyWith(primary: theme.accent, surface: theme.panelStrong),
   );
-  final FocusNode _focus = FocusNode();
-  bool _writing = false;
 
-  @override
-  void dispose() {
-    _text.dispose();
-    _focus.dispose();
-    super.dispose();
+  Future<void> _day(BuildContext context) async {
+    Sensory.instance.tick();
+    final hoy = DateTime.now();
+    final puesto = await showDatePicker(
+      context: context,
+      initialDate: when.isAfter(hoy) ? hoy : when,
+      firstDate: DateTime(2000),
+      // Hasta hoy: el futuro no se puede haber hecho todavía.
+      lastDate: hoy,
+      helpText: tr('QUÉ DÍA FUE', 'WHAT DAY WAS IT'),
+      builder: (context, child) => Theme(data: _tema(context), child: child!),
+    );
+    if (puesto == null) return;
+    if (dayStart(puesto) == dayStart(when)) return;
+    Sensory.instance.tick();
+    onWhen(
+      DateTime(puesto.year, puesto.month, puesto.day, when.hour, when.minute),
+    );
   }
 
-  void _open() {
-    if (_writing) return;
+  Future<void> _time(BuildContext context) async {
     Sensory.instance.tick();
-    setState(() => _writing = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
-  }
-
-  /// Corregir la hora. Sólo la hora: el día es el día en que se puso y eso no
-  /// se discute — una pieza es el día que la ganaste.
-  Future<void> _when() async {
-    if (_writing) _close();
-    Sensory.instance.tick();
-    final t = widget.theme;
     final puesto = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.fromDateTime(widget.when),
-      helpText: 'A QUÉ HORA FUE',
-      builder: (context, child) => Theme(
-        data: Theme.of(context).copyWith(
-          colorScheme: (t.dark ? ColorScheme.dark() : ColorScheme.light())
-              .copyWith(primary: t.accent, surface: t.panelStrong),
-        ),
-        child: child!,
-      ),
+      initialTime: TimeOfDay.fromDateTime(when),
+      helpText: tr('A QUÉ HORA FUE', 'WHAT TIME WAS IT'),
+      builder: (context, child) => Theme(data: _tema(context), child: child!),
     );
-    if (puesto == null || !mounted) return;
-    final w = widget.when;
-    if (puesto.hour == w.hour && puesto.minute == w.minute) return;
+    if (puesto == null) return;
+    if (puesto.hour == when.hour && puesto.minute == when.minute) return;
     Sensory.instance.tick();
-    widget.onWhen(DateTime(w.year, w.month, w.day, puesto.hour, puesto.minute));
-  }
-
-  void _close() {
-    if (!_writing) return;
-    final t = _text.text.trim();
-    if (t != (widget.label ?? '')) {
-      Sensory.instance.tick();
-      widget.onWrite(t);
-    }
-    setState(() => _writing = false);
+    onWhen(
+      DateTime(when.year, when.month, when.day, puesto.hour, puesto.minute),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final t = widget.theme;
-    final has = widget.label != null && widget.label!.trim().isNotEmpty;
-    return LegendCard(
-      theme: t,
-      onTap: _writing ? null : _open,
-      header: 'PIEZA ${widget.number} · ${StoneCard.formatDate(widget.when)}',
-      onTapHeader: _when,
-      child: _writing
-          ? TextField(
-              controller: _text,
-              focusNode: _focus,
-              maxLength: 60,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _close(),
-              onTapOutside: (_) => _close(),
-              textCapitalization: TextCapitalization.sentences,
-              cursorColor: t.accent,
-              // El color va escrito aquí y no heredado. La tarjeta se lo pone
-              // a su cuerpo con un DefaultTextStyle, que es lo que hace que la
-              // leyenda ya escrita salga clara sobre el bloque oscuro de
-              // noche; pero un campo de texto no lee eso: se mezcla contra el
-              // tema de Material, que lo pintaba en negro. Así, escribiendo de
-              // noche se escribía en negro y al guardar el mismo texto se
-              // volvía blanco.
-              style: TextStyle(
-                fontSize: 13.5,
-                height: 1.25,
-                fontWeight: FontWeight.w500,
-                color: t.fg,
+    final t = theme;
+    final rotulo = t.label.copyWith(fontSize: 8.5, letterSpacing: 1.2);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 300),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(4),
+        child: Container(
+          color: Color.lerp(t.panelStrong, t.accent, t.dark ? 0.16 : 0.13),
+          padding: const EdgeInsets.fromLTRB(14, 11, 14, 13),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(tr('PIEZA $number', 'PIECE $number'), style: rotulo),
+              const SizedBox(height: 5),
+              // El día y la hora, cada uno con su icono detrás: los dos se
+              // pueden corregir, y una fecha que se toca tiene que verse
+              // distinta de una que no.
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 14,
+                runSpacing: 4,
+                children: [
+                  _Tocable(
+                    key: const ValueKey('stone-day'),
+                    text: '${dayMonthShort(when)} ${when.year}',
+                    icon: Icons.calendar_today_outlined,
+                    theme: t,
+                    onTap: () => _day(context),
+                  ),
+                  _Tocable(
+                    key: const ValueKey('stone-time'),
+                    text:
+                        '${when.hour.toString().padLeft(2, '0')}:'
+                        '${when.minute.toString().padLeft(2, '0')}',
+                    icon: Icons.schedule,
+                    theme: t,
+                    onTap: () => _time(context),
+                  ),
+                ],
               ),
-              decoration: InputDecoration(
-                isDense: true,
-                counterText: '',
-                contentPadding: EdgeInsets.zero,
-                hintText: 'qué fue',
-                // Y el hueco, de la misma tinta floja que «escribir una
-                // leyenda»: es lo mismo que falta, visto un segundo después.
-                hintStyle: TextStyle(
-                  fontSize: 13.5,
-                  height: 1.25,
-                  fontWeight: FontWeight.w400,
-                  color: LegendCard.pending(t),
-                ),
-                border: InputBorder.none,
-              ),
-            )
-          : Text(
-              has ? widget.label! : 'escribir una leyenda',
-              // Sin color cuando hay leyenda: lo pone la tarjeta. Cuando no la
-              // hay, pardo flojo — es una frase que falta, no un aviso.
-              style: TextStyle(
-                fontSize: 13.5,
-                height: 1.25,
-                fontWeight: has ? FontWeight.w500 : FontWeight.w400,
-                color: has ? null : LegendCard.pending(t),
-              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Un trozo de la fecha de una pieza que se puede tocar para corregirlo.
+class _Tocable extends StatelessWidget {
+  const _Tocable({
+    super.key,
+    required this.text,
+    required this.icon,
+    required this.theme,
+    required this.onTap,
+  });
+
+  final String text;
+  final IconData icon;
+  final UiTheme theme;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: onTap,
+    behavior: HitTestBehavior.opaque,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 13.5,
+              height: 1.25,
+              fontWeight: FontWeight.w500,
+              color: theme.fg,
             ),
+          ),
+          const SizedBox(width: 5),
+          Icon(icon, size: 12, color: theme.fg.withValues(alpha: 0.6)),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Quién es el vecino que sigue la cámara: su nombre grande, y debajo, en
+/// chico, a qué se dedica, desde cuándo vive en el pueblo y con qué casa
+/// llegó.
+///
+/// Sin caja ni fondo: es texto puesto sobre el pueblo, debajo de la persona,
+/// como el rótulo de una película. Lo que se está mirando es a ella, y un
+/// recuadro oscuro encima tapaba justo eso. Lo único que lleva es una sombra
+/// suave, para que se lea igual sobre el prado, la nieve o un tejado.
+///
+/// No tiene botón de cerrar: tocar cualquier otra cosa deja de seguirla, y
+/// con eso se va.
+class FolkPanel extends StatelessWidget {
+  const FolkPanel({
+    super.key,
+    required this.theme,
+    required this.card,
+    this.note,
+  });
+
+  final UiTheme theme;
+  final FolkCard card;
+
+  /// Una línea más, debajo de todo: lo que está probando, si se le pidió
+  /// una actividad.
+  final String? note;
+
+  static String ordinal(int n) {
+    if (!inEnglish) return '$n.ª';
+    final dos = n % 100;
+    final suf = dos >= 11 && dos <= 13
+        ? 'th'
+        : switch (n % 10) {
+            1 => 'st',
+            2 => 'nd',
+            3 => 'rd',
+            _ => 'th',
+          };
+    return '$n$suf';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = card;
+    // Blanco con sombra, a cualquier hora: es lo que se lee sobre todo lo que
+    // puede haber detrás —prado, nieve, piedra, cielo de noche—.
+    const sombra = [
+      Shadow(color: Color(0x99000000), blurRadius: 10),
+      Shadow(color: Color(0x66000000), blurRadius: 2, offset: Offset(0, 1)),
+    ];
+    // Los detalles en Roboto Slab, la otra letra de títulos de la app: de
+    // bloque, distinta del Garamond del nombre para que no compitan.
+    final chico = TextStyle(
+      fontFamily: 'Chronicle',
+      fontSize: 12,
+      height: 1.4,
+      color: Colors.white.withValues(alpha: 0.88),
+      shadows: sombra,
+    );
+    final born = c.born;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          c.name,
+          maxLines: 2,
+          // La letra de los títulos de la primera vez: de libro antiguo,
+          // como los nombres de la gente del valle.
+          style: const TextStyle(
+            fontFamily: 'EBGaramond',
+            fontSize: 40,
+            height: 1.0,
+            color: Colors.white,
+            shadows: sombra,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          c.trade,
+          style: chico.copyWith(
+            color: Color.lerp(theme.accent, Colors.white, 0.25),
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        if (born != null)
+          Text(
+            tr(
+              'desde el ${dayMonthShort(born)} ${born.year}',
+              'since ${dayMonthShort(born)} ${born.year}',
+            ),
+            style: chico,
+          ),
+        Text(
+          tr(
+            '${ordinal(c.house)} casa · ${c.houseName.toLowerCase()}',
+            '${ordinal(c.house)} house · ${c.houseName.toLowerCase()}',
+          ),
+          style: chico,
+        ),
+        if (note != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            note!,
+            style: chico.copyWith(
+              fontStyle: FontStyle.italic,
+              color: Color.lerp(theme.accent, Colors.white, 0.45),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

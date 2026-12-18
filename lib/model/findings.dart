@@ -1,8 +1,12 @@
 import 'dart:math' as math;
 
+import '../l10n/dates.dart';
+import '../l10n/en_pledge.dart';
+import '../l10n/lang.dart';
 import 'habit.dart';
 import 'notice.dart';
 import 'piece.dart';
+import 'pledge.dart';
 import 'rhythm.dart';
 
 /// Everything worth pinning up about one habit, in the order it should be read.
@@ -23,19 +27,29 @@ List<Notice> noticesFor(
     if (n != null) out.add(n);
   }
 
-  // What is coming first, then who you are on a normal week, then the two
-  // hard ones — and those two in that order, because "un fallo se lleva al
-  // siguiente" read on its own is worth much less than read next to "y volvés
-  // a los dos días".
-  add(ahead(h, underway, left, now));
-  add(peakHour(h));
+  // What is coming first, then the two things you decided —quién sos y el
+  // plan—, then who you are on a normal week, then the two hard ones
+  // — and those two in that order, because "un fallo se lleva al siguiente"
+  // read on its own is worth much less than read next to "y volvés a los dos
+  // días".
+  // La que predice va arriba; la que sólo cuenta lo que pasó, al final —en
+  // la primera semana es la única, y después no le quita el sitio a nadie—.
+  final predice = ahead(h, underway, left, now, simple: false);
+  add(predice);
+  // El título, que o está ganado o no existe. Cuando aparece va arriba del
+  // todo, porque es la noticia más grande que un pueblo puede dar de vos.
+  add(whoYouAre(h, now));
+  // El plan habla de la hora, así que cuando sale, la nota del horario sobra:
+  // dirían lo mismo con dos papeles, y uno de los dos sin la mitad que importa.
+  final elPlan = planned(h);
+  add(elPlan);
+  if (elPlan == null || elPlan.bars.isEmpty) add(peakHour(h));
   add(standoutDay(h, now));
   add(pairing(h, others, now));
   add(relapse(h, now));
   add(comeback(h));
-  add(crownOf(h, others));
-  add(chore(h));
   add(lifetime(h, now));
+  if (predice == null) add(ahead(h, underway, left, now));
   return out;
 }
 
@@ -54,33 +68,40 @@ List<Notice> noticesFor(
 /// que le faltaban tres quedaba en pie dentro de diez días en vez de dentro
 /// de dos. Cuanto más nuevo el pueblo, peor la cuenta, que es justo cuando
 /// más se mira.
-Notice? ahead(Habit h, String? what, int left, DateTime now) {
-  if (what == null || left <= 0) return null;
+Notice? ahead(
+  Habit h,
+  String? what,
+  int left,
+  DateTime now, {
+  bool simple = true,
+}) {
   final today = dayStart(now);
 
   // Desde cuándo hay hábito. Lo antes de las dos cosas: normalmente el día que
   // se fundó, pero unas piezas anteriores a su propia fecha de creación —datos
   // traídos de otra parte— no pueden dar una ventana negativa.
-  var nace = dayStart(h.createdAt);
-  if (h.pieces.isNotEmpty) {
-    final primera = dayStart(h.pieces.first.placedAt);
-    if (primera.isBefore(nace)) nace = primera;
-  }
-  final desde = nace.isAfter(today.subtract(const Duration(days: 29)))
+  // Desde su primera pieza: ver [countsFrom].
+  final nace = countsFrom(h) ?? today;
+  final desde = nace.isAfter(shiftDays(today, -29))
       ? nace
-      : today.subtract(const Duration(days: 29));
+      : shiftDays(today, -29);
 
   var recent = 0;
   for (final p in h.pieces) {
     if (!dayStart(p.placedAt).isBefore(desde)) recent++;
   }
-  if (recent < 8) return null;
+  // **Dos versiones.** Con pocas piezas no se predice nada —una fecha sacada
+  // de tres piezas es inventarla—, pero sí se cuenta lo que pasó: cuántas, y
+  // qué días, con sus barras. Así el tablón dice algo desde la primera
+  // semana. Desde la octava, encima, la fecha.
+  if (recent < 2) return null;
+  final predice = recent >= 8 && what != null && left > 0;
 
   // Los días dormidos no cuentan para el ritmo. Con ellos dentro, pausar dos
   // semanas te deja el pueblo terminándose un mes más tarde por haber tenido
   // el buen juicio de pausarlo, que es justo al revés de lo que hace falta.
-  var ventana = today.difference(desde).inDays + 1;
-  for (var d = desde; !d.isAfter(today); d = d.add(const Duration(days: 1))) {
+  var ventana = daysBetween(desde, today) + 1;
+  for (var d = desde; !d.isAfter(today); d = shiftDays(d, 1)) {
     if (h.restedOn(d)) ventana--;
   }
   if (ventana < 1) return null;
@@ -90,35 +111,326 @@ Notice? ahead(Habit h, String? what, int left, DateTime now) {
   // y una tarde entera de golpe no promete el pueblo para mañana. El reparto
   // es sólo para la cuenta: los días que se cuentan son los que hubo, porque
   // decir «llevás ocho en tres días» el primer día sería inventarse dos.
+  final porDias = ventana <= 28;
+  if (!predice) {
+    if (!simple) return null;
+    // Desde el tercer día del pueblo: antes, «llevás dos en un día» no es
+    // nada que contar todavía.
+    if (daysBetween(nace, today) < 2) return null;
+    final dias = <int>{
+      for (final p in h.pieces)
+        if (!dayStart(p.placedAt).isBefore(desde)) dayKey(p.placedAt),
+    }.length;
+    return Notice(
+      NoticeKind.ahead,
+      tr(
+        'Llevás $recent ${_pieces(recent)} en '
+            '${ventana == 1 ? 'un día' : '$ventana días'}.',
+        'You have placed $recent ${_pieces(recent)} in '
+            '${ventana == 1 ? 'one day' : '$ventana days'}.',
+      ),
+      tr(
+        dias == 1
+            ? 'Todas el mismo día.'
+            : 'En $dias días distintos: las barras dicen cuáles.',
+        dias == 1
+            ? 'All on the same day.'
+            : 'On $dias different days: the bars say which.',
+      ),
+      bars: porDias ? dailyOf(h, desde, today) : weeksOf(h, now, 12),
+      ticks: porDias ? _dayTicks(desde, today) : const [],
+      mark: porDias ? daysBetween(desde, today) : 11,
+      more: tr(
+        'Cuando haya unas cuantas más, el pueblo va a poder decir cuándo '
+            'termina lo que está levantando. Antes no: sería adivinar.',
+        'With a few more, the town will be able to say when what it is '
+            'building is done. Not before: that would be guessing.',
+      ),
+    );
+  }
   final perDay = recent / math.max(3, ventana);
   final days = (left / perDay).ceil();
   if (days > 400) return null; // too far off to mean anything
-  final when = today.add(Duration(days: days));
+  final when = shiftDays(today, days);
 
   // Las barras enseñan lo mismo que usó la cuenta. Con doce semanas en un
   // pueblo de cuatro días, once salían vacías y la que sobrevivía se llevaba
   // las nueve piezas: el dibujo decía «todo de una vez» cuando habían sido
-  // cuatro días seguidos.
-  final porDias = ventana <= 28;
+  // cuatro días seguidos. (Ver [porDias], arriba.)
   return Notice(
     NoticeKind.ahead,
     days <= 1
-        ? 'A este ritmo, $what queda en pie mañana.'
-        : 'A este ritmo, $what queda en pie el ${_date(when)}'
-              '${when.year == now.year ? '' : ' de ${when.year}'}.',
-    'Le faltan $left ${_pieces(left)}, y llevás $recent en '
-    '${ventana == 1 ? 'un día' : '$ventana días'}.',
+        ? tr(
+            'A este ritmo, $what queda en pie mañana.',
+            'At this pace, $what stands tomorrow.',
+          )
+        : tr(
+            'A este ritmo, $what queda en pie el ${_date(when)}'
+                '${when.year == now.year ? '' : ' de ${when.year}'}.',
+            'At this pace, $what stands on ${_date(when)}'
+                '${when.year == now.year ? '' : ', ${when.year}'}.',
+          ),
+    tr(
+      'Le faltan $left ${_pieces(left)}, y llevás $recent en '
+          '${ventana == 1 ? 'un día' : '$ventana días'}.',
+      'It needs $left more ${_pieces(left)}, and you have placed $recent in '
+          '${ventana == 1 ? 'one day' : '$ventana days'}.',
+    ),
     bars: porDias ? dailyOf(h, desde, today) : weeksOf(h, now, 12),
-    mark: porDias ? today.difference(desde).inDays : 11,
+    // Y debajo de cada barra, qué día fue.
+    ticks: porDias ? _dayTicks(desde, today) : const [],
+    mark: porDias ? daysBetween(desde, today) : 11,
     more: porDias
-        ? 'La fecha sale del ritmo desde que empezaste y de nada más. Si '
-              'apretás se adelanta, y si aflojás se va. Las barras son esos '
-              'mismos días, uno cada una.'
-        : 'La fecha sale del ritmo del último mes y de nada más. Si apretás '
-              'se adelanta, y si aflojás se va. Las barras son las últimas '
-              'doce semanas, una por semana.',
+        ? tr(
+            'La fecha sale del ritmo desde que empezaste y de nada más. Si '
+                'apretás se adelanta, y si aflojás se va. Las barras son esos '
+                'mismos días, uno cada una.',
+            'The date comes from your pace since you started and nothing '
+                'else. Push and it comes sooner; ease off and it slips away. '
+                'The bars are those same days, one each.',
+          )
+        : tr(
+            'La fecha sale del ritmo del último mes y de nada más. Si apretás '
+                'se adelanta, y si aflojás se va. Las barras son las últimas '
+                'doce semanas, una por semana.',
+            "The date comes from the last month's pace and nothing else. Push "
+                'and it comes sooner; ease off and it slips away. The bars are '
+                'the last twelve weeks, one per week.',
+          ),
   );
 }
+
+// --------------------------------------------------- las que dijiste vos
+
+/// El plan: a qué hora y en qué sitio dijiste que lo ibas a hacer.
+///
+/// Es la única nota del tablón que no es una observación. Las otras nueve salen
+/// de tus piezas y no se pueden discutir; ésta la escribiste vos, y lo que el
+/// pueblo hace con ella es lo único que puede hacer: enseñártela y decirte si
+/// se está cumpliendo.
+///
+/// Tres papeles distintos según lo que haya:
+///
+///  * **Sin plan y con costumbre.** El pueblo ya sabe a qué hora aparecés, y
+///    lo cuenta como lo que es: algo que ya hacés. No se propone ninguna hora
+///    inventada, se propone la tuya, y decir dónde es un «si querés» — el plan
+///    ya no se pide al fundar, así que ésta es la única vez que sale, y no
+///    puede sonar a tarea pendiente.
+///  * **Con plan que ya no es el tuyo.** Dijiste a las diez y aparecés a las
+///    siete. El papel lo dice sin regañar, porque no hay nada que regañar: el
+///    plan viejo es el que está mal.
+///  * **Con plan.** La frase entera, y qué parte de las piezas cae en su hora.
+Notice? planned(Habit h) {
+  final dicho = vowOf(h);
+  final uso = habitualHour(h);
+
+  if (dicho == null) {
+    if (uso == null) return null;
+    return Notice(
+      NoticeKind.plan,
+      tr(
+        'Casi siempre ${hourSaid(uso.$1)}.',
+        'Almost always ${hourSaid(uso.$1)}.',
+      ),
+      tr(
+        'Ahí caen el ${_pct(uso.$2)} de tus piezas. Si querés, contale al '
+            'pueblo dónde, y queda dicho.',
+        '${_pct(uso.$2)} of your pieces land there. If you like, tell the '
+            "town where, and it's settled.",
+      ),
+      bars: _clockBars(h),
+      ticks: _clockTicks,
+      mark: uso.$1,
+      more: tr(
+        'No es una tarea: ya lo hacés. Decirlo con hora y sitio —«leer a las '
+            '22, en la cama»— lo deja decidido, y lo decidido no hay que '
+            'volver a pensarlo cada día. Las barras son las veinticuatro horas '
+            'del día, y la marcada es la tuya.',
+        "It isn't a chore: you already do it. Saying it with a time and a "
+            'place — "reading at 10 pm, in bed" — makes it decided, and what '
+            "is decided doesn't need rethinking every day. The bars are the "
+            "day's twenty-four hours, and the marked one is yours.",
+      ),
+    );
+  }
+
+  final hora = h.vowHour;
+  final cumple = planKept(h);
+  final desvio = planDrift(h);
+  // Tres horas de diferencia no es despistarse: es otro momento del día. Por
+  // debajo de eso el plan sigue siendo el tuyo y no hay nada que avisar.
+  if (hora != null &&
+      uso != null &&
+      cumple != null &&
+      desvio != null &&
+      desvio >= 3) {
+    return Notice(
+      NoticeKind.plan,
+      tr(
+        'El plan dice ${hourSaid(hora)} y aparecés ${hourSaid(uso.$1)}.',
+        'The plan says ${hourSaid(hora)} and you show up ${hourSaid(uso.$1)}.',
+      ),
+      tr(
+        '«$dicho» El ${_pct(cumple)} de tus ${h.total} ${_pieces(h.total)} '
+            'cae a la hora del plan.',
+        '"$dicho" ${_pct(cumple)} of your ${h.total} ${_pieces(h.total)} land '
+            "at the plan's time.",
+      ),
+      bars: _clockBars(h),
+      ticks: _clockTicks,
+      mark: uso.$1,
+      more: tr(
+        'Cambiar el plan no es rendirse. Un plan que ya no es el tuyo no te '
+            'ahorra ninguna decisión, y el que sí lo es te la ahorra todos los '
+            'días: se cambia en la hoja del hábito, y no pasa nada más. Las '
+            'barras son las veinticuatro horas del día, y la marcada es la '
+            'hora a la que de verdad aparecés.',
+        "Changing the plan isn't giving up. A plan that's no longer yours "
+            "doesn't save you any decision, and one that is saves you one "
+            "every day: you change it in the habit's sheet, and nothing else "
+            "happens. The bars are the day's twenty-four hours, and the marked "
+            'one is the hour you really show up.',
+      ),
+    );
+  }
+
+  return Notice(
+    NoticeKind.plan,
+    dicho,
+    cumple == null
+        ? tr(
+            'Lo escribiste vos. El pueblo lo tiene clavado para que no haya '
+                'que acordarse de decidirlo otra vez.',
+            'You wrote it. The town keeps it pinned so you never have to '
+                'remember to decide it again.',
+          )
+        : tr(
+            'Se cumple el ${_pct(cumple)} de las veces: ésa es la parte de tus '
+                '${h.total} ${_pieces(h.total)} que cae a esa hora.',
+            "It holds ${_pct(cumple)} of the time: that's the share of your "
+                '${h.total} ${_pieces(h.total)} that land at that hour.',
+          ),
+    bars: hora == null ? const [] : _clockBars(h),
+    ticks: hora == null ? const [] : _clockTicks,
+    mark: hora ?? -1,
+    more: hora == null
+        ? null
+        : tr(
+            'Las veinticuatro horas del día, y en cada una cuántas piezas '
+                'pusiste. La marcada es la que dice el plan.',
+            "The day's twenty-four hours, and how many pieces you placed in "
+                'each. The marked one is what the plan says.',
+          ),
+  );
+}
+
+/// En quién te convierte esto. **Sólo el día que el pueblo ya puede decirlo.**
+///
+/// El título no se escribe, se gana, y hasta que se gana **no hay nada**: ni el
+/// día que fundás el pueblo, ni a los dos meses, ni un papel diciendo cuánto
+/// falta. Escribirlo el primer día y que el tablón lo anunciara esa misma tarde
+/// sería la única mentira de todo el tablón —las otras nueve notas salen de lo
+/// que hiciste y ésta saldría de lo que te gustaría—, y una barra de progreso
+/// hacia el título sería la misma app de siempre: una cosa que te persigue con
+/// lo que te falta.
+///
+/// Así que el pueblo mira en silencio **cada cuánto lo hacés de verdad** —nadie
+/// declara su ritmo, se le ve— y si lo cumplís trece semanas al noventa por
+/// ciento, un día aparece este papel y no lo estabas esperando. Es la única
+/// cosa de esta app que llega sin avisar, y por eso vale.
+Notice? whoYouAre(Habit h, DateTime now) {
+  final dicho = identitySaid(h);
+  final gano = h.identityWonAt;
+  if (dicho == null || gano == null) return null;
+  return Notice(
+    NoticeKind.who,
+    dicho,
+    tr(
+      'El pueblo te llama así desde el ${_date(gano)}, cuando llevabas trece '
+          'semanas sin bajar de tu ritmo.',
+      'The town has called you this since ${_date(gano)}, when you had gone '
+          'thirteen weeks without dropping below your pace.',
+    ),
+    bars: identityStanding(h, at: now)?.weeks ?? const [],
+    more: tr(
+      'Lo escribiste el día que fundaste esto y el pueblo se lo tomó en '
+          'serio: no lo dijo hasta que fue verdad. No es una meta —una meta se '
+          'cumple y entonces el hábito deja de tener para qué—; esto no se '
+          'cumple nunca, se es o no se es. Y ya no se pierde: un mal mes no te '
+          'quita lo que fuiste tres meses. Las barras son las últimas trece '
+          'semanas, por si querés ver cómo vas.',
+      'You wrote it the day you founded this, and the town took it '
+          "seriously: it didn't say it until it was true. It isn't a goal — a "
+          'goal gets reached and then the habit has nothing left to be for; '
+          "this is never reached, you either are it or you aren't. And it "
+          "can't be lost now: one bad month doesn't take away what you were "
+          'for three. The bars are the last thirteen weeks, in case you want '
+          "to see how you're doing.",
+    ),
+  );
+}
+
+/// Las veinticuatro horas del día en barras, contra la hora más cargada.
+///
+/// Dos notas las enseñan —el horario y el plan— y es la misma evidencia: qué
+/// parte del día es la tuya. Vive aquí para que no haya dos maneras de
+/// dibujarla que puedan dejar de coincidir.
+List<double> _clockBars(Habit h) {
+  final byHour = List<int>.filled(24, 0);
+  for (final p in h.pieces) {
+    byHour[p.placedAt.hour]++;
+  }
+  var top = 1;
+  for (final c in byHour) {
+    if (c > top) top = c;
+  }
+  return [for (final c in byHour) c / top];
+}
+
+/// Los pies de una barra por día: con dos semanas o menos, la inicial de
+/// cada día de la semana; con más no caben, y va la fecha cada siete.
+List<String> _dayTicks(DateTime desde, DateTime hasta) {
+  final n = daysBetween(desde, hasta) + 1;
+  final iniciales = inEnglish
+      ? const ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+      : const ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+  return [
+    for (var i = 0; i < n; i++)
+      () {
+        final d = shiftDays(desde, i);
+        if (n <= 14) return iniciales[d.weekday - 1];
+        return (n - 1 - i) % 7 == 0 ? '${d.day}/${d.month}' : '';
+      }(),
+  ];
+}
+
+/// Los pies del reloj: sólo las cuatro que orientan.
+const List<String> _clockTicks = [
+  '0',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '6',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '12',
+  '',
+  '',
+  '',
+  '',
+  '',
+  '18',
+  '',
+  '',
+  '',
+  '',
+  '',
+];
 
 /// What one blank day does to the next.
 ///
@@ -147,20 +459,44 @@ Notice? relapse(Habit h, DateTime now) {
   return Notice(
     NoticeKind.relapse,
     then > base
-        ? 'Un día en blanco se lleva al siguiente.'
-        : 'Un fallo no te tumba: volvés antes de lo normal.',
-    'Después de faltar un día, faltás el ${_pct(then)} de las veces. '
-    'Un día cualquiera, el ${_pct(base)}.',
+        ? tr(
+            'Un día en blanco se lleva al siguiente.',
+            'One blank day drags the next one with it.',
+          )
+        : tr(
+            'Un fallo no te tumba: volvés antes de lo normal.',
+            "A miss doesn't knock you down: you come back sooner than usual.",
+          ),
+    tr(
+      'Después de faltar un día, faltás el ${_pct(then)} de las veces. '
+          'Un día cualquiera, el ${_pct(base)}.',
+      'After missing a day, you miss ${_pct(then)} of the time. '
+          'On any other day, ${_pct(base)}.',
+    ),
     bars: [then, base],
-    ticks: const ['tras un fallo', 'un día cualquiera'],
+    ticks: [
+      tr('tras un fallo', 'after a miss'),
+      tr('un día cualquiera', 'any day'),
+    ],
     mark: 0,
     more: then > base
-        ? 'De los últimos ${grid.length} días, ${grid.length - misses} con '
-              'pieza. Es la diferencia entre las dos barras lo que dice algo: '
-              'el día de después de faltar no es un día cualquiera para vos.'
-        : 'De los últimos ${grid.length} días, ${grid.length - misses} con '
-              'pieza. Faltar te empuja a volver, que es lo contrario de lo '
-              'que le pasa a casi todo el mundo.',
+        ? tr(
+            'De los últimos ${grid.length} días, ${grid.length - misses} con '
+                'pieza. Es la diferencia entre las dos barras lo que dice '
+                'algo: el día de después de faltar no es un día cualquiera '
+                'para vos.',
+            'Of the last ${grid.length} days, ${grid.length - misses} had a '
+                'piece. It is the gap between the two bars that says '
+                "something: the day after a miss isn't just any day for you.",
+          )
+        : tr(
+            'De los últimos ${grid.length} días, ${grid.length - misses} con '
+                'pieza. Faltar te empuja a volver, que es lo contrario de lo '
+                'que le pasa a casi todo el mundo.',
+            'Of the last ${grid.length} days, ${grid.length - misses} had a '
+                'piece. Missing pushes you to come back, which is the '
+                'opposite of what happens to almost everyone.',
+          ),
   );
 }
 
@@ -194,49 +530,33 @@ Notice? peakHour(Habit h) {
     // that hides a third of the truth to sound tidier.
     if (best / n < 0.7) continue;
     final end = (at + width) % 24;
-    var top = 1;
-    for (final c in byHour) {
-      if (c > top) top = c;
-    }
     return Notice(
       NoticeKind.hour,
       width == 1
-          ? 'Casi siempre a las $at${_partOfDay(at)}.'
-          : 'Casi siempre entre las $at y las $end${_partOfDay(at)}.',
-      'Ahí caen el ${_pct(best / n)} de tus piezas.',
-      bars: [for (final c in byHour) c / top],
-      ticks: const [
-        '0',
-        '',
-        '',
-        '',
-        '',
-        '',
-        '6',
-        '',
-        '',
-        '',
-        '',
-        '',
-        '12',
-        '',
-        '',
-        '',
-        '',
-        '',
-        '18',
-        '',
-        '',
-        '',
-        '',
-        '',
-      ],
+          ? tr(
+              'Casi siempre a las $at${_partOfDay(at)}.',
+              'Almost always at ${clockEn(at)}.',
+            )
+          : tr(
+              'Casi siempre entre las $at y las $end${_partOfDay(at)}.',
+              'Almost always between ${clockEn(at)} and ${clockEn(end)}.',
+            ),
+      tr(
+        'Ahí caen el ${_pct(best / n)} de tus piezas.',
+        '${_pct(best / n)} of your pieces land there.',
+      ),
+      bars: _clockBars(h),
+      ticks: _clockTicks,
       mark: at,
       span: width,
-      more:
-          'Las veinticuatro horas del día, y en cada una cuántas piezas '
-          'pusiste. Un hábito con hora propia se ve de un vistazo; uno que '
-          'cae donde puede, también.',
+      more: tr(
+        'Las veinticuatro horas del día, y en cada una cuántas piezas '
+            'pusiste. Un hábito con hora propia se ve de un vistazo; uno que '
+            'cae donde puede, también.',
+        "The day's twenty-four hours, and how many pieces you placed in each. "
+            'A habit with its own hour shows at a glance; so does one that '
+            'lands wherever it can.',
+      ),
     );
   }
   return null;
@@ -251,14 +571,14 @@ Notice? standoutDay(Habit h, DateTime now) {
   final all = daysOf(h);
   if (all.isEmpty) return null;
   final today = dayStart(now);
-  final edge = today.subtract(const Duration(days: lookBack));
+  final edge = shiftDays(today, -lookBack);
   final first = all.first.isAfter(edge) ? all.first : edge;
   final days = [
     for (final d in all)
       if (!d.isBefore(first)) d,
   ];
   if (days.isEmpty) return null;
-  final span = today.difference(first).inDays;
+  final span = daysBetween(first, today);
   if (span < 27) return null;
   // Cuántos de cada día de la semana pasaron de verdad — y los que el pueblo
   // durmió no pasaron. Contarlos sería reprocharte tres martes que estabas de
@@ -276,7 +596,7 @@ Notice? standoutDay(Habit h, DateTime now) {
   final on = <int>{for (final d in days) dayKey(d)};
   final seen = List<int>.filled(8, 0);
   for (var i = 0; i <= span; i++) {
-    final d = first.add(Duration(days: i));
+    final d = shiftDays(first, i);
     if (h.restedOn(d) && !on.contains(dayKey(d))) continue;
     seen[d.weekday]++;
   }
@@ -302,18 +622,33 @@ Notice? standoutDay(Habit h, DateTime now) {
   final downGap = rest(low) - hit[low] / seen[low];
   if (math.max(upGap, downGap) < 0.18) return null;
   final week = [for (var w = 1; w <= 7; w++) hit[w] / seen[w]];
-  const initials = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-  final more =
-      'Cada barra es un día de la semana, y lo alta que está es la parte de '
-      'esos días en los que pusiste algo. Medido contra cuántos ${_weekday(high)} '
-      'y cuántos ${_weekday(low)} han pasado de verdad, no contra los totales '
-      'de los otros días.';
+  final initials = inEnglish
+      ? const ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+      : const ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+  final more = tr(
+    'Cada barra es un día de la semana, y lo alta que está es la parte de '
+        'esos días en los que pusiste algo. Medido contra cuántos '
+        '${_weekday(high)} y cuántos ${_weekday(low)} han pasado de verdad, '
+        'no contra los totales de los otros días.',
+    'Each bar is a day of the week, and its height is the share of those '
+        'days on which you placed something. Measured against how many '
+        '${_weekday(high)} and how many ${_weekday(low)} have really gone '
+        "by, not against the other days' totals.",
+  );
   if (upGap >= downGap) {
     return Notice(
       NoticeKind.week,
-      'Los ${_weekday(high)} son tu día fuerte.',
-      'Cumplís el ${_pct(hit[high] / seen[high])} de los ${_weekday(high)}, '
-          'contra el ${_pct(rest(high))} del resto de la semana.',
+      tr(
+        'Los ${_weekday(high)} son tu día fuerte.',
+        '${_weekday(high)} are your strong day.',
+      ),
+      tr(
+        'Cumplís el ${_pct(hit[high] / seen[high])} de los ${_weekday(high)}, '
+            'contra el ${_pct(rest(high))} del resto de la semana.',
+        'You keep it on ${_pct(hit[high] / seen[high])} of '
+            '${_weekday(high)}, against ${_pct(rest(high))} for the rest of '
+            'the week.',
+      ),
       bars: week,
       ticks: initials,
       mark: high - 1,
@@ -322,9 +657,13 @@ Notice? standoutDay(Habit h, DateTime now) {
   }
   return Notice(
     NoticeKind.week,
-    'Los ${_weekday(low)} casi nunca.',
-    'Cumplís el ${_pct(hit[low] / seen[low])} de los ${_weekday(low)}, '
-        'contra el ${_pct(rest(low))} del resto de la semana.',
+    tr('Los ${_weekday(low)} casi nunca.', '${_weekday(low)}, almost never.'),
+    tr(
+      'Cumplís el ${_pct(hit[low] / seen[low])} de los ${_weekday(low)}, '
+          'contra el ${_pct(rest(low))} del resto de la semana.',
+      'You keep it on ${_pct(hit[low] / seen[low])} of ${_weekday(low)}, '
+          'against ${_pct(rest(low))} for the rest of the week.',
+    ),
     bars: week,
     ticks: initials,
     mark: low - 1,
@@ -362,24 +701,49 @@ Notice? comeback(Habit h) {
     // muchísimo, y ninguna racha sabe decirlo — para una racha las dos cosas
     // son «racha rota» y se acabó.
     trend != null
-        ? 'Cada vez tardás menos en volver.'
+        ? tr(
+            'Cada vez tardás menos en volver.',
+            'You take less and less time to come back.',
+          )
         : mid == 1
-        ? 'Cuando faltás, volvés al día siguiente.'
-        : 'Cuando faltás, solés volver a los $mid días.',
+        ? tr(
+            'Cuando faltás, volvés al día siguiente.',
+            'When you miss, you come back the next day.',
+          )
+        : tr(
+            'Cuando faltás, solés volver a los $mid días.',
+            'When you miss, you usually come back after $mid days.',
+          ),
     trend != null
-        ? 'Tus primeros huecos duraban ${_days(trend.$1)}. Los últimos, '
-              '${_days(trend.$2)}.'
+        ? tr(
+            'Tus primeros huecos duraban ${_days(trend.$1)}. Los últimos, '
+                '${_days(trend.$2)}.',
+            'Your first gaps lasted ${_days(trend.$1)}. The latest ones, '
+                '${_days(trend.$2)}.',
+          )
         : worst == 1
-        ? 'Nunca has estado más de un día fuera.'
-        : 'El hueco más largo que remontaste fue de $worst días.',
+        ? tr(
+            'Nunca has estado más de un día fuera.',
+            "You've never been away for more than a day.",
+          )
+        : tr(
+            'El hueco más largo que remontaste fue de $worst días.',
+            'The longest gap you climbed out of was $worst days.',
+          ),
     bars: [for (final c in tally) c / top],
     ticks: const ['1', '2', '3', '4', '5', '6+'],
     mark: (mid - 1).clamp(0, 5),
-    more:
-        'Cada barra es cuántas veces estuviste fuera ese número de días. '
-        '${gaps.length} huecos en total, y volviste de todos: el pueblo sigue '
-        'en pie. No se trata de no fallar nunca, se trata de volver — y esto '
-        'es lo único de acá que mejora cuando fallás.',
+    more: tr(
+      'Cada barra es cuántas veces estuviste fuera ese número de días. '
+          '${gaps.length} huecos en total, y volviste de todos: el pueblo '
+          'sigue en pie. No se trata de no fallar nunca, se trata de volver '
+          '— y esto es lo único de acá que mejora cuando fallás.',
+      'Each bar is how many times you were away for that many days. '
+          '${gaps.length} gaps in all, and you came back from every one: the '
+          "town still stands. It isn't about never missing, it's about "
+          'coming back — and this is the only thing here that gets better '
+          'when you miss.',
+    ),
   );
 }
 
@@ -410,11 +774,13 @@ Notice? comeback(Habit h) {
 /// Un número de días que puede no ser entero, dicho como se dice en voz alta.
 String _days(double v) {
   final r = (v * 10).round() / 10;
-  if (r == 1.0) return 'un día';
+  if (r == 1.0) return tr('un día', 'one day');
   final txt = r == r.roundToDouble()
       ? r.round().toString()
+      : inEnglish
+      ? r.toStringAsFixed(1)
       : r.toStringAsFixed(1).replaceAll('.', ',');
-  return '$txt días';
+  return tr('$txt días', '$txt days');
 }
 
 /// Two habits that turn up together, or never do.
@@ -427,7 +793,14 @@ Notice? pairing(Habit h, List<Habit> others, DateTime now) {
   var bestGap = 0.20;
   for (final o in others) {
     if (o.id == h.id) continue;
-    for (final pair in [(h, o), (o, h)]) {
+    // El otro primero: «Correr arrastra a Leer» en el tablón de Leer habla de
+    // Leer, que es de quien es el tablón. Y con dos hábitos que caen siempre el
+    // mismo día las dos direcciones empatan, así que el orden decide.
+    //
+    // Es una observación y nada más. Se podía firmar como regla —«después de
+    // correr, leer»— y ya no: que dos hábitos van juntos lo ve el pueblo, no
+    // hace falta declararlo.
+    for (final pair in [(o, h), (h, o)]) {
       final n = _pairing(pair.$1, pair.$2, now);
       if (n == null) continue;
       if (n.$2 > bestGap) {
@@ -444,13 +817,13 @@ Notice? pairing(Habit h, List<Habit> others, DateTime now) {
   if (da.isEmpty || db.isEmpty) return null;
   final from = da.first.isAfter(db.first) ? da.first : db.first;
   final today = dayStart(now);
-  final span = today.difference(from).inDays;
+  final span = daysBetween(from, today);
   if (span < 20) return null;
   final onA = <int>{for (final d in da) dayKey(d)};
   final onB = <int>{for (final d in db) dayKey(d)};
   var withA = 0, bothOn = 0, withoutA = 0, bOnly = 0;
   for (var i = 0; i <= span; i++) {
-    final day = from.add(Duration(days: i));
+    final day = shiftDays(from, i);
     final k = dayKey(day);
     // Un día en que cualquiera de los dos dormía no dice nada de si van
     // juntos: uno de los dos no estaba jugando.
@@ -472,22 +845,40 @@ Notice? pairing(Habit h, List<Habit> others, DateTime now) {
   final gap = (near - far).abs();
   if (gap < 0.20) return null;
   final said = near > far
-      ? '${a.name} arrastra a ${b.name}.'
-      : '${a.name} y ${b.name} casi nunca el mismo día.';
+      ? tr(
+          '${a.name} arrastra a ${b.name}.',
+          '${a.name} pulls ${b.name} along.',
+        )
+      : tr(
+          '${a.name} y ${b.name} casi nunca el mismo día.',
+          '${a.name} and ${b.name} almost never on the same day.',
+        );
   return (
     Notice(
       NoticeKind.pair,
       said,
-      'Los días de ${a.name}, ${b.name} aparece el ${_pct(near)} de las veces. '
-      'El resto de los días, el ${_pct(far)}.',
+      tr(
+        'Los días de ${a.name}, ${b.name} aparece el ${_pct(near)} de las '
+            'veces. El resto de los días, el ${_pct(far)}.',
+        'On ${a.name} days, ${b.name} shows up ${_pct(near)} of the time. '
+            'On the other days, ${_pct(far)}.',
+      ),
       bars: [near, far],
-      ticks: ['con ${a.name}', 'sin ${a.name}'],
+      ticks: [
+        tr('con ${a.name}', 'with ${a.name}'),
+        tr('sin ${a.name}', 'without ${a.name}'),
+      ],
       mark: 0,
-      more:
-          'Contado sobre los ${withA + withoutA} días desde que existen los '
-          'dos y ninguno dormía: '
-          '$withA con ${a.name} y $withoutA sin. Dos barras iguales serían dos '
-          'hábitos que no se enteran el uno del otro.',
+      more: tr(
+        'Contado sobre los ${withA + withoutA} días desde que existen los '
+            'dos y ninguno dormía: '
+            '$withA con ${a.name} y $withoutA sin. Dos barras iguales serían '
+            'dos hábitos que no se enteran el uno del otro.',
+        'Counted over the ${withA + withoutA} days since both have existed '
+            'and neither was asleep: '
+            '$withA with ${a.name} and $withoutA without. Two equal bars '
+            "would be two habits that don't notice each other.",
+      ),
     ),
     gap,
   );
@@ -500,87 +891,24 @@ Notice? lifetime(Habit h, DateTime now) {
   if (days.length < 25) return null;
   return Notice(
     NoticeKind.life,
-    '${days.length} días de tu vida.',
-    'Desde el ${_date(days.first)} de ${days.first.year}. '
-        '${h.total} ${_pieces(h.total)} en total.',
+    tr('${days.length} días de tu vida.', '${days.length} days of your life.'),
+    tr(
+      'Desde el ${_date(days.first)} de ${days.first.year}. '
+          '${h.total} ${_pieces(h.total)} en total.',
+      'Since ${_date(days.first)}, ${days.first.year}. '
+          '${h.total} ${_pieces(h.total)} in all.',
+    ),
     bars: weeksOf(h, now, 26),
-    more:
-        'Medio año, semana a semana. No hay nada que interpretar acá: es '
-        'sólo lo que hiciste, y es bastante.',
-  );
-}
-
-/// Who is ahead in the valley.
-///
-/// The only competition this app has any business running: everybody is racing
-/// the same thing — one achievement at a time — and having several towns in
-/// sight of each other is what makes that visible at all. Said plainly, with
-/// the gap, and never with a word of encouragement stuck on the end.
-Notice? crownOf(Habit h, List<Habit> all) {
-  final live = [
-    for (final o in all)
-      if (o.total > 0) o,
-  ];
-  if (live.length < 2) return null;
-  live.sort((a, b) {
-    final c = b.total.compareTo(a.total);
-    return c != 0 ? c : a.createdAt.compareTo(b.createdAt);
-  });
-  final me = live.indexWhere((o) => o.id == h.id);
-  if (me < 0) return null;
-  final top = live.first;
-  final bars = [for (final o in live) o.total / top.total];
-  final ticks = [for (final o in live) o.name];
-  if (me == 0) {
-    final next = live[1];
-    final by = top.total - next.total;
-    return Notice(
-      NoticeKind.crown,
-      '${h.name} lleva la corona del valle.',
-      by == 0
-          ? 'Empatado con ${next.name}, a ${top.total} ${_pieces(top.total)}.'
-          : '${top.total} ${_pieces(top.total)}, $by más que ${next.name}.',
-      bars: bars,
-      ticks: ticks,
-      mark: 0,
-      more:
-          'La corona es del pueblo más grande del valle y se ve desde los '
-          'otros. No hace nada: sólo está ahí.',
-    );
-  }
-  final by = top.total - live[me].total;
-  return Notice(
-    NoticeKind.crown,
-    'La corona la tiene ${top.name}.',
-    by == 1
-        ? 'Por una sola pieza.'
-        : 'Por $by piezas: ${top.name} va ${top.total} y ${h.name} va '
-              '${live[me].total}.',
-    bars: bars,
-    ticks: ticks,
-    mark: 0,
-    more:
-        'Cambia de cabeza el día que otro pueblo lo alcanza, y no hace falta '
-        'nada más para quitársela que seguir poniendo piezas.',
+    more: tr(
+      'Medio año, semana a semana. No hay nada que interpretar acá: es '
+          'sólo lo que hiciste, y es bastante.',
+      "Half a year, week by week. There's nothing to interpret here: it's "
+          "just what you did, and it's plenty.",
+    ),
   );
 }
 
 // ------------------------------------------------------------------- saying
-
-const List<String> _months = [
-  'enero',
-  'febrero',
-  'marzo',
-  'abril',
-  'mayo',
-  'junio',
-  'julio',
-  'agosto',
-  'septiembre',
-  'octubre',
-  'noviembre',
-  'diciembre',
-];
 
 const List<String> _weekdays = [
   'lunes',
@@ -592,225 +920,12 @@ const List<String> _weekdays = [
   'domingos',
 ];
 
-String _weekday(int w) => _weekdays[(w - 1).clamp(0, 6)];
+String _weekday(int w) =>
+    inEnglish ? weekdaysEn(w) : _weekdays[(w - 1).clamp(0, 6)];
 
-// --------------------------------------------------------- lo que repetís
+String _date(DateTime d) => dayMonth(d);
 
-/// Palabras que no dicen de qué va una leyenda.
-///
-/// Sin esto, lo que más se repite en cualquier hábito es «de», y el pueblo
-/// anunciaría muy serio que la palabra «de» está en ciento cuarenta de tus
-/// leyendas.
-const Set<String> _filler = {
-  'a',
-  'al',
-  'ante',
-  'con',
-  'de',
-  'del',
-  'e',
-  'el',
-  'en',
-  'entre',
-  'es',
-  'esta',
-  'este',
-  'hoy',
-  'la',
-  'las',
-  'le',
-  'lo',
-  'los',
-  'me',
-  'mi',
-  'mis',
-  'o',
-  'para',
-  'pero',
-  'por',
-  'que',
-  'se',
-  'si',
-  'sin',
-  'sobre',
-  'su',
-  'sus',
-  'un',
-  'una',
-  'unas',
-  'unos',
-  'y',
-  'ya',
-};
-
-final RegExp _notWord = RegExp(r'[^a-z0-9áéíóúüñ]+');
-
-/// Una leyenda reducida a sus palabras, para poder compararla con otra.
-///
-/// «Lavarse los dientes.» y «lavarse  los  Dientes» son la misma cosa escrita
-/// dos noches distintas, y quien las escribió no estaba distinguiéndolas.
-List<String> _words(String s) => s
-    .toLowerCase()
-    .replaceAll(_notWord, ' ')
-    .trim()
-    .split(' ')
-    .where((w) => w.isNotEmpty)
-    .toList();
-
-/// Lo mismo que escribís una y otra vez.
-///
-/// Un hábito de verdad no son cien cosas distintas: son tres o cuatro que
-/// vuelven. Esto las busca sin que nadie tenga que declararlas, juntando las
-/// leyendas por lo que tienen en común — «lavarse los dientes al despertar»,
-/// «lavarse los dientes después de comer» y «lavarse los dientes por la
-/// noche» son una sola cosa hecha de tres maneras, y eso es lo que hay que
-/// decir, no que hay tres leyendas distintas.
-///
-/// El trozo común se busca probando todas las tiras de palabras seguidas de
-/// cada leyenda y quedándose con la que más piezas abarca; a igualdad de
-/// piezas, la más larga, que es la más concreta. Las tiras que son sólo
-/// relleno no cuentan.
-Notice? chore(Habit h) {
-  // Cuántas piezas lleva escrita cada leyenda, y cómo se escribió la primera
-  // vez, que es como se va a enseñar.
-  final veces = <String, int>{};
-  final tal = <String, String>{};
-  var conLetra = 0;
-  for (final p in h.pieces) {
-    if (!p.hasLabel) continue;
-    final palabras = _words(p.label!);
-    if (palabras.isEmpty) continue;
-    final clave = palabras.join(' ');
-    veces[clave] = (veces[clave] ?? 0) + 1;
-    tal[clave] ??= p.label!.trim();
-    conLetra++;
-  }
-  // Doce leyendas es lo menos con lo que se puede hablar de lo que repetís.
-  // Con menos, cualquier cosa escrita dos veces parece una costumbre.
-  if (conLetra < 12 || veces.length < 2) return null;
-
-  // Cada tira de palabras seguidas: qué leyendas la llevan y cuántas piezas.
-  final cubre = <String, int>{};
-  final deCuantas = <String, int>{};
-  for (final MapEntry(key: clave, value: n) in veces.entries) {
-    final w = clave.split(' ');
-    final vistas = <String>{};
-    for (var i = 0; i < w.length; i++) {
-      for (var j = i + 1; j <= math.min(w.length, i + 5); j++) {
-        final tira = w.sublist(i, j).join(' ');
-        if (!vistas.add(tira)) continue;
-        cubre[tira] = (cubre[tira] ?? 0) + n;
-        deCuantas[tira] = (deCuantas[tira] ?? 0) + 1;
-      }
-    }
-  }
-
-  String? mejor;
-  var mejorCubre = 0, mejorLargo = 0;
-  for (final MapEntry(key: tira, value: n) in cubre.entries) {
-    if (deCuantas[tira]! < 2) continue;
-    final w = tira.split(' ');
-    // Tiene que decir algo: «por la» no es una costumbre.
-    if (w.every((x) => _filler.contains(x) || x.length < 4)) continue;
-    // Y no puede empezar ni acabar en relleno. Sin esto, «corrí por la mañana»
-    // y «corrí por la tarde» daban «corrí por la», que abarca exactamente lo
-    // mismo que «corrí» y se lee como una frase cortada por la mitad.
-    if (_filler.contains(w.first) || _filler.contains(w.last)) continue;
-    final largo = w.length;
-    if (n > mejorCubre || (n == mejorCubre && largo > mejorLargo)) {
-      mejor = tira;
-      mejorCubre = n;
-      mejorLargo = largo;
-    }
-  }
-
-  // Y la leyenda suelta más repetida, por si no hay familia que valga.
-  var sola = veces.keys.first;
-  for (final k in veces.keys) {
-    if (veces[k]! > veces[sola]!) sola = k;
-  }
-
-  // Lo que se dice tiene que valer para la mayor parte de lo escrito. Una
-  // costumbre que aparece en una de cada diez piezas no es una costumbre.
-  // Y una costumbre tiene unas pocas formas, no una por pieza: si ninguna de
-  // las maneras se repite, lo que hay son veinte leyendas distintas que se
-  // parecen, y de eso no hay nada que decir.
-  final repetida =
-      mejor != null &&
-      veces.entries
-          .where((e) => (' ${e.key} ').contains(' $mejor '))
-          .any((e) => e.value >= 3);
-  final familia = repetida && mejorCubre >= 8 && mejorCubre >= conLetra * 0.35;
-  final estribillo = veces[sola]! >= 8 && veces[sola]! >= conLetra * 0.35;
-  if (!familia && !estribillo) return null;
-
-  if (!familia || mejorCubre <= veces[sola]!) {
-    // Una sola cosa, escrita igual una y otra vez.
-    final n = veces[sola]!;
-    final otras = veces.keys.where((k) => k != sola).toList()
-      ..sort((a, b) => veces[b]!.compareTo(veces[a]!));
-    final top = [sola, ...otras.take(3)];
-    return Notice(
-      NoticeKind.chore,
-      '«${tal[sola]}» es lo que más escribís: $n ${_pieces(n)} de $conLetra.',
-      'Lo demás lo escribiste de ${veces.length - 1} '
-          '${veces.length == 2 ? 'manera' : 'maneras'} distintas.',
-      bars: [for (final k in top) veces[k]! / n],
-      ticks: [for (final k in top) _short(tal[k]!)],
-      mark: 0,
-    );
-  }
-
-  // Una cosa hecha de varias maneras. Se enseñan las maneras, que es lo que
-  // no se ve mirando la lista de leyendas una por una.
-  final nucleo = mejor;
-  final suyas = veces.keys.where((k) => (' $k ').contains(' $nucleo ')).toList()
-    ..sort((a, b) => veces[b]!.compareTo(veces[a]!));
-  final top = suyas.take(4).toList();
-  final cima = veces[top.first]!;
-  return Notice(
-    NoticeKind.chore,
-    // Corta a propósito. El titular de una hoja del tablón tiene dos renglones
-    // y medio, y «está en 51 de tus 103 piezas con leyenda, de tres maneras»
-    // no entraba: el papel lo recortaba. Las maneras van abajo, que es donde
-    // va el detalle en todas las demás notas.
-    mejorCubre == conLetra
-        ? '«${_capital(nucleo)}» está en tus $conLetra leyendas.'
-        : '«${_capital(nucleo)}» son $mejorCubre de tus $conLetra leyendas.',
-    'De ${_howMany(suyas.length)}: '
-    '${[for (final k in top) '${_rest(k, nucleo)} (${veces[k]})'].join(' · ')}.',
-    bars: [for (final k in top) veces[k]! / cima],
-    ticks: [for (final k in top) _short(_rest(k, nucleo))],
-    mark: 0,
-    more:
-        'Sale de las leyendas y de nada más: lo que tienen en común, dicho una '
-        'vez en lugar de ${suyas.length} veces por separado.',
-  );
-}
-
-/// Lo que le queda a una leyenda al quitarle el trozo común.
-String _rest(String clave, String nucleo) {
-  final fuera = (' $clave ').replaceFirst(' $nucleo ', ' ').trim();
-  return fuera.isEmpty ? 'a secas' : fuera;
-}
-
-/// Para los pies de las barras, donde no cabe una frase.
-String _short(String s) => s.length <= 14 ? s : '${s.substring(0, 13)}…';
-
-String _capital(String s) =>
-    s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
-
-String _howMany(int n) => switch (n) {
-  2 => 'dos maneras',
-  3 => 'tres maneras',
-  4 => 'cuatro maneras',
-  5 => 'cinco maneras',
-  _ => '$n maneras',
-};
-
-String _date(DateTime d) => '${d.day} de ${_months[d.month - 1]}';
-
-String _pieces(int n) => n == 1 ? 'pieza' : 'piezas';
+String _pieces(int n) => n == 1 ? tr('pieza', 'piece') : tr('piezas', 'pieces');
 
 String _pct(double v) => '${(v * 100).round()}%';
 

@@ -39,33 +39,6 @@ class HabitSigils {
     return pen.marks;
   });
 
-  /// The crown of the valley: three points and a band.
-  ///
-  /// Worn by whichever town has laid the most pieces, which is the only
-  /// competition this app has any business running — everybody is racing the
-  /// same thing, one achievement at a time, and the valley is where you can
-  /// see it.
-  static void crown(Canvas canvas, Rect box, Color color) {
-    final w = box.width, h = box.height;
-    double x(double u) => box.left + u * w;
-    double y(double v) => box.top + v * h;
-    final path = Path()
-      ..moveTo(x(0.06), y(0.74))
-      ..lineTo(x(0.06), y(0.24))
-      ..lineTo(x(0.28), y(0.50))
-      ..lineTo(x(0.50), y(0.16))
-      ..lineTo(x(0.72), y(0.50))
-      ..lineTo(x(0.94), y(0.24))
-      ..lineTo(x(0.94), y(0.74))
-      ..close();
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = color
-        ..isAntiAlias = true,
-    );
-  }
-
   /// Paints a mark into [box], which should be square.
   ///
   /// Everything is authored to fill the same box, so a tall mark stays tall
@@ -141,6 +114,11 @@ class _Pen {
       final c = Path();
       cut(c);
       p = Path.combine(PathOperation.difference, p, c);
+      // En la web el agujero que queda entero por dentro de la figura vuelve
+      // con el mismo sentido que el borde, y con la regla de siempre se
+      // pinta lleno: el dado salía sin puntos y el gato sin ojos. Con pares e
+      // impares un contorno dentro de otro es un agujero, gire como gire.
+      p.fillType = PathFillType.evenOdd;
     }
     marks.add(_Mark(p, 0));
   }
@@ -183,6 +161,29 @@ class _Pen {
         : p.addRect(Rect.fromLTRB(l, t, r, b)),
   );
 
+  /// Lo que dibuja [draw], girado [degrees] alrededor del centro de la caja.
+  ///
+  /// Para las cosas que se reconocen en diagonal —un laúd, un pincel, una
+  /// escoba— y que es más fácil trazar derechas.
+  ///
+  /// Con [cx] y [cy] gira alrededor de otro punto: un dedo, desde su base.
+  void turned(
+    double degrees,
+    void Function(_Pen) draw, {
+    double cx = 50,
+    double cy = 50,
+  }) {
+    final inner = _Pen();
+    draw(inner);
+    final m = Matrix4.identity()
+      ..translateByDouble(cx, cy, 0, 1)
+      ..rotateZ(degrees * math.pi / 180)
+      ..translateByDouble(-cx, -cy, 0, 1);
+    for (final mark in inner.marks) {
+      marks.add(_Mark(mark.path.transform(m.storage), mark.width));
+    }
+  }
+
   static void _run(Path p, List<double> xy, bool close) {
     p.moveTo(xy[0], xy[1]);
     for (var i = 2; i + 1 < xy.length; i += 2) {
@@ -194,26 +195,32 @@ class _Pen {
 
 final Map<String, void Function(_Pen)> _glyphs = {
   // ------------------------------------------------------------- lo de todos
-  'libro': (p) {
+  'book': (p) {
     p.shape([8, 30, 47, 21, 47, 74, 8, 68]);
     p.shape([53, 21, 92, 30, 92, 68, 53, 74]);
   },
-  'carrera': (p) {
-    p.dot(63, 17, 10);
-    p.poly(9, [57, 32, 46, 54]);
-    p.poly(8, [46, 54, 63, 65, 59, 85]);
-    p.poly(8, [46, 54, 30, 61, 19, 79]);
-    p.poly(7, [53, 37, 73, 41, 82, 29]);
-    p.poly(7, [53, 40, 34, 37, 26, 49]);
+  'run': (p) {
+    // Inclinado hacia adelante, a zancada abierta, con los brazos doblados
+    // y el pie de atrás levantado: palitos del mismo grosor parecían un
+    // dibujo de pizarrón.
+    p.dot(64, 14, 10);
+    p.poly(14, [58, 31, 47, 55]);
+    p.poly(9, [57, 34, 70, 46, 83, 38]);
+    p.poly(9, [55, 33, 40, 31, 31, 43]);
+    p.poly(11, [47, 55, 65, 63]);
+    p.poly(9, [65, 63, 61, 86, 70, 88]);
+    p.poly(11, [47, 55, 38, 73]);
+    p.poly(9, [38, 73, 17, 79, 13, 72]);
   },
-  'pesa': (p) {
+
+  'weight': (p) {
     p.poly(10, [30, 50, 70, 50]);
     p.rect(12, 30, 25, 70, round: 3);
     p.rect(75, 30, 88, 70, round: 3);
     p.rect(26, 38, 34, 62, round: 2);
     p.rect(66, 38, 74, 62, round: 2);
   },
-  'loto': (p) {
+  'lotus': (p) {
     p.dot(50, 17, 10);
     p.fill((q) {
       q.moveTo(38, 33);
@@ -232,7 +239,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
       q.close();
     });
   },
-  'pipa': (p) {
+  'pipe': (p) {
     p.fill((q) {
       q.moveTo(25, 46);
       q.lineTo(51, 46);
@@ -245,7 +252,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
     p.ring(50, 50, 42, 7);
     p.poly(7, [21, 79, 79, 21]);
   },
-  'gota': (p) {
+  'drop': (p) {
     p.fill((q) {
       q.moveTo(50, 8);
       q.cubicTo(68, 32, 84, 48, 84, 62);
@@ -255,26 +262,41 @@ final Map<String, void Function(_Pen)> _glyphs = {
       q.close();
     });
   },
-  'hoja': (p) {
-    p.fill(
-      (q) {
-        q.moveTo(88, 8);
-        q.cubicTo(50, 13, 26, 35, 20, 72);
-        q.cubicTo(60, 65, 84, 44, 88, 8);
-        q.close();
-      },
-      cut: (q) {
-        // The rib, corner to corner. Without it the leaf is only a lozenge.
-        q.moveTo(85, 8);
-        q.lineTo(90, 13);
-        q.lineTo(25, 74);
-        q.lineTo(20, 69);
-        q.close();
-      },
-    );
-    p.poly(5, [23, 72, 10, 91]);
+  'leaf': (p) {
+    // Una hoja de árbol: ancha y redonda, con la punta, el nervio, tres pares
+    // de nervaduras y el tallo curvo. Angosta se leía como una pluma.
+    p.turned(45, (p) {
+      p.fill(
+        (q) {
+          q.moveTo(50, 2);
+          q.cubicTo(82, 22, 86, 58, 50, 84);
+          q.cubicTo(14, 58, 18, 22, 50, 2);
+          q.close();
+        },
+        cut: (q) {
+          q.addRect(const Rect.fromLTRB(48.5, 14, 51.5, 84));
+          for (final (y, w) in [(34.0, 16.0), (50.0, 20.0), (64.0, 18.0)]) {
+            q.moveTo(50, y + 8);
+            q.lineTo(50 + w, y - 4);
+            q.lineTo(50 + w, y - 1);
+            q.lineTo(50, y + 11);
+            q.close();
+            q.moveTo(50, y + 8);
+            q.lineTo(50 - w, y - 4);
+            q.lineTo(50 - w, y - 1);
+            q.lineTo(50, y + 11);
+            q.close();
+          }
+        },
+      );
+      p.line(6, (q) {
+        q.moveTo(50, 82);
+        q.cubicTo(50, 90, 47, 96, 42, 100);
+      });
+    });
   },
-  'luna': (p) {
+
+  'moon': (p) {
     p.fill(
       (q) =>
           q.addOval(Rect.fromCircle(center: const Offset(48, 50), radius: 40)),
@@ -284,63 +306,84 @@ final Map<String, void Function(_Pen)> _glyphs = {
   },
 
   // ----------------------------------------------------------------- oficios
-  'pluma': (p) {
+  'quill': (p) {
+    // Gruesa para que se lea en chico, y con su renglón escrito debajo: es lo
+    // que la separa de una hoja.
     p.fill((q) {
-      q.moveTo(94, 3);
-      q.cubicTo(62, 14, 44, 34, 38, 58);
-      q.cubicTo(64, 52, 86, 30, 94, 3);
+      q.moveTo(94, 4);
+      q.cubicTo(56, 10, 36, 32, 30, 62);
+      q.cubicTo(64, 58, 88, 36, 94, 4);
       q.close();
     });
-    p.poly(6, [43, 54, 19, 87]);
-    p.shape([8, 98, 22, 81, 27, 87]);
+    p.poly(8, [36, 56, 16, 82]);
+    p.shape([6, 94, 14, 76, 24, 84]);
+    p.line(6, (q) {
+      q.moveTo(40, 92);
+      q.cubicTo(50, 82, 58, 100, 68, 90);
+      q.cubicTo(74, 84, 80, 92, 92, 88);
+    });
   },
-  'laud': (p) {
-    // A big body and a short neck: at the size a town sign draws it, a small
-    // body on a long stalk reads as a spoon.
-    p.fill(
-      (q) {
-        q.moveTo(50, 36);
-        q.cubicTo(77, 36, 90, 56, 90, 72);
-        q.cubicTo(90, 88, 72, 98, 50, 98);
-        q.cubicTo(28, 98, 10, 88, 10, 72);
-        q.cubicTo(10, 56, 23, 36, 50, 36);
+
+  'lute': (p) {
+    // En diagonal y largo: derecho y corto se leía como una botella. La boca,
+    // grande y en el medio de la caja, es lo que lo hace un instrumento.
+    p.turned(40, (p) {
+      p.fill(
+        (q) {
+          q.moveTo(50, 44);
+          q.cubicTo(71, 44, 82, 63, 82, 78);
+          q.cubicTo(82, 93, 67, 100, 50, 100);
+          q.cubicTo(33, 100, 18, 93, 18, 78);
+          q.cubicTo(18, 63, 29, 44, 50, 44);
+          q.close();
+        },
+        cut: (q) {
+          q.addOval(Rect.fromCircle(center: const Offset(50, 70), radius: 11));
+        },
+      );
+      p.rect(45, 6, 55, 47);
+      // El clavijero, doblado hacia atrás como en un laúd de verdad.
+      p.shape([44, 8, 56, 8, 62, -4, 50, -4]);
+      p.poly(3, [41, 20, 59, 20]);
+      p.poly(3, [41, 32, 59, 32]);
+    });
+  },
+
+  'brush': (p) {
+    // En diagonal, con mango de verdad, la virola y un mechón ancho que
+    // termina en punta: fino de punta a punta se perdía de lejos.
+    p.turned(35, (p) {
+      p.poly(11, [50, 2, 50, 46]);
+      p.rect(41, 44, 59, 60, round: 3);
+      p.fill((q) {
+        q.moveTo(41, 60);
+        q.lineTo(59, 60);
+        q.cubicTo(66, 74, 62, 90, 50, 102);
+        q.cubicTo(38, 90, 34, 74, 41, 60);
         q.close();
-      },
-      cut: (q) {
-        q.addOval(Rect.fromCircle(center: const Offset(50, 66), radius: 9));
-      },
-    );
-    p.rect(43, 6, 57, 42);
-    p.rect(33, 0, 67, 11, round: 3);
-    // The frets, poking out either side of the neck: the one thing a bottle
-    // has never had.
-    p.poly(3, [38, 19, 62, 19]);
-    p.poly(3, [38, 30, 62, 30]);
-  },
-  'pincel': (p) {
-    p.poly(9, [50, 8, 50, 50]);
-    p.rect(36, 49, 64, 62, round: 2);
-    p.fill((q) {
-      q.moveTo(37, 62);
-      q.lineTo(63, 62);
-      q.cubicTo(60, 80, 56, 93, 50, 93);
-      q.cubicTo(44, 93, 40, 80, 37, 62);
-      q.close();
+      });
     });
   },
-  'escoba': (p) {
-    p.poly(8, [66, 6, 49, 52]);
-    p.shape(
-      [30, 50, 66, 50, 76, 92, 20, 92],
-      holes: [
-        [29, 63, 33, 63, 33, 92, 29, 92],
-        [41, 62, 45, 62, 45, 92, 41, 92],
-        [53, 62, 57, 62, 57, 92, 53, 92],
-        [65, 63, 69, 63, 69, 92, 65, 92],
-      ],
-    );
+
+  'broom': (p) {
+    // El palo largo, el atado y las cerdas abriéndose en abanico.
+    p.turned(-28, (p) {
+      p.poly(7, [50, 0, 50, 56]);
+      p.rect(38, 52, 62, 63, round: 3);
+      p.shape(
+        [39, 66, 61, 66, 82, 100, 18, 100],
+        holes: [
+          [44, 74, 47, 74, 38, 100, 35, 100],
+          [52, 74, 55, 74, 59, 100, 56, 100],
+          [48.5, 74, 51.5, 74, 51.5, 100, 48.5, 100],
+          [37, 80, 40, 80, 27, 100, 24, 100],
+          [60, 80, 63, 80, 76, 100, 73, 100],
+        ],
+      );
+    });
   },
-  'frasco': (p) {
+
+  'flask': (p) {
     p.rect(29, 5, 71, 18, round: 3);
     p.rect(41, 18, 59, 29);
     p.fill(
@@ -353,7 +396,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
       },
     );
   },
-  'diente': (p) {
+  'tooth': (p) {
     p.fill((q) {
       q.moveTo(22, 36);
       q.cubicTo(22, 10, 78, 10, 78, 36);
@@ -366,7 +409,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
       q.close();
     });
   },
-  'campana': (p) {
+  'bell': (p) {
     p.rect(44, 6, 56, 20, round: 3);
     p.fill((q) {
       q.moveTo(23, 74);
@@ -380,7 +423,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
   },
 
   // ------------------------------------------------------------------ afuera
-  'brote': (p) {
+  'sprout': (p) {
     p.poly(6, [50, 94, 50, 42]);
     p.fill((q) {
       q.moveTo(50, 58);
@@ -395,7 +438,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
       q.close();
     });
   },
-  'rueda': (p) {
+  'wheel': (p) {
     p.ring(50, 50, 36, 6);
     for (var i = 0; i < 6; i++) {
       final a = i * math.pi / 3;
@@ -408,7 +451,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
     }
     p.dot(50, 50, 9);
   },
-  'ola': (p) {
+  'wave': (p) {
     for (var i = 0; i < 3; i++) {
       final y = 30.0 + i * 21;
       p.line(7, (q) {
@@ -418,26 +461,42 @@ final Map<String, void Function(_Pen)> _glyphs = {
       });
     }
   },
-  'huella': (p) {
+  'footprint': (p) {
     p.oval(28, 50, 72, 89);
     p.oval(12, 34, 31, 59);
     p.oval(32, 15, 48, 42);
     p.oval(52, 15, 68, 42);
     p.oval(69, 34, 88, 59);
   },
-  'olla': (p) {
-    p.rect(15, 27, 85, 38, round: 4);
-    p.dot(50, 21, 7);
-    p.shape([24, 38, 76, 38, 70, 89, 30, 89]);
-    p.rect(5, 44, 18, 59, round: 4);
-    p.rect(82, 44, 95, 59, round: 4);
+  'pot': (p) {
+    // Una olla de cocina: ancha y baja, con el fondo redondeado, la tapa en
+    // cúpula y las dos asas a los lados. Alta y recta parecía un tacho.
+    p.fill((q) {
+      q.moveTo(17, 40);
+      q.cubicTo(22, 25, 78, 25, 83, 40);
+      q.close();
+    });
+    p.rect(43, 18, 57, 27, round: 4);
+    p.rect(9, 40, 91, 48, round: 4);
+    p.fill((q) {
+      q.moveTo(15, 48);
+      q.lineTo(85, 48);
+      q.lineTo(83, 70);
+      q.cubicTo(81, 83, 72, 88, 60, 88);
+      q.lineTo(40, 88);
+      q.cubicTo(28, 88, 19, 83, 17, 70);
+      q.close();
+    });
+    p.rect(1, 52, 15, 60, round: 4);
+    p.rect(85, 52, 99, 60, round: 4);
   },
-  'diana': (p) {
+
+  'target': (p) {
     p.ring(50, 50, 38, 7);
     p.ring(50, 50, 23, 6);
     p.dot(50, 50, 10);
   },
-  'sol': (p) {
+  'sun': (p) {
     p.dot(50, 50, 21);
     for (var i = 0; i < 8; i++) {
       final a = i * math.pi / 4;
@@ -449,7 +508,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
       ]);
     }
   },
-  'estrella': (p) {
+  'star': (p) {
     final pts = <double>[];
     for (var i = 0; i < 10; i++) {
       final a = -math.pi / 2 + i * math.pi / 5;
@@ -460,7 +519,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
     }
     p.shape(pts);
   },
-  'corazon': (p) {
+  'heart': (p) {
     p.fill((q) {
       q.moveTo(50, 91);
       q.cubicTo(10, 62, 6, 33, 24, 21);
@@ -470,16 +529,16 @@ final Map<String, void Function(_Pen)> _glyphs = {
       q.close();
     });
   },
-  'montana': (p) {
+  'mountain': (p) {
     p.shape([4, 87, 34, 24, 51, 53, 63, 35, 96, 87]);
   },
-  'arbol': (p) {
+  'tree': (p) {
     p.rect(45, 52, 55, 93);
     p.dot(50, 35, 25);
     p.dot(28, 49, 16);
     p.dot(72, 49, 16);
   },
-  'espiga': (p) {
+  'wheat': (p) {
     p.poly(5, [50, 94, 50, 24]);
     p.oval(41, 8, 59, 34);
     for (var i = 0; i < 3; i++) {
@@ -490,7 +549,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
   },
 
   // ------------------------------------------------------------- de la villa
-  'copa': (p) {
+  'goblet': (p) {
     p.fill((q) {
       q.moveTo(25, 16);
       q.lineTo(75, 16);
@@ -501,100 +560,111 @@ final Map<String, void Function(_Pen)> _glyphs = {
     p.poly(7, [50, 56, 50, 80]);
     p.rect(28, 80, 72, 91, round: 4);
   },
-  'bolsa': (p) {
-    p.line(5, (q) {
-      q.moveTo(31, 30);
-      q.cubicTo(36, 13, 64, 13, 69, 30);
-    });
+  'purse': (p) {
+    // El saco atado y una pila de monedas al lado: el saco solo era un saco
+    // cualquiera.
+    p.shape([18, 8, 58, 8, 49, 25, 27, 25]);
+    p.rect(23, 24, 53, 32, round: 3);
     p.fill((q) {
-      q.moveTo(39, 31);
-      q.lineTo(61, 31);
-      q.cubicTo(79, 38, 96, 58, 93, 76);
-      q.cubicTo(90, 91, 73, 98, 50, 98);
-      q.cubicTo(27, 98, 10, 91, 7, 76);
-      q.cubicTo(4, 58, 21, 38, 39, 31);
+      q.moveTo(28, 32);
+      q.lineTo(48, 32);
+      q.cubicTo(64, 40, 72, 58, 70, 74);
+      q.cubicTo(68, 90, 56, 97, 38, 97);
+      q.cubicTo(18, 97, 4, 90, 2, 74);
+      q.cubicTo(0, 58, 10, 40, 28, 32);
       q.close();
     });
-    // The knot, one lobe either side of the pinch.
-    p.dot(32, 33, 9);
-    p.dot(68, 33, 9);
+    for (var i = 0; i < 3; i++) {
+      p.rect(76, 87 - i * 11.0, 99, 96 - i * 11.0, round: 4.5);
+    }
   },
-  'llave': (p) {
+
+  'key': (p) {
     p.ring(28, 50, 17, 8);
     p.poly(8, [45, 50, 88, 50]);
     p.poly(7, [80, 50, 80, 69]);
     p.poly(7, [67, 50, 67, 64]);
   },
-  'yunque': (p) {
-    p.shape([16, 30, 62, 30, 90, 43, 62, 51, 16, 51]);
-    p.shape([34, 51, 62, 51, 58, 66, 38, 66]);
-    p.shape([24, 66, 72, 66, 79, 87, 17, 87]);
+  'anvil': (p) {
+    // De borde a borde de la caja: chico se quedaba en un rincón al lado de
+    // los demás.
+    p.shape([4, 22, 68, 22, 98, 32, 68, 48, 14, 48, 4, 34]);
+    p.shape([30, 48, 64, 48, 58, 68, 36, 68]);
+    p.shape([18, 68, 76, 68, 86, 94, 8, 94]);
   },
-  'espada': (p) {
+
+  'sword': (p) {
     p.shape([50, 2, 61, 18, 61, 54, 39, 54, 39, 18]);
     p.rect(26, 54, 74, 65, round: 3);
     p.rect(43, 65, 57, 84);
     p.dot(50, 89, 8);
   },
-  'escudo': (p) {
+  'shield': (p) {
+    // El borde aparte del campo, y en el campo una cruz: liso era una placa.
+    Path escudo(Path q, double d) => q
+      ..moveTo(10 + d, 8 + d)
+      ..lineTo(90 - d, 8 + d)
+      ..lineTo(90 - d, 46)
+      ..cubicTo(90 - d, 74 - d * 0.4, 70, 90 - d, 50, 98 - d * 1.3)
+      ..cubicTo(30, 90 - d, 10 + d, 74 - d * 0.4, 10 + d, 46)
+      ..close();
+    p.fill((q) => escudo(q, 0), cut: (q) => escudo(q, 6));
     p.fill(
-      (q) {
-        q.moveTo(13, 13);
-        q.lineTo(87, 13);
-        q.lineTo(87, 47);
-        q.cubicTo(87, 74, 68, 88, 50, 95);
-        q.cubicTo(32, 88, 13, 74, 13, 47);
-        q.close();
-      },
+      (q) => escudo(q, 11),
       cut: (q) {
-        q.addRect(const Rect.fromLTRB(44, 21, 56, 79));
-        q.addRect(const Rect.fromLTRB(21, 38, 79, 50));
+        q.addRect(const Rect.fromLTRB(46, 19, 54, 84));
+        q.addRect(const Rect.fromLTRB(21, 38, 79, 46));
       },
     );
   },
-  'reloj': (p) {
+
+  'clock': (p) {
     p.shape([24, 14, 76, 14, 54, 50, 76, 86, 24, 86, 46, 50]);
     p.rect(15, 5, 85, 14, round: 3);
     p.rect(15, 86, 85, 95, round: 3);
   },
-  'farol': (p) {
-    p.line(4, (q) {
-      q.addArc(
-        Rect.fromCircle(center: const Offset(50, 18), radius: 9),
-        math.pi,
-        math.pi,
-      );
+  'lantern': (p) {
+    // El armazón hueco con la llama adentro: lleno era una botella.
+    p.ring(50, 9, 6, 4);
+    p.shape([24, 30, 50, 14, 76, 30]);
+    p.line(6, (q) => q.addRect(const Rect.fromLTRB(31, 33, 69, 79)));
+    p.fill((q) {
+      q.moveTo(50, 40);
+      q.cubicTo(62, 53, 62, 63, 56, 69);
+      q.cubicTo(52, 73, 48, 73, 44, 69);
+      q.cubicTo(38, 63, 38, 53, 50, 40);
+      q.close();
     });
-    p.shape([32, 18, 68, 18, 77, 30, 23, 30]);
+    p.rect(22, 82, 78, 93, round: 3);
+  },
+
+  'tower': (p) {
+    // Tan alta como la caja, con almenas, dos ventanas y la puerta en arco.
+    p.shape([
+      12, 30, 12, 6, 25, 6, 25, 15, 34, 15, 34, 6, 46, 6, 46, 15, //
+      54, 15, 54, 6, 66, 6, 66, 15, 75, 15, 75, 6, 88, 6, 88, 30,
+    ]);
     p.fill(
-      (q) =>
-          q.addRRect(RRect.fromLTRBR(28, 30, 72, 78, const Radius.circular(5))),
+      (q) => q.addRect(const Rect.fromLTRB(18, 30, 82, 97)),
       cut: (q) {
-        q.moveTo(50, 39);
-        q.cubicTo(63, 52, 63, 63, 56, 69);
-        q.cubicTo(52, 73, 48, 73, 44, 69);
-        q.cubicTo(37, 63, 37, 52, 50, 39);
-        q.close();
+        q.addRRect(RRect.fromLTRBR(28, 40, 42, 58, const Radius.circular(7)));
+        q.addRRect(RRect.fromLTRBR(58, 40, 72, 58, const Radius.circular(7)));
+        q.addRRect(
+          RRect.fromLTRBAndCorners(
+            39,
+            70,
+            61,
+            97,
+            topLeft: const Radius.circular(11),
+            topRight: const Radius.circular(11),
+          ),
+        );
       },
     );
-    p.rect(21, 78, 79, 89, round: 3);
   },
-  'torre': (p) {
-    p.shape([
-      21, 34, 21, 19, 31, 19, 31, 27, 37, 27, 37, 19, 47, 19, 47, 27, //
-      53, 27, 53, 19, 63, 19, 63, 27, 69, 27, 69, 19, 79, 19, 79, 34,
-    ]);
-    p.shape(
-      [27, 34, 73, 34, 73, 93, 27, 93],
-      holes: [
-        [36, 44, 45, 44, 45, 55, 36, 55],
-        [55, 44, 64, 44, 64, 55, 55, 55],
-        [42, 68, 58, 68, 58, 90, 42, 90],
-      ],
-    );
-  },
+
   // ------------------------------------------------------------- la mesa
-  'taza': (p) {
+  'cup': (p) {
     p.line(
       6,
       (q) => q.addArc(
@@ -614,7 +684,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
       q.cubicTo(63, 20, 51, 14, 58, 4);
     });
   },
-  'jarra': (p) {
+  'mug': (p) {
     // Tachada como la pipa, y con el mismo aro: lo que se deja también es un
     // hábito. Al principio la raya iba sobre la jarra a pelo y se la comía —
     // el aro es lo que dice «esto no» sin borrar el dibujo de debajo.
@@ -631,28 +701,21 @@ final Map<String, void Function(_Pen)> _glyphs = {
     p.ring(50, 50, 42, 7);
     p.poly(7, [21, 79, 79, 21]);
   },
-  'pan': (p) {
-    p.fill(
-      (q) {
-        q.moveTo(9, 74);
-        q.cubicTo(9, 38, 26, 22, 50, 22);
-        q.cubicTo(74, 22, 91, 38, 91, 74);
-        q.close();
-      },
-      cut: (q) {
-        for (var i = 0; i < 3; i++) {
-          final x = 22.0 + i * 20;
-          q.moveTo(x, 58);
-          q.lineTo(x + 13, 36);
-          q.lineTo(x + 20, 36);
-          q.lineTo(x + 7, 58);
-          q.close();
-        }
-      },
-    );
-    p.rect(6, 74, 94, 85, round: 4);
+  'bread': (p) {
+    // Una rodaja de pan de molde, con la copa más ancha que el cuerpo: el pan
+    // largo se leía como una pastilla.
+    p.fill((q) {
+      q.moveTo(20, 92);
+      q.lineTo(20, 46);
+      q.cubicTo(4, 42, 4, 8, 30, 8);
+      q.lineTo(70, 8);
+      q.cubicTo(96, 8, 96, 42, 80, 46);
+      q.lineTo(80, 92);
+      q.close();
+    });
   },
-  'plato': (p) {
+
+  'plate': (p) {
     p.ring(41, 57, 30, 7);
     p.dot(41, 57, 8);
     p.oval(74, 10, 96, 40);
@@ -660,7 +723,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
   },
 
   // ---------------------------------------------------------- los animales
-  'pez': (p) {
+  'fish': (p) {
     p.fill(
       (q) {
         q.moveTo(22, 50);
@@ -669,11 +732,11 @@ final Map<String, void Function(_Pen)> _glyphs = {
         q.close();
       },
       cut: (q) =>
-          q.addOval(Rect.fromCircle(center: const Offset(74, 42), radius: 5)),
+          q.addOval(Rect.fromCircle(center: const Offset(72, 43), radius: 7)),
     );
     p.shape([26, 50, 6, 26, 6, 74]);
   },
-  'ave': (p) {
+  'bird': (p) {
     p.fill(
       (q) {
         q.moveTo(31, 29);
@@ -684,7 +747,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
         q.close();
       },
       cut: (q) =>
-          q.addOval(Rect.fromCircle(center: const Offset(43, 33), radius: 4)),
+          q.addOval(Rect.fromCircle(center: const Offset(44, 34), radius: 6)),
     );
     p.shape([30, 32, 7, 39, 30, 47]);
     p.line(5, (q) {
@@ -692,7 +755,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
       q.cubicTo(65, 59, 73, 68, 75, 80);
     });
   },
-  'gato': (p) {
+  'cat': (p) {
     p.fill(
       (q) {
         q.moveTo(19, 45);
@@ -706,8 +769,8 @@ final Map<String, void Function(_Pen)> _glyphs = {
         q.close();
       },
       cut: (q) {
-        q.addOval(Rect.fromCircle(center: const Offset(36, 52), radius: 6));
-        q.addOval(Rect.fromCircle(center: const Offset(64, 52), radius: 6));
+        q.addOval(Rect.fromCircle(center: const Offset(36, 52), radius: 7.5));
+        q.addOval(Rect.fromCircle(center: const Offset(64, 52), radius: 7.5));
         q.moveTo(43, 63);
         q.lineTo(57, 63);
         q.lineTo(50, 73);
@@ -715,7 +778,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
       },
     );
   },
-  'lobo': (p) {
+  'wolf': (p) {
     // Hocico largo y ojos rasgados: es lo que lo separa del gato, que es
     // redondo y con los ojos abiertos.
     p.fill(
@@ -749,21 +812,45 @@ final Map<String, void Function(_Pen)> _glyphs = {
       },
     );
   },
-  'herradura': (p) {
-    p.line(
-      16,
-      (q) => q.addArc(
-        Rect.fromCircle(center: const Offset(50, 48), radius: 31),
-        math.pi * 0.75,
-        math.pi * 1.5,
-      ),
+  'horseshoe': (p) {
+    // Una herradura de verdad: la banda ancha que da más de media vuelta y se
+    // cierra hacia abajo, con los clavos a lo largo y las puntas gruesas. Recta
+    // de abajo era un arco de puerta, y con dos bolitas, un imán.
+    const c = Offset(50, 50);
+    const fuera = 43.0, dentro = 25.0, medio = (fuera + dentro) / 2;
+    const desde = math.pi * 0.72, vuelta = math.pi * 1.56;
+    Offset en(double r, double a) =>
+        c + Offset(math.cos(a) * r, math.sin(a) * r);
+    p.fill(
+      (q) {
+        q.addArc(Rect.fromCircle(center: c, radius: fuera), desde, vuelta);
+        final fin = en(dentro, desde + vuelta);
+        q.lineTo(fin.dx, fin.dy);
+        q.arcTo(
+          Rect.fromCircle(center: c, radius: dentro),
+          desde + vuelta,
+          -vuelta,
+          false,
+        );
+        q.close();
+      },
+      cut: (q) {
+        for (final g in [165.0, 205.0, 245.0, 295.0, 335.0, 15.0]) {
+          q.addOval(
+            Rect.fromCircle(center: en(medio, g * math.pi / 180), radius: 4),
+          );
+        }
+      },
     );
-    p.dot(28, 70, 10);
-    p.dot(72, 70, 10);
+    // Los talones: las dos puntas, un poco más anchas.
+    for (final a in [desde, desde + vuelta]) {
+      final t = en(medio, a);
+      p.dot(t.dx, t.dy, 10.5);
+    }
   },
 
   // ------------------------------------------------------------- el cuerpo
-  'arco': (p) {
+  'bow': (p) {
     // En diagonal, como el emoji: el arco abajo a la izquierda y la flecha
     // saliendo hacia arriba a la derecha. De frente y con la flecha cruzada
     // no se sabía qué era el arco y qué la flecha.
@@ -781,39 +868,62 @@ final Map<String, void Function(_Pen)> _glyphs = {
     p.poly(4, [35, 65, 23, 69]);
     p.poly(4, [35, 65, 31, 81]);
   },
-  'puno': (p) {
+  'fist': (p) {
+    // Un puño en alto con su antebrazo, de una sola pieza: los nudillos y el
+    // pulgar son rayas finas, no piezas sueltas.
     p.fill(
-      (q) => q.addRRect(
-        RRect.fromLTRBR(23, 32, 82, 82, const Radius.circular(14)),
-      ),
+      (q) {
+        q.addRRect(RRect.fromLTRBR(22, 8, 80, 64, const Radius.circular(14)));
+        q.addRRect(RRect.fromLTRBR(32, 56, 70, 100, const Radius.circular(4)));
+      },
+      cut: (q) {
+        // Entre los dedos, de arriba hasta el pulgar.
+        for (final x in [36.5, 51.0, 65.5]) {
+          q.addRect(Rect.fromLTRB(x - 1.6, 8, x + 1.6, 38));
+        }
+        // El pulgar, cruzado delante: su borde de arriba y su punta.
+        q.addRRect(
+          RRect.fromLTRBR(22, 36.5, 62, 39.5, const Radius.circular(1.5)),
+        );
+        q.addRect(const Rect.fromLTRB(58.5, 36.5, 61.5, 52));
+        // Donde termina la mano y empieza la muñeca.
+        q.addRect(const Rect.fromLTRB(30, 63, 72, 66));
+      },
     );
-    for (var i = 0; i < 4; i++) {
-      p.dot(32 + i * 14, 34, 9);
-    }
+  },
+
+  'hands': (p) {
+    // Una mano abierta de frente, de una sola pieza: los dedos juntos,
+    // separados por rayas finas, y el pulgar abierto hacia un costado.
     p.fill(
-      (q) =>
-          q.addRRect(RRect.fromLTRBR(11, 46, 30, 70, const Radius.circular(9))),
+      (q) {
+        q.addRRect(RRect.fromLTRBR(30, 18, 44, 60, const Radius.circular(7)));
+        q.addRRect(RRect.fromLTRBR(44, 8, 58, 60, const Radius.circular(7)));
+        q.addRRect(RRect.fromLTRBR(58, 12, 72, 60, const Radius.circular(7)));
+        q.addRRect(RRect.fromLTRBR(72, 26, 84, 62, const Radius.circular(6)));
+        q.addRRect(RRect.fromLTRBR(30, 46, 84, 94, const Radius.circular(18)));
+        // El pulgar, inclinado hacia afuera desde la base de la palma.
+        final m = Matrix4.identity()
+          ..translateByDouble(36, 78, 0, 1)
+          ..rotateZ(-38 * math.pi / 180)
+          ..translateByDouble(-36, -78, 0, 1);
+        q.addPath(
+          Path()..addRRect(
+            RRect.fromLTRBR(29, 40, 43, 80, const Radius.circular(7)),
+          ),
+          Offset.zero,
+          matrix4: m.storage,
+        );
+      },
+      cut: (q) {
+        for (final x in [44.0, 58.0, 72.0]) {
+          q.addRect(Rect.fromLTRB(x - 1.5, 0, x + 1.5, 52));
+        }
+      },
     );
-    p.rect(31, 82, 74, 93, round: 4);
   },
-  'manos': (p) {
-    p.fill((q) {
-      q.moveTo(6, 44);
-      q.cubicTo(10, 74, 28, 90, 50, 90);
-      q.cubicTo(72, 90, 90, 74, 94, 44);
-      q.lineTo(79, 44);
-      q.cubicTo(75, 66, 64, 75, 50, 75);
-      q.cubicTo(36, 75, 25, 66, 21, 44);
-      q.close();
-    });
-    p.poly(9, [15, 44, 18, 25]);
-    p.poly(9, [28, 44, 33, 21]);
-    p.poly(9, [40, 44, 46, 24]);
-    p.poly(9, [85, 44, 82, 25]);
-    p.poly(9, [72, 44, 67, 21]);
-    p.poly(9, [60, 44, 54, 24]);
-  },
-  'ojo': (p) {
+
+  'eye': (p) {
     p.fill(
       (q) {
         q.moveTo(5, 50);
@@ -828,7 +938,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
   },
 
   // -------------------------------------------------------------- el oficio
-  'dialogo': (p) {
+  'speech': (p) {
     p.fill(
       (q) {
         q.addRRect(RRect.fromLTRBR(7, 15, 93, 67, const Radius.circular(13)));
@@ -846,19 +956,29 @@ final Map<String, void Function(_Pen)> _glyphs = {
       },
     );
   },
-  'pergamino': (p) {
+  'scroll': (p) {
+    // El papel con sus renglones y los dos rollos de las puntas, con el
+    // hueco del rollo a la vista.
     p.fill(
-      (q) => q.addRect(const Rect.fromLTRB(22, 22, 78, 78)),
+      (q) => q.addRect(const Rect.fromLTRB(22, 20, 78, 80)),
       cut: (q) {
-        for (var i = 0; i < 3; i++) {
-          q.addRect(Rect.fromLTRB(31, 32.0 + i * 13, 69, 37.0 + i * 13));
+        for (var i = 0; i < 4; i++) {
+          q.addRect(Rect.fromLTRB(31, 33.0 + i * 10, 69, 37.0 + i * 10));
         }
       },
     );
-    p.poly(10, [15, 22, 85, 22]);
-    p.poly(10, [15, 78, 85, 78]);
+    for (final y in [18.0, 82.0]) {
+      p.fill(
+        (q) => q.addRRect(
+          RRect.fromLTRBR(12, y - 8, 88, y + 8, const Radius.circular(8)),
+        ),
+        cut: (q) =>
+            q.addOval(Rect.fromCircle(center: Offset(80, y), radius: 3.5)),
+      );
+    }
   },
-  'abaco': (p) {
+
+  'abacus': (p) {
     p.rect(9, 12, 91, 21, round: 3);
     p.rect(9, 79, 91, 88, round: 3);
     p.rect(9, 12, 18, 88, round: 3);
@@ -880,7 +1000,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
       p.dot(b[0].toDouble(), b[1].toDouble(), 7);
     }
   },
-  'engranaje': (p) {
+  'gear': (p) {
     // Los dientes van de uno en uno, cada cual su propia figura: dos figuras
     // superpuestas se pintan dos veces del mismo color, que no se nota, y en
     // cambio una sola figura que se cruza a sí misma deja agujeros.
@@ -901,17 +1021,22 @@ final Map<String, void Function(_Pen)> _glyphs = {
           q.addOval(Rect.fromCircle(center: const Offset(50, 50), radius: 14)),
     );
   },
-  'martillo': (p) {
-    p.shape([46, 11, 88, 11, 88, 39, 46, 39]);
-    // La uña, que es lo que lo separa de un mazo: dos puntas y el hueco de
-    // sacar el clavo entre ellas.
-    p.shape([
-      46, 11, 46, 39, 27, 39, 12, 51, 3, 41, //
-      17, 30, 21, 21, 10, 11,
-    ]);
-    p.rect(58, 39, 75, 95, round: 6);
+  'hammer': (p) {
+    // La cabeza de bloque con el mango al medio, la boca de golpear a un lado
+    // y la uña curva al otro. Con el mango corrido parecía un hacha.
+    p.rect(36, 12, 72, 31, round: 3);
+    p.rect(66, 6, 80, 37, round: 3);
+    p.fill((q) {
+      q.moveTo(38, 13);
+      q.cubicTo(28, 12, 21, 18, 16, 33);
+      q.lineTo(24, 33);
+      q.cubicTo(27, 27, 31, 24, 38, 26);
+      q.close();
+    });
+    p.rect(48, 29, 61, 96, round: 6);
   },
-  'hacha': (p) {
+
+  'axe': (p) {
     // El astil atraviesa la cabeza y sigue mucho más abajo, y la cabeza es
     // una cuña de cantos rectos.
     p.rect(40, 6, 54, 96, round: 6);
@@ -923,24 +1048,42 @@ final Map<String, void Function(_Pen)> _glyphs = {
       q.close();
     });
   },
-  'brujula': (p) {
-    p.ring(50, 50, 42, 7);
-    p.shape([
-      50, 16, 62, 38, 84, 50, 62, 62, //
-      50, 84, 38, 62, 16, 50, 38, 38,
-    ]);
-  },
-  'hoz': (p) {
-    p.fill((q) {
-      q.moveTo(94, 6);
-      q.cubicTo(94, 58, 60, 86, 14, 86);
-      q.lineTo(14, 66);
-      q.cubicTo(50, 66, 74, 44, 74, 6);
+  'compass': (p) {
+    // La caja redonda con su argolla, las cuatro marcas y la aguja: media
+    // llena, la que apunta al norte, y media hueca.
+    p.ring(50, 55, 38, 6);
+    p.ring(50, 9, 6, 4);
+    p.rect(46, 12, 54, 19);
+    p.rect(48, 24, 52, 32);
+    p.rect(48, 78, 52, 86);
+    p.rect(73, 53, 81, 57);
+    p.rect(19, 53, 27, 57);
+    p.shape([72, 33, 55, 60, 45, 50]);
+    p.line(3, (q) {
+      q.moveTo(28, 77);
+      q.lineTo(45, 50);
+      q.lineTo(55, 60);
       q.close();
     });
-    p.rect(4, 62, 31, 97, round: 8);
   },
-  'balanza': (p) {
+
+  'sickle': (p) {
+    // La hoja en media luna que termina en punta, y el mango aparte, con su
+    // virola: unida al mango de un solo trazo se leía como un signo de
+    // pregunta.
+    p.fill(
+      (q) =>
+          q.addOval(Rect.fromCircle(center: const Offset(56, 40), radius: 38)),
+      cut: (q) {
+        q.addOval(Rect.fromCircle(center: const Offset(44, 52), radius: 31));
+      },
+    );
+    // La virola y el mango salen de la punta de abajo; la otra es el filo.
+    p.poly(6, [58, 88, 72, 74]);
+    p.poly(12, [72, 88, 88, 100]);
+  },
+
+  'scales': (p) {
     p.poly(7, [50, 16, 50, 84]);
     p.poly(7, [17, 30, 83, 30]);
     p.dot(50, 15, 8);
@@ -952,7 +1095,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
   },
 
   // -------------------------------------------------------------- y la casa
-  'vela': (p) {
+  'candle': (p) {
     p.fill((q) {
       q.moveTo(50, 5);
       q.cubicTo(62, 19, 66, 27, 66, 34);
@@ -965,7 +1108,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
     p.rect(35, 57, 65, 86, round: 3);
     p.rect(23, 86, 77, 95, round: 3);
   },
-  'casa': (p) {
+  'house': (p) {
     p.shape([50, 7, 96, 45, 4, 45]);
     p.rect(70, 15, 80, 32);
     p.shape(
@@ -977,24 +1120,29 @@ final Map<String, void Function(_Pen)> _glyphs = {
       ],
     );
   },
-  'puerta': (p) {
+  'door': (p) {
     // Sin la junta central ni el travesaño: las dos cosas juntas hacían una
-    // cruz en medio de la puerta y era lo primero que se veía.
+    // cruz en medio de la puerta y era lo primero que se veía. Las tablas,
+    // el pomo y el escalón la separan de una lápida.
     p.fill(
       (q) {
-        q.moveTo(15, 96);
-        q.lineTo(15, 42);
-        q.cubicTo(15, 12, 85, 12, 85, 42);
-        q.lineTo(85, 96);
+        q.moveTo(17, 88);
+        q.lineTo(17, 40);
+        q.cubicTo(17, 10, 83, 10, 83, 40);
+        q.lineTo(83, 88);
         q.close();
       },
       cut: (q) {
-        q.addRRect(RRect.fromLTRBR(39, 27, 61, 45, const Radius.circular(4)));
-        q.addOval(Rect.fromCircle(center: const Offset(68, 70), radius: 6));
+        q.addRRect(RRect.fromLTRBR(39, 25, 61, 41, const Radius.circular(4)));
+        q.addRect(const Rect.fromLTRB(36, 48, 39.5, 88));
+        q.addRect(const Rect.fromLTRB(60.5, 48, 64, 88));
+        q.addOval(Rect.fromCircle(center: const Offset(72, 66), radius: 4.5));
       },
     );
+    p.rect(8, 90, 92, 98, round: 2);
   },
-  'puente': (p) {
+
+  'bridge': (p) {
     p.rect(5, 36, 95, 49, round: 3);
     p.fill(
       (q) => q.addRect(const Rect.fromLTRB(14, 49, 86, 88)),
@@ -1006,7 +1154,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
     p.poly(5, [89, 36, 89, 21]);
     p.poly(5, [11, 22, 89, 22]);
   },
-  'barco': (p) {
+  'boat': (p) {
     p.shape([48, 5, 48, 60, 12, 60]);
     p.shape([56, 20, 56, 60, 89, 60]);
     p.poly(5, [50, 6, 50, 64]);
@@ -1018,14 +1166,14 @@ final Map<String, void Function(_Pen)> _glyphs = {
       q.close();
     });
   },
-  'escalera': (p) {
+  'ladder': (p) {
     p.rect(19, 5, 30, 95, round: 4);
     p.rect(70, 5, 81, 95, round: 4);
     for (var i = 0; i < 5; i++) {
       p.rect(25, 17.0 + i * 17, 75, 25.0 + i * 17, round: 2);
     }
   },
-  'bota': (p) {
+  'boot': (p) {
     p.fill((q) {
       q.moveTo(24, 7);
       q.lineTo(56, 7);
@@ -1037,13 +1185,13 @@ final Map<String, void Function(_Pen)> _glyphs = {
     });
     p.rect(17, 83, 96, 94, round: 3);
   },
-  'cama': (p) {
+  'bed': (p) {
     p.rect(5, 25, 17, 89, round: 4);
     p.rect(83, 49, 95, 89, round: 4);
     p.rect(5, 55, 95, 72, round: 4);
     p.rect(22, 42, 48, 57, round: 5);
   },
-  'balde': (p) {
+  'bucket': (p) {
     p.line(
       6,
       (q) => q.addArc(
@@ -1055,30 +1203,58 @@ final Map<String, void Function(_Pen)> _glyphs = {
     p.rect(13, 30, 87, 43, round: 3);
     p.shape([18, 43, 82, 43, 70, 93, 30, 93]);
   },
-  'espejo': (p) {
-    p.ring(50, 34, 27, 8);
-    p.line(6, (q) {
-      q.moveTo(39, 23);
-      q.cubicTo(31, 29, 29, 39, 33, 47);
+  'mirror': (p) {
+    // Un espejo de mano: el marco redondo, el cristal separado del marco por
+    // una línea fina y con dos brillos, y el mango largo.
+    p.ring(50, 36, 31, 6);
+    p.fill(
+      (q) =>
+          q.addOval(Rect.fromCircle(center: const Offset(50, 36), radius: 24)),
+      cut: (q) {
+        // Dos brillos finos arriba a la izquierda: gruesos y en el medio
+        // eran una señal de prohibido.
+        for (final (a, b, l) in [(-9.0, 4.0, 15.0), (-1.0, 3.0, 9.0)]) {
+          q.moveTo(33 + a, 36 + a);
+          q.lineTo(33 + a + l, 36 + a - l);
+          q.lineTo(33 + a + l + b, 36 + a - l + b);
+          q.lineTo(33 + a + b, 36 + a + b);
+          q.close();
+        }
+      },
+    );
+    p.rect(43, 66, 57, 74, round: 2);
+    p.rect(45, 74, 55, 94, round: 4);
+  },
+
+  'comb': (p) {
+    // En diagonal, el lomo redondeado arriba y todos los dientes iguales:
+    // derecho y con muchos finos se leía como un código de barras.
+    p.turned(-25, (p) {
+      p.fill((q) {
+        q.moveTo(6, 46);
+        q.lineTo(6, 38);
+        q.cubicTo(6, 22, 94, 22, 94, 38);
+        q.lineTo(94, 46);
+        q.close();
+      });
+      for (var i = 0; i < 8; i++) {
+        p.rect(10 + i * 10.5, 42, 16 + i * 10.5, 76, round: 3);
+      }
     });
-    p.rect(43, 60, 57, 92, round: 5);
-    p.rect(35, 86, 65, 97, round: 4);
   },
-  'peine': (p) {
-    p.rect(9, 18, 91, 38, round: 4);
-    for (var i = 0; i < 9; i++) {
-      p.rect(12.0 + i * 9, 38, 18.0 + i * 9, 84, round: 2);
-    }
-  },
-  'nube': (p) {
+
+  'cloud': (p) {
+    // Tres lomos bien marcados sobre una base plana: lo que se dibuja cuando
+    // se dibuja una nube.
     p.fill((q) {
-      q.addOval(Rect.fromCircle(center: const Offset(33, 46), radius: 20));
-      q.addOval(Rect.fromCircle(center: const Offset(57, 38), radius: 26));
-      q.addOval(Rect.fromCircle(center: const Offset(78, 52), radius: 17));
-      q.addRRect(RRect.fromLTRBR(13, 50, 95, 74, const Radius.circular(12)));
+      q.addOval(Rect.fromCircle(center: const Offset(25, 58), radius: 18));
+      q.addOval(Rect.fromCircle(center: const Offset(51, 41), radius: 26));
+      q.addOval(Rect.fromCircle(center: const Offset(77, 56), radius: 19));
+      q.addRRect(RRect.fromLTRBR(7, 56, 95, 76, const Radius.circular(10)));
     });
   },
-  'copo': (p) {
+
+  'snowflake': (p) {
     for (var i = 0; i < 3; i++) {
       final a = i * math.pi / 3;
       final ca = math.cos(a), sa = math.sin(a);
@@ -1095,7 +1271,7 @@ final Map<String, void Function(_Pen)> _glyphs = {
       }
     }
   },
-  'dado': (p) {
+  'die': (p) {
     p.fill(
       (q) => q.addRRect(
         RRect.fromLTRBR(11, 11, 89, 89, const Radius.circular(15)),

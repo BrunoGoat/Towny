@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
 import '../data/tunes.dart';
 import '../model/appearance.dart';
+import 'loop_track.dart';
 
 /// One noise, with a name a person would recognise it by.
 class SoundBite {
@@ -69,7 +72,7 @@ class Sensory {
   Tune _tune = tunes.first;
   Tune get tune => _tune;
 
-  final List<AudioPlayer> _mus = [];
+  final List<LoopTrack> _mus = [];
   final List<double> _musAt = [0, 0, 0];
 
   /// Lo último que se le dijo de verdad a cada reproductor. El volumen que
@@ -83,17 +86,10 @@ class Sensory {
   /// La entrada. Nada debería empezar a sonar de golpe al abrir la app.
   double _musIn = 0;
 
-  /// La última hora que nos pasaron, para poder saltar a la mezcla correcta al
-  /// cambiar de pieza sin esperar a que llegue el fotograma siguiente.
-  double _lastHour = 12;
-
   /// Lo que hay que pedirle al reproductor. La cuenta que traduce la posición
   /// del deslizador a esto vive con las preferencias, que es donde está
   /// escrito qué significa la posición.
   double get _musLevel => _wants.musicGain;
-
-  /// What each layer is playing at right now, for showing it.
-  List<double> get heard => List.unmodifiable(_musAt);
 
   /// Cuál suena hoy: una al azar, cada vez que se abre la app.
   Tune _pick() => tunes[DateTime.now().microsecondsSinceEpoch % tunes.length];
@@ -101,8 +97,7 @@ class Sensory {
   Future<void> _loadTune(Tune want) async {
     for (final p in _mus) {
       try {
-        await p.stop();
-        await p.dispose();
+        p.dispose();
       } catch (_) {}
     }
     _mus.clear();
@@ -114,43 +109,21 @@ class Sensory {
     // One at a time, each on its own: a layer that will not start is one
     // layer missing, not three. It used to be a single try around the loop,
     // so the first failure took the whole piece with it and said nothing.
+    //
+    // Y se carga sin esperar a que suene. En la web el navegador no deja
+    // sonar nada hasta que la persona toca la página, y esperar aquí a que
+    // arrancase era quedarse esperando para siempre en la primera capa: las
+    // otras dos no llegaban a cargarse y la música no sonaba nunca. Se le pide
+    // que arranque y se sigue; lo que no pudo arrancar arranca al primer
+    // toque ([_unlock]).
     for (final name in want.files) {
+      final p = LoopTrack();
+      _mus.add(p);
       try {
-        final p = AudioPlayer();
-        await p.setReleaseMode(ReleaseMode.loop);
-        await p.setVolume(0);
-        await p.play(AssetSource('sfx/$name'));
-        _mus.add(p);
-      } catch (_) {
-        _mus.add(AudioPlayer());
-      }
-    }
-    _musReady = _mus.isNotEmpty;
-  }
-
-  /// Pone otra pieza, ya. Para el disquito de los ajustes.
-  ///
-  /// Sin la entrada lenta y sin esperar al fotograma siguiente: alguien que
-  /// acaba de pedir oír un disco quiere oírlo. Y la que se elige aquí es la
-  /// que sigue sonando al cerrar la pantalla — probar una y que al volver
-  /// suene otra sería una broma pesada.
-  Future<void> playTune(Tune want) async {
-    await _loadTune(want);
-    _musIn = 1.0;
-    _jump();
-  }
-
-  /// El volumen que le toca a cada capa ahora mismo, sin transición.
-  void _jump() {
-    final day = dayMix(_tune, _lastHour);
-    final level = _musLevel * (_musIn <= 0 ? 1 : _musIn);
-    for (var i = 0; i < _mus.length && i < 3; i++) {
-      _musAt[i] = day[i] * level;
-      _musSent[i] = _musAt[i];
-      try {
-        _mus[i].setVolume(_musAt[i].clamp(0.0, 1.0));
+        await p.load(name);
       } catch (_) {}
     }
+    _musReady = _mus.isNotEmpty;
   }
 
   /// Interpola entre las cuatro horas de la pieza dando la vuelta al reloj, con
@@ -177,8 +150,7 @@ class Sensory {
 
   /// La mezcla de este instante. `hour` es la misma hora con la que se pinta
   /// el cielo, así que la música y la luz cambian juntas.
-  Future<void> music(double hour, double dt, double integrity) async {
-    _lastHour = hour;
+  Future<void> music(double hour, double dt) async {
     if (!_musReady) return;
     if (_asleep || !_wants.hearsMusic) return;
     // Mientras suena la crónica las de fondo no se mueven: si el volumen
@@ -187,18 +159,18 @@ class Sensory {
     if (_reelOn) return;
     _musIn = (_musIn + dt / 6.0).clamp(0.0, 1.0);
     final day = dayMix(_tune, hour);
-    // Un pueblo dejado pierde parte de su música, pero no toda: el silencio
-    // absoluto se lee como una app rota, no como un pueblo abandonado.
-    final level =
-        _musLevel * _musIn * (0.72 + 0.28 * integrity.clamp(0.0, 1.0));
+    final level = _musLevel * _musIn;
     final want = [for (var i = 0; i < 3; i++) day[i] * level];
     for (var i = 0; i < _mus.length && i < 3; i++) {
       // El estado se mueve siempre, con o sin llamada.
       _musAt[i] = approach(_musAt[i], want[i], dt);
-      if (!worthSending(_musAt[i], _musSent[i], want[i])) continue;
-      _musSent[i] = _musAt[i];
+      // Lo que se manda es lo de la hora por lo que deja sonar la pantalla
+      // de un personaje, si hay una abierta.
+      final sale = _musAt[i] * _duck;
+      if (!worthSending(sale, _musSent[i], want[i] * _duck)) continue;
+      _musSent[i] = sale;
       try {
-        await _mus[i].setVolume(_musAt[i]);
+        _mus[i].setVolume(sale);
       } catch (_) {}
     }
   }
@@ -233,14 +205,28 @@ class Sensory {
   /// paused player costs nothing, and a phone in a pocket should be quiet.
   void settle() {
     final musicOff = _asleep || !_wants.hearsMusic || _reelOn;
+    // La de la pantalla abierta, si hay: suena mientras la app esté a la
+    // vista y la música encendida.
+    final escena = _escena;
+    if (escena != null) {
+      try {
+        if (_asleep || !_wants.hearsMusic) {
+          escena.pause();
+        } else {
+          escena.setVolume(_escenaVol.clamp(0.0, 1.0));
+          escena.play();
+        }
+      } catch (_) {}
+    }
     for (var i = 0; i < _mus.length; i++) {
       try {
         if (musicOff) {
           _mus[i].pause();
         } else {
-          _mus[i].setVolume(_musAt[i].clamp(0.0, 1.0));
-          _musSent[i] = _musAt[i];
-          _mus[i].resume();
+          final v = (_musAt[i] * _duck).clamp(0.0, 1.0);
+          _mus[i].setVolume(v);
+          _musSent[i] = v;
+          _mus[i].play();
         }
       } catch (_) {}
     }
@@ -300,8 +286,29 @@ class Sensory {
     }
   }
 
+  /// En la web, el primer toque abre el sonido.
+  ///
+  /// Los navegadores no dejan sonar nada hasta que la persona hace algo en la
+  /// página: lo que se pidió antes se queda en espera. Así que al primer toque
+  /// —sea donde sea— se vuelve a pedir que suene lo que tiene que sonar, ya
+  /// con permiso. Se escucha desde abajo de todo y no desde un botón porque
+  /// el primer toque puede caer en cualquier parte.
+  void _listenForFirstTouch() {
+    if (!kIsWeb) return;
+    void tocar(PointerEvent e) {
+      if (e is! PointerDownEvent) return;
+      GestureBinding.instance.pointerRouter.removeGlobalRoute(tocar);
+      _unlock();
+    }
+
+    GestureBinding.instance.pointerRouter.addGlobalRoute(tocar);
+  }
+
+  void _unlock() => settle();
+
   Future<void> init() async {
     if (_ready) return;
+    _listenForFirstTouch();
     // First, before a single player exists: a player is born holding a copy of
     // whatever the global context was at the time, so setting this afterwards
     // would leave everything already made still fighting over the speaker.
@@ -408,6 +415,14 @@ class Sensory {
     }
   }
 
+  /// Un sonido de la fiesta del valle completo, por su nombre de archivo sin
+  /// la extensión. Ver `lib/fx/fiesta.dart`. Van con los efectos: si los
+  /// efectos están callados, la fiesta también.
+  void fiesta(String file, {double level = 0.8}) {
+    if (!_wants.hears('fiesta')) return;
+    _fire('$file.wav', level * _effectsGain);
+  }
+
   void repair() {
     _say('repair');
     _haptic(HapticFeedback.lightImpact);
@@ -480,7 +495,6 @@ class Sensory {
 
   /// Si la cinemática está sonando ahora mismo.
   bool _reelOn = false;
-  bool get reeling => _reelOn;
   AudioPlayer? _reeler;
 
   /// La música de ver cómo se hizo el valle.
@@ -496,7 +510,7 @@ class Sensory {
   /// Y se pide permiso con la llave de la música, no con la de los efectos,
   /// porque es música. Quien la apagó va a ver la crónica en silencio, que es
   /// exactamente lo que pidió.
-  Future<void> reel() async {
+  Future<void> reel({bool short = false}) async {
     if (_asleep || !_wants.hearsMusic) return;
     _reelOn = true;
     settle();
@@ -504,15 +518,157 @@ class Sensory {
       final p = _reeler ??= AudioPlayer()..setReleaseMode(ReleaseMode.stop);
       await p.stop();
       await p.setVolume(_musLevel.clamp(0.0, 1.0));
-      await p.play(AssetSource('sfx/$reelTrack'));
+      await p.play(AssetSource('sfx/${short ? arrivalTrack : reelTrack}'));
     } catch (_) {
       // El sonido es un extra, nunca un requisito.
+    }
+  }
+
+  // ------------------------------------------------- la de cada personaje
+
+  /// La música de la pantalla que está abierta, si tiene una: el consejero
+  /// la suya, mística y tranquila, y el maestro de obras la suya, de
+  /// taberna. Mientras suena **la de fondo baja hasta callar**: son dos
+  /// piezas en dos tonos, y vuelve sola al cerrar.
+  ///
+  /// **Sin cortes.** Al abrir, la del pueblo baja y la del personaje sube a
+  /// la vez, en un segundo y pico; al cerrar, al revés. Antes una se
+  /// apagaba de golpe y la otra entraba entera.
+  LoopTrack? _escena;
+  String? _escenaDe;
+
+  /// Por dónde va el volumen de la del personaje, y si se está yendo.
+  double _escenaVol = 0;
+  bool _escenaSale = false;
+
+  /// Cuánto suena la de fondo, de cero a uno: baja mientras suena la de un
+  /// personaje. Ver [_paso].
+  double _duck = 1;
+  Timer? _fundido;
+
+  /// Lo que tarda cada fundido.
+  static const double _fundeEn = 1.3;
+
+  /// La del consejero y la del maestro de obras.
+  static const String sageTrack = 'mus_sabio.wav';
+  static const String builderTrack = 'mus_taberna.wav';
+
+  /// Cuántas pantallas abiertas piden cada música. Crear un hábito suena con
+  /// la del consejero, y dentro de esa pantalla está su presentación, que la
+  /// pide también: la presentación, al terminar, no puede llevársela mientras
+  /// se sigue creando el hábito.
+  final Map<String, int> _piden = {};
+
+  /// Que suene [file] en bucle mientras esté abierta su pantalla.
+  Future<void> sceneMusic(String file) async {
+    _piden[file] = (_piden[file] ?? 0) + 1;
+    if (_asleep || !_wants.hearsMusic) return;
+    if (_escenaDe == file && _escena != null) {
+      // Se estaba yendo y se vuelve a abrir: que vuelva a subir.
+      _escenaSale = false;
+      _fundir();
+      return;
+    }
+    _hushScene();
+    _escenaDe = file;
+    _escenaVol = 0;
+    _escenaSale = false;
+    try {
+      final p = _escena = LoopTrack();
+      await p.load(file);
+      p.setVolume(0);
+    } catch (_) {
+      // El sonido es un extra, nunca un requisito.
+    }
+    _fundir();
+  }
+
+  /// Que se vaya la de la pantalla que se cierra, si es [file], bajando, y
+  /// que vuelva subiendo la de fondo.
+  void hushSceneMusic(String file) {
+    final quedan = (_piden[file] ?? 1) - 1;
+    if (quedan > 0) {
+      _piden[file] = quedan;
+      return;
+    }
+    _piden.remove(file);
+    if (_escenaDe != file) return;
+    _escenaSale = true;
+    _fundir();
+  }
+
+  void _hushScene() {
+    try {
+      _escena?.dispose();
+    } catch (_) {}
+    _escena = null;
+    _escenaDe = null;
+    _escenaVol = 0;
+    _escenaSale = false;
+  }
+
+  void _fundir() {
+    // Sin la música del pueblo cargada —no hay audio, o es una prueba— no hay
+    // nada que fundir: se llega de una.
+    if (!_musReady) {
+      _paso(_fundeEn);
+      return;
+    }
+    _fundido ??= Timer.periodic(
+      const Duration(milliseconds: 40),
+      (_) => _paso(0.04),
+    );
+  }
+
+  /// Un paso de los dos fundidos: la de fondo hacia donde tiene que estar y
+  /// la del personaje también.
+  void _paso(double dt) {
+    final hay = _escena != null && !_escenaSale;
+    final duckQuiere = hay ? 0.0 : 1.0;
+    final paso = dt / _fundeEn;
+    _duck = duckQuiere > _duck
+        ? math.min(duckQuiere, _duck + paso)
+        : math.max(duckQuiere, _duck - paso);
+    final escenaQuiere = hay ? _musLevel : 0.0;
+    final pasoEscena = paso * math.max(_musLevel, 0.05);
+    _escenaVol = escenaQuiere > _escenaVol
+        ? math.min(escenaQuiere, _escenaVol + pasoEscena)
+        : math.max(escenaQuiere, _escenaVol - pasoEscena);
+    final suena = !_asleep && _wants.hearsMusic;
+    try {
+      final escena = _escena;
+      if (escena != null && suena) {
+        escena.setVolume(_escenaVol.clamp(0.0, 1.0));
+        escena.play();
+      }
+    } catch (_) {}
+    if (!_reelOn && suena) {
+      for (var i = 0; i < _mus.length && i < 3; i++) {
+        final v = (_musAt[i] * _duck).clamp(0.0, 1.0);
+        _musSent[i] = v;
+        try {
+          _mus[i].setVolume(v);
+          _mus[i].play();
+        } catch (_) {}
+      }
+    }
+    if (_escenaSale && _escenaVol <= 0) _hushScene();
+    if (_duck == duckQuiere &&
+        (_escena == null || _escenaVol == escenaQuiere)) {
+      _fundido?.cancel();
+      _fundido = null;
     }
   }
 
   /// El archivo. Aquí y no escrito a mano en la pantalla, para que el test que
   /// comprueba que existe y que dura lo que tiene que durar mire el mismo.
   static const String reelTrack = 'mus_cronica.wav';
+
+  /// Y el de la corta: los once segundos de lo que llegó del widget mientras
+  /// no estabas. Otra pieza y no la misma recortada — la crónica tarda veinte
+  /// segundos en llegar a alguna parte, y aquí a los veinte ya no hay nadie
+  /// mirando.
+  static const String arrivalTrack = 'mus_regreso.wav';
 
   /// Callar la crónica y devolverle el sitio a la música de fondo. Vale
   /// llamarlo siempre, sonara o no: salir a mitad tiene que dejar la app como
@@ -542,7 +698,10 @@ class Sensory {
   }
 
   void dispose() {
-    for (final p in [..._pool, ..._mus, ?_wisher, ?_starPlayer, ?_reeler]) {
+    for (final p in [..._pool, ?_wisher, ?_starPlayer, ?_reeler]) {
+      p.dispose();
+    }
+    for (final p in _mus) {
       p.dispose();
     }
     _wisher = null;

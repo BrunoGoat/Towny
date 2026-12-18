@@ -1,9 +1,11 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:la_muralla/engine/palette.dart';
-import 'package:la_muralla/engine/season.dart';
-import 'package:la_muralla/engine/tones.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:towny/engine/palette.dart';
+import 'package:towny/engine/season.dart';
+import 'package:towny/engine/tones.dart';
+import 'package:towny/model/appearance.dart';
 
 /// Un cuarto de vuelta al año, en días.
 const int _quarter = 91;
@@ -49,11 +51,58 @@ void main() {
       }
     });
 
-    test('cada estación tiene su pico en su sitio', () {
-      expect(_n(3, 21).spring, greaterThan(0.98));
-      expect(_n(9, 21).autumn, greaterThan(0.98));
-      expect(_n(3, 21).autumn, lessThan(0.02));
-      expect(_n(9, 21).spring, lessThan(0.02));
+    test('cada estación tiene su pico un mes después de su equinoccio', () {
+      // **El suelo va por detrás del sol.** El equinoccio de septiembre es el
+      // primer día del otoño, no el de más otoño: las hojas tardan cinco
+      // semanas en dorarse, igual que el mes más caluroso es julio y no junio.
+      //
+      // Estaba sin ese retraso y cada estación daba su máximo el día que
+      // empezaba, para ir apagándose durante los tres meses que duraba. Abajo
+      // se veía peor que arriba, porque el error cae en otros meses: en
+      // Montevideo nevaba en mayo y agosto salía sin un copo.
+      expect(_n(11, 1).autumn, greaterThan(0.98));
+      expect(_n(5, 1).spring, greaterThan(0.98));
+      expect(_n(11, 1).spring, lessThan(0.02));
+      expect(_n(5, 1).autumn, lessThan(0.02));
+      // Y en el equinoccio mismo va subiendo, que es lo que hace un otoño que
+      // empieza.
+      expect(_n(9, 21).autumn, inInclusiveRange(0.5, 0.95));
+    });
+
+    test('lo que se ve por la ventana en Montevideo', () {
+      // Las tres fechas que contó quien lo vio: agosto es lo más crudo del
+      // invierno, mayo es el oro del otoño y el 1 de octubre es primavera.
+      // Antes del retraso, agosto salía sin nieve con el prado verdeando,
+      // mayo salía nevado y el oro del otoño caía en marzo.
+      final agosto = _s(8, 10);
+      expect(agosto.snow, greaterThan(0.9), reason: 'agosto sin nieve');
+      expect(agosto.autumn, lessThan(0.05), reason: 'agosto dorado');
+
+      final mayo = _s(5, 1);
+      expect(mayo.autumn, greaterThan(0.9), reason: 'mayo sin oro');
+      expect(mayo.snow, 0, reason: 'nieve en mayo');
+
+      final octubre = _s(10, 1);
+      expect(octubre.snow, 0);
+      expect(octubre.autumn, 0);
+      expect(octubre.spring, greaterThan(0.85));
+    });
+
+    test('el nombre cambia el 21, como el almanaque', () {
+      // Nombraba el cuarto de año centrado en cada solsticio —invierno del 5
+      // de noviembre al 4 de febrero— así que iba media estación por delante
+      // del calendario: en agosto, en Montevideo, decía «primavera».
+      expect(_n(12, 21).name, 'Invierno');
+      expect(_n(3, 21).name, 'Primavera');
+      expect(_n(6, 21).name, 'Verano');
+      expect(_n(9, 21).name, 'Otoño');
+      expect(_s(6, 21).name, 'Invierno');
+      expect(_s(9, 21).name, 'Primavera');
+      expect(_s(12, 21).name, 'Verano');
+      expect(_s(3, 21).name, 'Otoño');
+      // Y en medio de cada una, lo mismo.
+      expect(_s(8, 10).name, 'Invierno');
+      expect(_s(10, 1).name, 'Primavera');
     });
 
     test('el nombre acompaña al número', () {
@@ -187,11 +236,40 @@ void main() {
     });
   });
 
+  group('el sol sale a la hora que sale', () {
+    // Lo que se vio: un 9 de octubre en Montevideo, con el sol saliendo a
+    // las siete menos cuarto, a las siete menos cinco la app seguía con la
+    // luna arriba. El disco estaba media hora por debajo de su propia hora
+    // de salida.
+    for (final (d, lado) in [
+      (DateTime(2026, 10, 9), Hemisphere.south),
+      (DateTime(2026, 6, 21), Hemisphere.south),
+      (DateTime(2026, 12, 21), Hemisphere.south),
+      (DateTime(2026, 3, 20), Hemisphere.north),
+      (DateTime(2026, 1, 15), Hemisphere.north),
+    ]) {
+      test('${d.day}/${d.month} en el ${lado.name}', () {
+        final s = Season.on(d, lado);
+        bool sol(double h) => Palette.forMoment(h, season: s).isDaylight;
+        const diez = 10 / 60;
+        expect(sol(s.sunrise - diez), isFalse, reason: 'sol antes de salir');
+        expect(sol(s.sunrise + diez), isTrue, reason: 'salió y no se ve');
+        expect(sol(s.sunset - diez), isTrue, reason: 'se fue antes de ponerse');
+        expect(sol(s.sunset + diez), isFalse, reason: 'sigue después');
+      });
+    }
+
+    test('el 9 de octubre en el sur, a las siete menos cinco ya es de día', () {
+      final s = Season.on(DateTime(2026, 10, 9), Hemisphere.south);
+      expect(Palette.forMoment(6 + 55 / 60, season: s).isDaylight, isTrue);
+    });
+  });
+
   group('la hora, llevada al horario del ciclo', () {
     // La paleta guarda en `hour` la hora ya remapeada, así que se puede leer
     // desde fuera sin abrir nada privado.
     double cycle(double clock, Season s) =>
-        Palette.forMoment(clock, 1.0, season: s).hour;
+        Palette.forMoment(clock, season: s).hour;
 
     test('sin estación no se mueve nada', () {
       // Lo que protege todo lo que ya estaba: las capturas, los tests de cielo
@@ -244,13 +322,13 @@ void main() {
 
   group('y se ve en el prado', () {
     Color prado(Season s, [double h = 13]) =>
-        meadowTone(Palette.forMoment(h, 1.0, season: s));
+        meadowTone(Palette.forMoment(h, season: s));
 
     test('sin estación, ni un bit de diferencia', () {
       // El seguro de todo lo anterior a las estaciones: con el año apagado,
       // el prado tiene que salir exactamente el de siempre, a cualquier hora.
       for (var h = 0.0; h < 24.0; h += 0.5) {
-        final antes = meadowTone(Palette.forMoment(h, 1.0));
+        final antes = meadowTone(Palette.forMoment(h));
         final ahora = prado(Season.none, h);
         expect(ahora, antes, reason: 'a las $h');
       }
@@ -260,11 +338,14 @@ void main() {
       // Cuatro estaciones que hay que mirar dos veces para notar no son
       // cuatro estaciones. El umbral está en lo que separa dos colores que
       // cualquiera diría que son distintos.
+      // En el **medio** de cada una, que es donde cada estación se parece a
+      // sí misma: el suelo va un mes por detrás del sol, así que el día del
+      // equinoccio el prado todavía es el de la estación que se va.
       final cuatro = {
-        'invierno': prado(_n(12, 21)),
-        'primavera': prado(_n(3, 21)),
-        'verano': prado(_n(6, 21)),
-        'otoño': prado(_n(9, 21)),
+        'invierno': prado(_n(2, 1)),
+        'primavera': prado(_n(5, 1)),
+        'verano': prado(_n(8, 1)),
+        'otoño': prado(_n(11, 1)),
       };
       final nombres = cuatro.keys.toList();
       for (var i = 0; i < nombres.length; i++) {
@@ -283,20 +364,20 @@ void main() {
     test('el otoño es más cálido que el verano y no es Marte', () {
       // Lo que salió mal al teñir por razón entre colores: el ocre subía el
       // rojo vez y media y el valle quedaba plantado en Marte.
-      final o = prado(_n(9, 21)), v = prado(_n(6, 21));
+      final o = prado(_n(11, 1)), v = prado(_n(8, 1));
       expect(o.r - o.g, greaterThan(v.r - v.g), reason: 'el otoño no calienta');
       expect(o.r, lessThan(0.47), reason: 'demasiado rojo: ${o.r}');
     });
 
     test('la primavera es más clara y más verde que el verano', () {
-      final p = prado(_n(3, 21)), v = prado(_n(6, 21));
+      final p = prado(_n(5, 1)), v = prado(_n(8, 1));
       expect(p.computeLuminance(), greaterThan(v.computeLuminance()));
     });
 
     test('el invierno está nevado y las otras tres no', () {
-      final i = prado(_n(12, 21));
+      final i = prado(_n(2, 1));
       expect(i.computeLuminance(), greaterThan(0.28));
-      for (final (m, d) in [(3, 21), (6, 21), (9, 21)]) {
+      for (final (m, d) in [(5, 1), (8, 1), (11, 1)]) {
         expect(prado(_n(m, d)).computeLuminance(), lessThan(0.22));
       }
     });
@@ -315,6 +396,49 @@ void main() {
     });
   });
 
+  group('lo que se elige se queda elegido', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    test('el hemisferio sobrevive a cerrar la app', () async {
+      // Lo que contó quien lo vio: «activé el hemisferio sur y no anda». Si
+      // la fila se guardara mal, el valle volvería al norte en el siguiente
+      // arranque y en agosto, en Montevideo, se vería otoño.
+      final a = Appearance.instance;
+      await a.load();
+      await a.setHemisphere(Hemisphere.south);
+      expect(a.hemisphere, Hemisphere.south);
+      expect(a.hemisphereChosen, isTrue);
+      await a.flush();
+
+      await a.setHemisphere(null);
+      await a.load();
+      expect(a.hemisphere, Hemisphere.south, reason: 'no se guardó');
+      expect(a.hemisphereChosen, isTrue);
+
+      // Y al norte también: «no lo he tocado» y «lo puse en el norte» no son
+      // lo mismo, porque lo primero sigue haciendo caso al teléfono.
+      await a.setHemisphere(Hemisphere.north);
+      await a.flush();
+      await a.setHemisphere(null);
+      await a.load();
+      expect(a.hemisphere, Hemisphere.north);
+      expect(a.hemisphereChosen, isTrue);
+    });
+
+    test('y mientras está puesto, el año se cuenta desde abajo', () async {
+      final a = Appearance.instance;
+      await a.load();
+      await a.setHemisphere(Hemisphere.south);
+      await a.setSeasons(true);
+      await a.setFakeSeason(false);
+      // Agosto en el sur es invierno, se mire como se mire.
+      expect(
+        Season.on(DateTime(2026, 8, 10), a.hemisphere).snow,
+        greaterThan(0.9),
+      );
+    });
+  });
+
   test('un cuarto de año es una estación', () {
     // Guarda contra que la vuelta se descuadre: del pico de una al pico de la
     // siguiente hay un cuarto de vuelta y ni un día más.
@@ -324,5 +448,71 @@ void main() {
       Hemisphere.north,
     ).turn;
     expect((b - a + 1) % 1.0, closeTo(0.25, 0.01));
+  });
+
+  group('un valle nevado que parezca nieve', () {
+    final enero = _n(1, 25), julio = _n(7, 15);
+    double luz(Color c) => c.r * 0.3 + c.g * 0.55 + c.b * 0.15;
+
+    test('al mediodía la nieve es clara y fría, no gris ni hueso', () {
+      // Lo que se veía: un campo gris sucio con un velo de prado debajo, y
+      // la nieve tirando a amarillo por el sol de la paleta.
+      final nieve = meadowTone(Palette.forMoment(13, season: enero));
+      expect(luz(nieve), greaterThan(0.80));
+      expect(nieve.b, greaterThanOrEqualTo(nieve.r));
+    });
+
+    test('la nieve cuaja de golpe: no hay semanas de prado gris', () {
+      // El manto va por [snowCover] y no por la nieve a secas, que sube de a
+      // poco: a la par, durante las semanas en que llegaba el valle era de un
+      // gris barroso.
+      expect(snowCover(Season.none), 0);
+      expect(snowCover(julio), 0);
+      var grises = 0;
+      for (var d = 0; d < 365; d++) {
+        final s = Season.on(
+          DateTime(2026, 1, 1).add(Duration(days: d)),
+          Hemisphere.north,
+        );
+        final c = snowCover(s);
+        if (c > 0.15 && c < 0.85) grises++;
+      }
+      expect(grises, lessThanOrEqualTo(4), reason: '$grises días a medias');
+    });
+
+    test('las cumbres se nievan en invierno y en verano no', () {
+      for (var li = 0; li < 3; li++) {
+        expect(snowCap(Palette.forMoment(13, season: julio), li, 3), isNull);
+        final cap = snowCap(Palette.forMoment(13, season: enero), li, 3);
+        expect(cap, isNotNull);
+        // Sólida: es nieve, no una luz encima de la roca.
+        expect(cap!.$1.a, 1.0, reason: 'sierra $li');
+      }
+    });
+
+    test('la nieve de las cumbres crece hasta enero y se retira después', () {
+      // La línea de nieve es una altura del mundo: cuanto más baja, más
+      // montaña blanca. Baja mes a mes hasta lo más crudo y sube igual de
+      // despacio, y fuera del frío no hay.
+      double? linea(int mes) =>
+          snowCap(Palette.forMoment(13, season: _n(mes, 25)), 2, 3)?.$2;
+      expect(linea(10), isNull);
+      expect(linea(11), isNotNull);
+      expect(linea(12)!, lessThan(linea(11)!));
+      expect(linea(1)!, lessThanOrEqualTo(linea(12)!));
+      expect(linea(2)!, greaterThan(linea(1)!));
+      expect(linea(3)!, greaterThan(linea(2)!));
+      expect(linea(4), isNull);
+    });
+
+    test('el aire de un día de nieve es frío, y sin nieve no cambia nada', () {
+      final pal = Palette.forMoment(13, season: enero);
+      final bruma = winterHaze(pal);
+      expect(bruma.b, greaterThan(bruma.r));
+      expect(luz(bruma), greaterThan(luz(pal.haze)));
+      final verano = Palette.forMoment(13, season: julio);
+      expect(winterHaze(verano), verano.haze);
+      expect(winterAir(verano.groundFar, verano), verano.groundFar);
+    });
   });
 }

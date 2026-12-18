@@ -1,5 +1,3 @@
-import '../core/rng.dart';
-
 /// What a piece of a building is doing, which is all the renderer needs to know
 /// to draw it.
 ///
@@ -52,6 +50,116 @@ enum PieceKind {
 
   /// A flight of steps.
   stair,
+
+  /// Un toldo de tela a rayas, de la pared hacia la calle (+z), bajando.
+  awning,
+
+  /// Un mostrador de madera con panes encima, de cara a la calle.
+  counter,
+
+  /// Un cartel colgado de un brazo de hierro que sale de la pared hacia la
+  /// calle, con el dibujo de su oficio ([Spec.motif]).
+  sign,
+
+  /// Un tonel de madera, o una tinaja de barro o de aceite ([Spec.motif]).
+  barrel,
+
+  /// Un almiar: paja amontonada alrededor de un palo.
+  haystack,
+
+  /// Un tendedero con telas teñidas colgando.
+  cloth,
+
+  /// Una muela de piedra de canto sobre su pila, con el palo que la gira.
+  millstone,
+
+  /// Gallinas sueltas.
+  hens,
+
+  /// Una colmena de paja trenzada, en su banquito, con la piquera oscura.
+  hive,
+
+  /// Un piso de entramado: pared encalada con las vigas de madera oscura a la
+  /// vista —soleras, esquineros, pies derechos y riostras— y sus ventanas.
+  timber,
+
+  /// Una planta de piedra clara, con ventanas: la de abajo de una casa de
+  /// entramado, de otro material que la cal de arriba pero sin saltar a la
+  /// vista.
+  stonewall,
+
+  /// The same stone, blind: a cellar, a store, a brewhouse, no windows.
+  cellar,
+
+  /// La caldera de cobre de cocer la cerveza, con su campana y el caño.
+  kettle,
+
+  /// Una pila de sacos de grano.
+  sacks,
+
+  /// Una mesa de taberna con sus dos bancos y las jarras encima.
+  table,
+
+  /// El brocal de un pozo, redondo y con el agua oscura adentro; si es más
+  /// largo que ancho, un pilón de piedra con agua.
+  well,
+
+  /// El torno de un pozo: el rodillo con su manivela, la soga y el balde.
+  windlass,
+
+  /// Un poste de madera.
+  woodpost,
+
+  /// Unos girasoles en fila, en su cajón de madera.
+  flowers,
+
+  /// Un bancal de huerta: el cajón de madera con la tierra y dos filas de
+  /// hortalizas, repollos y zapallos.
+  bed,
+
+  /// Un espantapájaros: el palo, la camisa con los brazos abiertos, la
+  /// cabeza de paja y el sombrero.
+  scarecrow,
+
+  /// Fardos de paja apilados: una fila abajo y otra encima, más corta.
+  bales,
+
+  /// Un tejado a dos aguas de paja: gordo, del color de la paja y no del de
+  /// las tejas del pueblo.
+  strawroof,
+
+  /// Una cerca baja de palos: los postes y dos travesaños, de punta a punta
+  /// por lo largo.
+  railfence,
+
+  /// Unas ovejas sueltas: tres, cada una mirando para su lado.
+  sheep,
+
+  /// Un cobertizo de tablas: la caja de madera lisa con sus cuatro postes
+  /// de esquina más oscuros y un ventanuco.
+  shed,
+
+  /// Un tejado de una sola caída, más alto atrás que adelante, del color de
+  /// las tejas del pueblo.
+  leanto,
+
+  /// Las herramientas apoyadas contra una pared: la horca y la pala.
+  tools,
+
+  /// La pared de adobe de la alfarería: encalada en ocre, el color del
+  /// barro, con sus ventanas.
+  adobe,
+
+  /// El horno de cocer cerámica: un bloque de ladrillo con la boca abierta
+  /// y el fuego adentro.
+  kiln,
+
+  /// Los cacharros a la venta sobre su tarima de tablas: dos cántaros con
+  /// asas.
+  pottery,
+
+  /// Un canasto de mimbre con la ropa blanca encima.
+  basket,
 }
 
 /// One piece of a building, before it is given to an achievement.
@@ -65,10 +173,37 @@ class Spec {
     required this.y0,
     required this.y1,
     required this.alongX,
+    this.motif = Motif.none,
+    this.fixed = false,
   });
+
+  /// Si es un objeto que mide lo mismo en todos los pueblos: ver
+  /// [Mason.size].
+  final bool fixed;
   final PieceKind kind;
   final double cx, cz, w, d, y0, y1;
   final bool alongX;
+
+  /// Lo que lleva pintado o de qué es, en las piezas que lo dicen: el
+  /// dibujo de un cartel, el barro o la madera de un tonel.
+  final Motif motif;
+}
+
+/// El dibujo de un cartel de oficio, o el material de lo que lo tiene.
+enum Motif {
+  none,
+  bread,
+  horseshoe,
+  coin,
+  jug,
+  mortar,
+  quill,
+  book,
+  bed,
+  cloth,
+  grapes,
+  clay,
+  oil,
 }
 
 /// The hand that lays the pieces.
@@ -87,6 +222,9 @@ class Mason {
     this.spread = 1.0,
     this.storey = 1.0,
     this.pitch = 1.0,
+    this.size = 1.0,
+    this.objectSpread = 1.0,
+    this.objectStorey = 1.0,
   });
 
   final double cx, cz;
@@ -101,7 +239,7 @@ class Mason {
   /// this one's: wider or narrower on the ground by [spread], taller or lower
   /// by [storey], steeper or flatter in the roof by [pitch]. It happens here,
   /// at the one door every piece goes through, rather than in each recipe —
-  /// which is why it also reaches the hundred and twelve. A castle in the
+  /// which is why it also reaches every landmark. A castle in the
   /// Sierra used to be the same castle as a castle on the Costa, down to the
   /// centimetre, and a town whose landmarks are somebody else's landmarks is
   /// not a place.
@@ -111,7 +249,80 @@ class Mason {
   /// door still reaches it.
   final double spread, storey, pitch;
 
+  /// **Lo que no es casa no se estira.** Las paredes, los pisos y los tejados
+  /// son lo que hace distinto a cada pueblo, y se estiran con [spread] y
+  /// [storey]. Pero una colmena, un cartel, un tonel, un pan o las aspas de
+  /// un molino miden lo mismo en todas partes: estirados, en la Sierra salían
+  /// colmenas altas como un hombre y en la Costa carteles aplastados. Esas
+  /// piezas ([fixedKinds], o las que se piden con `fixed`) van a su sitio
+  /// estirado —el cartel sigue en su pared, a su altura— pero con su tamaño
+  /// de la receta por [size], que es sólo la escala de la obra.
+  final double size;
+
+  /// Las proporciones con que se ven los objetos en todos los pueblos: las de
+  /// la Ribera, que es el pueblo de referencia (ver `TownCharacter.reference`).
+  /// Así en la Ribera nada cambia, y en los demás los objetos se ven como
+  /// allí. Una obra que no toma las proporciones de la comarca (`rigid`) no
+  /// las toma tampoco para sus objetos: van a uno.
+  final double objectSpread, objectStorey;
+
+  /// Lo que mide un objeto de ancho y de alto por cada unidad de la receta.
+  double get _ow => size * objectSpread;
+
+  /// Lo que mide de alto un objeto por cada unidad de la receta, para colgar
+  /// uno a una altura de la casa: ver el toldo de la panadería.
+  double get objectHeight => _oh;
+  double get _oh => size * objectStorey;
+
+  /// Las piezas que son objetos y no arquitectura: miden siempre lo mismo.
+  static const Set<PieceKind> fixedKinds = {
+    PieceKind.awning,
+    PieceKind.counter,
+    PieceKind.sign,
+    PieceKind.barrel,
+    PieceKind.haystack,
+    PieceKind.cloth,
+    PieceKind.millstone,
+    PieceKind.hens,
+    PieceKind.hive,
+    PieceKind.kettle,
+    PieceKind.sacks,
+    PieceKind.table,
+    PieceKind.well,
+    PieceKind.windlass,
+    PieceKind.woodpost,
+    PieceKind.flowers,
+    PieceKind.bed,
+    PieceKind.scarecrow,
+    PieceKind.bales,
+    PieceKind.railfence,
+    PieceKind.sheep,
+    PieceKind.shed,
+    PieceKind.tools,
+    PieceKind.kiln,
+    PieceKind.pottery,
+    PieceKind.basket,
+    PieceKind.banner,
+    PieceKind.wheel,
+    PieceKind.sail,
+    PieceKind.tree,
+  };
+
+  /// Objetos que van de punta a punta de una fachada: de ancho, el de ella.
+  static const Set<PieceKind> _deFachada = {
+    PieceKind.awning,
+    PieceKind.counter,
+  };
+
   final List<Spec> out = [];
+
+  /// Dónde está el conjunto fijo que se está armando: ver [anchor].
+  (double, double)? _ancla;
+
+  /// Lo que sigue con `fixed`, hasta [unanchor], es un conjunto —un horno con
+  /// su boca y su tiro— cuyo centro está en ([dx], [dz]) de la receta.
+  void anchor(double dx, double dz) => _ancla = (dx, dz);
+  void unanchor() => _ancla = null;
 
   /// Every roof laid so far, so a dormer knows where its tiles are.
   final List<_Roof> _roofs = [];
@@ -120,9 +331,6 @@ class Mason {
   double y = 0;
 
   int get count => out.length;
-
-  double h01(int salt) => hash01(seed, salt);
-  double rand(double a, double b, int salt) => hashRange(a, b, seed, salt);
 
   /// The one door every piece goes through, and so the one place the town's
   /// proportions are applied. The mason works in a single set of units and
@@ -136,17 +344,39 @@ class Mason {
     double y0,
     double y1, {
     bool? along,
+    Motif motif = Motif.none,
+    bool fixed = false,
   }) {
+    // Un objeto: a su sitio estirado, con su tamaño. Uno «fijo» del todo
+    // —un horno, un tonel sobre otro— tampoco estira la altura a la que
+    // empieza, porque se apila sobre otros objetos y no sobre la casa.
+    final objeto = fixed || fixedKinds.contains(kind);
+    final valla = kind == PieceKind.palisade;
+    // Las partes de un conjunto fijo —el horno y su boca— guardan entre sí
+    // las distancias de la receta: sólo el conjunto va a su sitio estirado.
+    final ancla = fixed ? _ancla : null;
+    final px = ancla == null
+        ? dx * spread
+        : ancla.$1 * spread + (dx - ancla.$1) * _ow;
+    final pz = ancla == null
+        ? dz * spread
+        : ancla.$2 * spread + (dz - ancla.$2) * _ow;
+    final base = fixed ? y0 * _oh : y0 * storey;
+    final ya = objeto || valla ? base : y0 * storey;
+    final yb = objeto || valla ? base + (y1 - y0) * _oh : y1 * storey;
     out.add(
       Spec(
+        motif: motif,
         kind: kind,
-        cx: cx + dx * spread,
-        cz: cz + dz * spread,
-        w: w * spread,
-        d: d * spread,
-        y0: y0 * storey,
-        y1: y1 * storey,
+        cx: cx + px,
+        cz: cz + pz,
+        // El toldo y el mostrador, de ancho el de la fachada en la que van.
+        w: objeto && !_deFachada.contains(kind) ? w * _ow : w * spread,
+        d: objeto ? d * _ow : d * spread,
+        y0: ya,
+        y1: yb,
         alongX: along ?? alongX,
+        fixed: objeto,
       ),
     );
   }
@@ -163,12 +393,29 @@ class Mason {
     bool ridge = false,
     double? at,
     bool? along,
+    Motif motif = Motif.none,
+    bool fixed = false,
   }) {
     // A roof is the one thing whose height is not the town's height: how steep
     // this place builds is a fourth number, on top of the other three.
-    if (k == PieceKind.roof || k == PieceKind.thatch) ht *= pitch;
+    // Salvo el de un objeto —el tejadito de un pozo—, que mide lo mismo en
+    // todas partes.
+    if ((k == PieceKind.roof || k == PieceKind.thatch) && !fixed) {
+      ht *= pitch;
+    }
     final base = at ?? y;
-    _add(k, dx, dz, w, d, base, base + ht, along: along);
+    _add(
+      k,
+      dx,
+      dz,
+      w,
+      d,
+      base,
+      base + ht,
+      along: along,
+      motif: motif,
+      fixed: fixed,
+    );
     if (k == PieceKind.roof || k == PieceKind.thatch) {
       _roofs.add(_Roof(dx, dz, w, d, base, ht, along ?? alongX));
     }
@@ -178,6 +425,10 @@ class Mason {
   /// A storey with windows in it.
   void floor(double w, double d, double ht, {double dx = 0, double dz = 0}) =>
       box(PieceKind.floor, w, d, ht, dx: dx, dz: dz);
+
+  /// Un piso de entramado de madera, con ventanas.
+  void timber(double w, double d, double ht, {double dx = 0, double dz = 0}) =>
+      box(PieceKind.timber, w, d, ht, dx: dx, dz: dz);
 
   /// A stone base, wider than what stands on it.
   void plinth(double w, double d, double ht, {double dx = 0, double dz = 0}) =>
@@ -205,18 +456,6 @@ class Mason {
     along: along,
   );
 
-  /// A roof that also raises the course line, for a mass built on top of one.
-  void roofUnder(
-    double w,
-    double d,
-    double rise, {
-    double dx = 0,
-    double dz = 0,
-    bool? along,
-  }) {
-    box(PieceKind.roof, w, d, rise, dx: dx, dz: dz, along: along);
-  }
-
   void spire(
     double w,
     double d,
@@ -238,8 +477,28 @@ class Mason {
   void parapet(double w, double d, double ht, {double dx = 0, double dz = 0}) =>
       box(PieceKind.parapet, w, d, ht, dx: dx, dz: dz);
 
-  void chimney(double side, double ht, {double dx = 0, double dz = 0}) =>
-      box(PieceKind.chimney, side, side, ht, dx: dx, dz: dz, ridge: true);
+  /// A chimney, [ht] tall over the course line on a roof of ordinary pitch.
+  ///
+  /// On a steeper roof it grows by what the steeper slope adds over its own
+  /// spot: written for a roof of pitch one, a chimney on the steep thatch of
+  /// the oak country came up a hand's breadth above the straw, or not at all.
+  void chimney(double side, double ht, {double dx = 0, double dz = 0}) {
+    if (pitch > 1) {
+      // Medido en la esquina más alta y no en el medio: en un tejado
+      // empinado la pendiente sube mucho de un canto al otro de la
+      // chimenea, y medida en el medio quedaba casi al ras de las tejas por
+      // el lado de arriba. Así asoma lo mismo que en un tejado normal.
+      var tejas = _tilesAt(dx, dz) - y;
+      for (final ex in [-side / 2, side / 2]) {
+        for (final ez in [-side / 2, side / 2]) {
+          final t = _tilesAt(dx + ex, dz + ez) - y;
+          if (t > tejas) tejas = t;
+        }
+      }
+      if (tejas > 0) ht += tejas * (1 - 1 / pitch);
+    }
+    box(PieceKind.chimney, side, side, ht, dx: dx, dz: dz, ridge: true);
+  }
 
   /// A dormer: a little window standing out of the slope of a roof.
   ///
@@ -255,6 +514,9 @@ class Mason {
   /// half of it climbs out of the roof and what you see is a crate half sunk
   /// in the tiles rather than a window in them.
   void dormer(double w, double ht, {double dx = 0, double dz = 0, double? at}) {
+    // On a steep roof the slope climbs faster across the dormer's depth and
+    // buries more of it: taller, so its little gable still stands clear.
+    if (pitch > 1) ht *= 1 + (pitch - 1) * 0.6;
     final deep = w * 0.55;
     final ox = alongX ? dx : dz;
     final oz = alongX ? dz : dx;
@@ -270,7 +532,10 @@ class Mason {
       dx: ox,
       dz: oz,
       ridge: true,
-      at: at ?? low - ht * 0.22,
+      // Hundida un poco en las tejas, menos cuanto más empinado: en un techo
+      // de paja muy inclinado la paja tapaba toda su pared y quedaba sólo el
+      // triángulo de arriba asomando.
+      at: at ?? low - ht * (pitch > 1 ? 0.22 - 0.30 * (pitch - 1) : 0.22),
     );
   }
 
@@ -331,6 +596,7 @@ class Mason {
     bool? along,
     double? at,
     bool rise = false,
+    bool fixed = false,
   }) {
     final base = at ?? y;
     final a = along ?? alongX;
@@ -343,6 +609,7 @@ class Mason {
       base,
       base + ht,
       along: a,
+      fixed: fixed,
     );
     if (rise && at == null) y += ht;
   }
@@ -386,15 +653,11 @@ class Mason {
     double dx = 0,
     double dz = 0,
     required double at,
-  }) => _add(
-    PieceKind.sail,
-    dx,
-    dz,
-    diameter,
-    diameter,
-    at - diameter / 2,
-    at + diameter / 2,
-  );
+  }) {
+    // El eje, a la altura estirada de la torre; las aspas, de su tamaño.
+    final y0 = at - diameter * _oh / (2 * storey);
+    _add(PieceKind.sail, dx, dz, diameter, diameter, y0, y0 + diameter);
+  }
 
   /// A single upright: the leg of a well roof, a gallows, the end of a
   /// trellis.
@@ -436,6 +699,140 @@ class Mason {
   );
 
   // --------------------------------------------------------------- shortcuts
+
+  /// El cartel de un oficio, colgado de la fachada que da a la calle en
+  /// [front] (la z de la cara de la pared), con su dibujo.
+  void sign(
+    Motif motif, {
+    double dx = 0,
+    required double front,
+    double at = 1,
+  }) => box(
+    PieceKind.sign,
+    0.1,
+    0.7,
+    0.42,
+    dx: dx,
+    dz: front + 0.2 * _ow / spread,
+    at: at,
+    ridge: true,
+    motif: motif,
+  );
+
+  /// Un tonel —o una tinaja, con [motif] de barro o de aceite— en el suelo.
+  void barrel(
+    double side,
+    double ht, {
+    double dx = 0,
+    double dz = 0,
+    double at = 0,
+    Motif motif = Motif.none,
+    bool lying = false,
+    // Más hondo que ancho: una pareja de toneles, uno grande delante y uno
+    // más chico detrás, que se ponen juntos como una sola pieza.
+    double? deep,
+  }) => box(
+    PieceKind.barrel,
+    side,
+    deep ?? side,
+    ht,
+    dx: dx,
+    dz: dz,
+    at: at,
+    ridge: true,
+    motif: motif,
+    // Acostado, de punta a punta a lo ancho.
+    along: lying ? false : null,
+    // Sobre el suelo o sobre otro tonel: también su altura es la suya.
+    fixed: true,
+  );
+
+  /// Un almiar.
+  void haystack(double side, double ht, {double dx = 0, double dz = 0}) => box(
+    PieceKind.haystack,
+    side,
+    side,
+    ht,
+    dx: dx,
+    dz: dz,
+    at: 0,
+    ridge: true,
+  );
+
+  /// Un tendedero con telas, de [len] de largo.
+  void cloths(
+    double len,
+    double ht, {
+    double dx = 0,
+    double dz = 0,
+    bool along = true,
+  }) => box(
+    PieceKind.cloth,
+    along ? len : 0.2,
+    along ? 0.2 : len,
+    ht,
+    dx: dx,
+    dz: dz,
+    at: 0,
+    ridge: true,
+    along: along,
+  );
+
+  /// Una muela de piedra sobre su pila.
+  void millstone(double side, double ht, {double dx = 0, double dz = 0}) => box(
+    PieceKind.millstone,
+    side,
+    side * 0.7,
+    ht,
+    dx: dx,
+    dz: dz,
+    at: 0,
+    ridge: true,
+  );
+
+  /// Una colmena de paja.
+  void hive(double side, double ht, {double dx = 0, double dz = 0}) =>
+      box(PieceKind.hive, side, side, ht, dx: dx, dz: dz, at: 0, ridge: true);
+
+  /// Gallinas sueltas en un rectángulo.
+  void hens(double w, double d, {double dx = 0, double dz = 0}) =>
+      box(PieceKind.hens, w, d, 0.3, dx: dx, dz: dz, at: 0, ridge: true);
+
+  /// Un toldo a rayas que sale de la fachada en [front] hacia la calle.
+  void awning(
+    double w,
+    double reach, {
+    double dx = 0,
+    required double front,
+    required double at,
+    double drop = 0.3,
+  }) => box(
+    PieceKind.awning,
+    w,
+    reach + 0.15,
+    drop,
+    dx: dx,
+    dz: front + (reach - 0.15) / 2 * _ow / spread,
+    at: at,
+    ridge: true,
+  );
+
+  /// Un mostrador con lo que se vende encima, delante de la fachada.
+  void counter(
+    double w, {
+    double dx = 0,
+    required double front,
+    double at = 0,
+  }) => box(
+    PieceKind.counter,
+    w,
+    0.32,
+    0.46,
+    dx: dx,
+    dz: front + 0.16 * _ow / spread,
+    at: at,
+    ridge: true,
+  );
 
   /// A shaft of [storeys] storeys. One piece each, so the cost is honest.
   void shaft(double side, int storeys, double storeyH, {double taper = 0}) {

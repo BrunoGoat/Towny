@@ -3,8 +3,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:la_muralla/engine/palette.dart';
-import 'package:la_muralla/ui/cloud_flight.dart';
+import 'package:towny/engine/palette.dart';
+import 'package:towny/ui/cloud_flight.dart';
 
 /// Un fondo que no puede confundirse con una nube ni con un cielo.
 class _Loud extends CustomPainter {
@@ -83,7 +83,7 @@ void main() {
         addTearDown(tester.view.reset);
         for (final t in [0.42, 0.46, 0.5, 0.54, 0.58]) {
           expect(
-            await _leaks(tester, k, t, Palette.forMoment(13, 1.0)),
+            await _leaks(tester, k, t, Palette.forMoment(13)),
             0,
             reason: 'se ve el mundo a t=$t en $size',
           );
@@ -101,7 +101,7 @@ void main() {
       final todo = 360 * 780;
       for (final t in [0.0, 1.0]) {
         expect(
-          await _leaks(tester, k, t, Palette.forMoment(13, 1.0)),
+          await _leaks(tester, k, t, Palette.forMoment(13)),
           todo,
           reason: 'queda niebla a t=$t',
         );
