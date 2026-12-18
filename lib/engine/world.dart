@@ -18,12 +18,24 @@ import 'town.dart';
 /// chimney and the roof it comes out of, a dormer astride its slope. Those get
 /// cut apart in a tree of their own; everything else stays whole.
 class BuiltCluster {
-  BuiltCluster(this.key, this.bounds, this.tree, this.members, this.source)
-    : faces = tree.facets;
+  BuiltCluster(
+    this.key,
+    this.bounds,
+    this.tree,
+    this.members,
+    this.source, {
+    this.cutFrom,
+  }) : faces = tree.facets;
 
-  /// The achievements it is made of, which is also what says a cluster has not
-  /// changed since the last piece was laid and can be kept as it is.
+  /// The achievements it is made of. A name to look a knot up by and nothing
+  /// more: two different knots can be made of the same achievements, so what
+  /// says one has not changed since the last piece was laid is its faces.
   final String key;
+
+  /// El grupo del que se cortó éste, si es la mitad de uno partido por un
+  /// plano: ver [_wedge]. Es lo que dice que una mitad guardada es la de
+  /// *este* grupo y no la de otro que se llama igual.
+  final BuiltCluster? cutFrom;
 
   final Aabb bounds;
   final BspTree tree;
@@ -136,7 +148,8 @@ class BuiltTown {
   /// orden, y porque **son lo más caro que hay aquí**: cortar unos miles de
   /// caras en un solo árbol. Guardarlos es lo que hace que poner una pieza no
   /// vuelva a cortarlos todos: el mundo sólo crece, así que un enredo hecho de
-  /// las mismas piezas es el mismo enredo y su árbol sigue valiendo.
+  /// las mismas caras es el mismo enredo y su árbol sigue valiendo. De las
+  /// mismas *caras*, no de las mismas piezas: ver [_knot].
   final List<BuiltCluster> knots;
 
   /// The pieces that only blow in the wind, which carry no masonry and are
@@ -804,9 +817,10 @@ BuiltTown _build(TownLayout layout, int placed, BuiltTown? before) {
     whole = whole.union(l.bounds);
   }
   final knots = <BuiltCluster>[];
-  final again = <String, BuiltCluster>{
-    for (final c in before?.knots ?? const <BuiltCluster>[]) c.key: c,
-  };
+  final again = <String, List<BuiltCluster>>{};
+  for (final c in before?.knots ?? const <BuiltCluster>[]) {
+    (again[c.key] ??= []).add(c);
+  }
   return BuiltTown(
     _order(leaves, again, knots),
     clusters,
@@ -833,7 +847,7 @@ BuiltTown _build(TownLayout layout, int placed, BuiltTown? before) {
 /// thought about again.
 Order _order(
   List<OrderLeaf> leaves,
-  Map<String, BuiltCluster> again,
+  Map<String, List<BuiltCluster>> again,
   List<BuiltCluster> knots,
 ) {
   if (leaves.length == 1) return leaves.first;
@@ -908,12 +922,8 @@ Order _order(
       // Esto era lo caro de todo el archivado, y se pagaba entero en cada
       // pieza: cortar unos miles de caras en un solo árbol BSP, otra vez, para
       // llegar al mismo resultado. El mundo sólo crece, así que un enredo
-      // hecho exactamente de las mismas piezas no puede haber cambiado.
-      final list = members.toList()..sort();
-      final key = list.join(',');
-      final made =
-          again[key] ??
-          BuiltCluster(key, b, BspTree.build(source), members, source);
+      // hecho exactamente de las mismas caras no puede haber cambiado.
+      final made = _knot(b, members, source, again);
       knots.add(made);
       after(OrderLeaf(made.bounds, cluster: made));
     }
@@ -976,7 +986,7 @@ List<List<OrderLeaf>> _knots(List<OrderLeaf> leaves) {
 /// Un nudo, cortado en un solo árbol — o el que ya se cortó la vez pasada.
 OrderLeaf _tie(
   List<OrderLeaf> knot,
-  Map<String, BuiltCluster> again,
+  Map<String, List<BuiltCluster>> again,
   List<BuiltCluster> knots,
 ) {
   var b = knot.first.bounds;
@@ -988,13 +998,51 @@ OrderLeaf _tie(
     source.addAll(c.source);
     members.addAll(c.members);
   }
-  final list = members.toList()..sort();
-  final key = list.join(',');
-  final made =
-      again[key] ??
-      BuiltCluster(key, b, BspTree.build(source), members, source);
+  final made = _knot(b, members, source, again);
   knots.add(made);
   return OrderLeaf(made.bounds, cluster: made);
+}
+
+/// El árbol de un enredo: el de la última vez si es **el mismo enredo**, y si
+/// no, uno nuevo.
+///
+/// «El mismo» quería decir «hecho de las mismas piezas», y eso no alcanza. Una
+/// pieza no es un sólido: una empalizada son trece estacas, y cada estaca va a
+/// parar al grupo de lo que tiene al lado. En el huerto de los monjes la misma
+/// empalizada se enreda con dos cosas distintas, una a cada lado de la
+/// puerta, y los dos nudos se llamaban igual — «9». Al poner la pieza
+/// siguiente los dos pedían «el nudo 9 de antes» y a los dos se les daba el
+/// mismo: unas estacas pintadas dos veces, las otras ninguna, y las repetidas
+/// en el turno de las que faltaban, o sea por delante de lo que tenían
+/// delante. Sólo pasaba levantando el pueblo pieza a pieza, que es como se
+/// levanta de verdad; de una vez no hay «antes» y salía bien, y de una vez es
+/// como lo miraba el barrido de ángulos.
+///
+/// Lo mismo le pasa a un nudo que se traga un árbol del jardín de al lado: el
+/// árbol no es de ninguna pieza, así que el nudo crece sin cambiar de nombre.
+///
+/// Así que el nombre sólo sirve para buscar, y lo que decide son las caras:
+/// tienen que ser exactamente las mismas, una por una. Las caras de lo que ya
+/// está puesto no se vuelven a crear nunca —el mundo sólo crece—, así que
+/// «las mismas» es identidad y no hay que comparar ni un vértice.
+BuiltCluster _knot(
+  Aabb bounds,
+  Set<int> members,
+  List<Facet> source,
+  Map<String, List<BuiltCluster>> again,
+) {
+  final list = members.toList()..sort();
+  final key = list.join(',');
+  final had = again[key];
+  if (had != null) {
+    Set<Facet>? mine;
+    for (final c in had) {
+      if (c.source.length != source.length) continue;
+      mine ??= Set<Facet>.identity()..addAll(source);
+      if (c.source.every(mine.contains)) return c;
+    }
+  }
+  return BuiltCluster(key, bounds, BspTree.build(source), members, source);
 }
 
 /// Un plano que casi nada pisa, con lo poco que pisa cortado en dos por él.
@@ -1007,7 +1055,7 @@ OrderLeaf _tie(
 Order? _wedge(
   List<OrderLeaf> leaves,
   Aabb b,
-  Map<String, BuiltCluster> again,
+  Map<String, List<BuiltCluster>> again,
   List<BuiltCluster> knots,
 ) {
   final solid = [
@@ -1085,9 +1133,22 @@ Order? _wedge(
         q.y1,
         axis == 2 && side == 'hi' ? q.z1 : (axis == 2 ? at : q.z1),
       );
-      final made =
-          again[key] ??
-          BuiltCluster(key, box, BspTree.build(half), c.members, half);
+      // La mitad de la última vez, si es la de **este** grupo. Sus caras no
+      // sirven para reconocerla —las que cruzan el plano se cortan de nuevo
+      // cada vez, y son otras—, pero el grupo entero sí: uno que no cambió es
+      // el mismo objeto que antes, así que su mitad es la misma mitad.
+      BuiltCluster? made;
+      for (final k in again[key] ?? const <BuiltCluster>[]) {
+        if (identical(k.cutFrom, c)) made = k;
+      }
+      made ??= BuiltCluster(
+        key,
+        box,
+        BspTree.build(half),
+        c.members,
+        half,
+        cutFrom: c,
+      );
       knots.add(made);
       list.add(OrderLeaf(made.bounds, cluster: made));
     }

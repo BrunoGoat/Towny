@@ -319,6 +319,84 @@ void main() {
       }
       expect(bad, isEmpty, reason: bad.join('\n'));
     });
+
+    test('ni en una estructura levantada pieza a pieza, que es como se '
+        'levanta', () {
+      // El barrido de arriba levanta cada estructura de una vez, entera, y el
+      // pueblo de verdad no se levanta así: crece de a una pieza, y cada
+      // pieza reaprovecha lo que ya estaba cortado. Ese reaprovechar tenía un
+      // agujero que de una vez no se ve nunca.
+      //
+      // Un enredo —dos grupos sin plano que los separe— se guardaba con el
+      // nombre de las piezas que lo forman, y dos enredos distintos pueden
+      // estar hechos de las mismas piezas: una pieza no es un sólido, y las
+      // dos mitades de un pajar partido por un plano se llaman igual que las
+      // del sólido de al lado. A la pieza siguiente los dos recibían el árbol
+      // de uno solo: unas caras dos veces, las otras ninguna, y pintadas en el
+      // turno equivocado.
+      //
+      // Dos preguntas en cada paso. La exacta, en las ocho comarcas: que lo
+      // que hay en las hojas del orden sea lo que se archivó, ni una cara de
+      // más ni una de menos. Y la de siempre, desde un sitio que va girando:
+      // que nada se pinte encima de lo que tiene delante.
+      final bad = <String>[];
+      var pasos = 0;
+      for (final place in TownCharacter.all) {
+        final mira = identical(place, TownCharacter.all.first);
+        for (final (name, mark, kind, cost) in _catalogue()) {
+          final layout = _show(mark, kind, cost, place);
+          var top = 1.0;
+          for (final p in layout.pieces) {
+            if (p.y1 > top) top = p.y1;
+          }
+          final dist = math.max(6.0, top * 2.6);
+          for (var q = 1; q <= cost && q <= layout.pieces.length; q++) {
+            pasos++;
+            final lost = _misfiled(builtTown(layout, q));
+            if (lost != null) {
+              bad.add('${place.region}, $name con $q piezas: $lost');
+              break;
+            }
+            // Girar la cámara sobre cada paso de cada comarca es pagar ocho
+            // veces lo mismo: la comarca cambia las medidas, no el orden.
+            if (!mira) continue;
+            final yaw = q * 3 * math.pi / 4 + 0.21;
+            final pitch = 0.10 + (q % 3) * 0.42;
+            final where = _fault(layout, q, yaw, pitch, dist, top * 0.5);
+            if (where != null) {
+              bad.add(
+                '$name con $q piezas: $where '
+                '(yaw ${(yaw * 57.3).round()}°, '
+                'pitch ${(pitch * 57.3).round()}°)',
+              );
+              break;
+            }
+          }
+        }
+      }
+      expect(pasos, greaterThan(4000), reason: 'casi no se midió nada');
+      expect(bad, isEmpty, reason: bad.take(8).join('\n'));
+    });
+
+    test('ni se pierde una cara por el camino en un pueblo que crece', () {
+      // Lo mismo en un pueblo entero, donde los enredos son entre casas
+      // vecinas y cada solar trae además su jardín y su árbol, que no son de
+      // ninguna pieza: un enredo que se traga uno crece sin cambiar de nombre.
+      // Hasta setecientas piezas, que es más de dos años: los nudos que se
+      // llaman igual no aparecen hasta que el pueblo se aprieta.
+      final bad = <String>[];
+      for (final c in TownCharacter.all) {
+        final layout = TownLayout(700, c);
+        for (var q = 0; q <= 700; q++) {
+          final lost = _misfiled(builtTown(layout, q));
+          if (lost != null) {
+            bad.add('${c.region} con $q piezas: $lost');
+            break;
+          }
+        }
+      }
+      expect(bad, isEmpty, reason: bad.join('\n'));
+    });
   });
 
   group('y la gente tampoco', () {
@@ -695,6 +773,64 @@ String? _fault(
     forward,
     focal,
   );
+}
+
+/// Lo que hay mal archivado en un pueblo, o null si no hay nada.
+///
+/// Lo que cuelga de las hojas del orden tiene que ser lo que se archivó: la
+/// cara que está en dos hojas se pinta dos veces, y la que no está en ninguna
+/// no se pinta. No se puede comparar cara por cara, porque una hoja puede ser
+/// la mitad de un grupo partido por un plano y sus caras son trozos; lo que no
+/// cambia por cortar es cuánta superficie hay y **dónde** está, así que se
+/// compara eso: la superficie y la superficie por su centro, que es lo que
+/// distingue cinco estacas de las cinco de enfrente.
+String? _misfiled(BuiltTown built) {
+  final root = built.root;
+  if (root == null) return null;
+  var a = 0.0, mx = 0.0, my = 0.0, mz = 0.0;
+  void add(Iterable<Facet> faces, double sign) {
+    for (final f in faces) {
+      for (var i = 1; i + 1 < f.v.length; i++) {
+        final t =
+            (f.v[i] - f.v[0]).cross(f.v[i + 1] - f.v[0]).length / 2 * sign;
+        a += t;
+        mx += t * (f.v[0].x + f.v[i].x + f.v[i + 1].x) / 3;
+        my += t * (f.v[0].y + f.v[i].y + f.v[i + 1].y) / 3;
+        mz += t * (f.v[0].z + f.v[i].z + f.v[i + 1].z) / 3;
+      }
+    }
+  }
+
+  var all = 0.0;
+  for (final c in built.clusters) {
+    add(c.source, 1);
+  }
+  all = a;
+  void walk(Order o) {
+    switch (o) {
+      case OrderLeaf(:final cluster):
+        if (cluster != null) add(cluster.source, -1);
+      case OrderSplit(:final low, :final high):
+        walk(low);
+        walk(high);
+      case OrderBoth(:final first, :final then):
+        walk(first);
+        walk(then);
+    }
+  }
+
+  walk(root);
+  final slack = 1e-6 * (1 + all);
+  if (a.abs() <= slack &&
+      mx.abs() <= slack * 40 &&
+      my.abs() <= slack * 40 &&
+      mz.abs() <= slack * 40) {
+    return null;
+  }
+  return 'de ${all.toStringAsFixed(2)} de superficie archivada, en las hojas '
+      'del orden sobran ${(-a).toStringAsFixed(4)} y lo que hay está corrido '
+      '(${(-mx).toStringAsFixed(3)}, ${(-my).toStringAsFixed(3)}, '
+      '${(-mz).toStringAsFixed(3)})';
 }
 
 /// La misma comprobación sobre una secuencia de caras ya ordenada, venga de
