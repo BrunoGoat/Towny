@@ -308,6 +308,69 @@ void main() {
       }
       expect(bad, isEmpty, reason: bad.join('\n'));
     });
+
+    test('ni en una estructura levantada pieza a pieza, que es como se '
+        'levanta', () {
+      // El barrido de arriba levanta cada estructura de una vez, entera, y el
+      // pueblo de verdad no se levanta así: crece de a una pieza, y cada
+      // pieza reaprovecha lo que ya estaba cortado. Ese reaprovechar tenía un
+      // agujero que de una vez no se ve nunca.
+      //
+      // Un enredo —dos grupos sin plano que los separe— se guardaba con el
+      // nombre de las piezas que lo forman, y dos enredos distintos pueden
+      // estar hechos de las mismas piezas: la empalizada del huerto de los
+      // monjes se enreda con un sembrado a cada lado de la puerta. A la pieza
+      // siguiente los dos recibían el árbol de uno solo: cinco estacas dos
+      // veces, las otras cinco ninguna, y pintadas en el turno equivocado.
+      //
+      // Dos preguntas en cada paso. La exacta: cada cara archivada está en una
+      // hoja del orden y sólo en una. Y la de siempre, desde un sitio que va
+      // girando: que nada se pinte encima de lo que tiene delante.
+      final bad = <String>[];
+      var pasos = 0;
+      for (final (name, mark, kind, cost) in _catalogue()) {
+        final layout = _show(mark, kind, cost);
+        var top = 1.0;
+        for (final p in layout.pieces) {
+          if (p.y1 > top) top = p.y1;
+        }
+        final dist = math.max(6.0, top * 2.6);
+        for (var q = 1; q <= cost && q <= layout.pieces.length; q++) {
+          pasos++;
+          final lost = _misfiled(builtTown(layout, q));
+          if (lost != null) {
+            bad.add('$name con $q piezas: $lost');
+            break;
+          }
+          final yaw = q * 3 * math.pi / 4 + 0.21;
+          final pitch = 0.10 + (q % 3) * 0.42;
+          final where = _fault(layout, q, yaw, pitch, dist, top * 0.5);
+          if (where != null) {
+            bad.add(
+              '$name con $q piezas: $where '
+              '(yaw ${(yaw * 57.3).round()}°, '
+              'pitch ${(pitch * 57.3).round()}°)',
+            );
+            break;
+          }
+        }
+      }
+      expect(pasos, greaterThan(1000), reason: 'casi no se midió nada');
+      expect(bad, isEmpty, reason: bad.join('\n'));
+    });
+
+    test('ni se pierde una cara por el camino en un pueblo que crece', () {
+      // Lo mismo en un pueblo entero, donde los enredos son entre casas
+      // vecinas y cada solar trae además su jardín y su árbol, que no son de
+      // ninguna pieza: un enredo que se traga uno crece sin cambiar de nombre.
+      for (final c in [TownCharacter.all.first, TownCharacter.all.last]) {
+        final layout = TownLayout(320, c);
+        for (var q = 1; q <= 320; q++) {
+          final lost = _misfiled(builtTown(layout, q));
+          expect(lost, isNull, reason: '${c.region} con $q piezas: $lost');
+        }
+      }
+    });
   });
 
   group('y la gente tampoco', () {
@@ -455,6 +518,43 @@ String? _fault(
     forward,
     focal,
   );
+}
+
+/// Lo que hay mal archivado en un pueblo, o null si no hay nada.
+///
+/// Cada cara de cada sólido tiene que estar en una hoja del orden, y en una
+/// sola: la que está en dos se pinta dos veces, y la que no está en ninguna no
+/// se pinta. Se compara por identidad —son los mismos objetos que guardan los
+/// grupos del pueblo—, así que no hay tolerancia que afinar.
+String? _misfiled(BuiltTown built) {
+  final root = built.root;
+  if (root == null) return null;
+  final seen = Set<Facet>.identity();
+  var twice = 0;
+  void walk(Order o) {
+    switch (o) {
+      case OrderLeaf(:final cluster):
+        if (cluster == null) return;
+        for (final f in cluster.source) {
+          if (!seen.add(f)) twice++;
+        }
+      case OrderSplit(:final low, :final high):
+        walk(low);
+        walk(high);
+      case OrderBoth(:final first, :final then):
+        walk(first);
+        walk(then);
+    }
+  }
+
+  walk(root);
+  var all = 0;
+  for (final c in built.clusters) {
+    all += c.source.length;
+  }
+  if (twice == 0 && seen.length == all) return null;
+  return 'de $all caras, $twice están archivadas dos veces y '
+      '${all - seen.length} no están en ninguna hoja';
 }
 
 /// La misma comprobación sobre una secuencia de caras ya ordenada, venga de

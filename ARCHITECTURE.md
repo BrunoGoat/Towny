@@ -27,7 +27,9 @@ Hay un test (`test/depth_test.dart`) que recorre las estructuras del catálogo
 desde un barrido de cámaras y exige que, para todo par de polígonos que se solapan
 en pantalla, el que se pinta después no esté más lejos. Es exactamente el fallo
 que se ve, comprobado por máquina, porque «se ve mal desde ciertos ángulos» a ojo
-se escapa.
+se escapa. Lo exige con la estructura entera y levantándola pieza a pieza —que
+es como se levanta de verdad, y reaprovechando lo ya cortado, que es donde se
+había colado un árbol de orden equivocado.
 
 ## Sonido
 
@@ -51,7 +53,7 @@ cambiar cuánto suena la mitad la recalcula sola.
 
 ```bash
 flutter pub get
-flutter test          # 487 tests
+flutter test          # 489 tests
 flutter analyze
 flutter run
 flutter build apk --release
