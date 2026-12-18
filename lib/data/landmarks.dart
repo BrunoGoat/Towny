@@ -869,8 +869,6 @@ final List<Landmark> landmarks = [
       for (final (x, z) in const [(-px, -pz), (px, -pz), (-px, pz), (px, pz)]) {
         pieza(PieceKind.woodpost, g, g, alto, dx: x, dz: z);
       }
-      // El tejadito, alto, para que debajo se vea el caballo entero.
-      pieza(PieceKind.roof, px * 2 + 0.6, pz * 2 + 0.36, 0.55, at: alto);
       // El armazón, de una pieza: las vigas de los lados a la altura del
       // lomo, el yugo en la punta de la cabeza y la tranca en la de la cola,
       // todo encajado un poco dentro de los postes, que siguen para arriba.
@@ -883,6 +881,8 @@ final List<Landmark> landmarks = [
       );
       // Las cinchas, colgando de viga a viga.
       pieza(PieceKind.straps, 0.8, pz * 2 - 0.12, viga + 0.07 - 0.57, at: 0.57);
+      // El tejadito, alto, para que debajo se vea el caballo entero.
+      pieza(PieceKind.roof, px * 2 + 0.6, pz * 2 + 0.36, 0.55, at: alto);
       // La tabla de la herradura, clavada en el poste: entra un poco en él.
       pieza(
         PieceKind.shoeboard,
