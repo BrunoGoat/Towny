@@ -104,7 +104,6 @@ con gente puesta al lado.
 ### Chicas
 
 - Gallinero (6)
-- Potro de herrar (12)
 
 ### Medianas
 
@@ -233,3 +232,15 @@ con gente puesta al lado.
   de piedra bajo y recto donde se arrodilla la que lava. Atrás, el tendedero
   con la ropa colgada; al costado, el canasto de mimbre con la ropa blanca.
   Sin tejado ni postes. Es un objeto: mide lo mismo en todos los pueblos.
+
+- Potro de herrar (10): cuatro postes altos de madera asentados en sus
+  piedras, como los del pozo, con el tejadito del pueblo encima, alto para
+  que debajo se vea el caballo. A la altura del lomo, el armazón, que se
+  pone como una sola pieza: una viga a cada lado, el yugo en la punta de la
+  cabeza y la tranca en la de la cola. Colgando de viga a viga, las cinchas
+  de cuero. Clavada en el poste de adelante, la tabla con la herradura, en
+  redondo. Atrás a la derecha, el yunque sobre su tocón, con el martillo. Y
+  adentro, el caballo: de bloques, blanco, con la crin y la cola oscuras, el
+  cuello inclinado y sin orejas. Sube en este orden: los postes, el
+  armazón, las cinchas, el tejado, el cartel, el yunque y, por último, el
+  caballo. Es un objeto: mide lo mismo en todos los pueblos.

@@ -160,6 +160,25 @@ enum PieceKind {
 
   /// Un canasto de mimbre con la ropa blanca encima.
   basket,
+
+  /// El armazón de un potro de herrar, de una pieza: una viga a cada lado,
+  /// el yugo en la punta de la cabeza (−x), con el hueco del cuello, y la
+  /// tranca en la de la cola.
+  shoeingframe,
+
+  /// Las cinchas de un potro de herrar: dos fajas de cuero que cuelgan de
+  /// una viga a la otra, por donde se sujeta al animal por la panza.
+  straps,
+
+  /// Un yunque sobre su tocón, con el martillo encima.
+  anvil,
+
+  /// Una tabla con una herradura de hierro clavada, de cara a la calle.
+  shoeboard,
+
+  /// Un caballo quieto, de cajas: tordillo, con la crin y la cola oscuras.
+  /// Mira hacia −x.
+  horse,
 }
 
 /// One piece of a building, before it is given to an achievement.
@@ -302,6 +321,11 @@ class Mason {
     PieceKind.kiln,
     PieceKind.pottery,
     PieceKind.basket,
+    PieceKind.shoeingframe,
+    PieceKind.straps,
+    PieceKind.anvil,
+    PieceKind.shoeboard,
+    PieceKind.horse,
     PieceKind.banner,
     PieceKind.wheel,
     PieceKind.sail,

@@ -3042,6 +3042,11 @@ class TownPainter extends CustomPainter {
         case PieceKind.kiln:
         case PieceKind.pottery:
         case PieceKind.basket:
+        case PieceKind.shoeingframe:
+        case PieceKind.straps:
+        case PieceKind.anvil:
+        case PieceKind.shoeboard:
+        case PieceKind.horse:
           break;
         default:
           porCasa.putIfAbsent(pc.building, () => []).add(pc);
