@@ -176,6 +176,23 @@ enum PieceKind {
   /// Una tabla con una herradura de hierro clavada, de cara a la calle.
   shoeboard,
 
+  /// La caseta de un gallinero: una caja de tablas sobre cuatro patas, con
+  /// la boca por donde entran las gallinas en el frente (+z), la rampa que
+  /// baja de ella al suelo y el ponedero saliendo por un costado (+x).
+  coop,
+
+  /// Un comedero: un cajón largo de madera con el grano adentro.
+  trough,
+
+  /// El palomar: la caja de tablas con sus bocas y sus tablitas de posar.
+  dovecote,
+
+  /// Las palomas, en el suelo al pie del palomar.
+  doves,
+
+  /// Un tejado a cuatro aguas, con su caballete corto: el del palomar.
+  hiproof,
+
   /// Un caballo quieto, de cajas: tordillo, con la crin y la cola oscuras.
   /// Mira hacia −x.
   horse,
@@ -326,6 +343,11 @@ class Mason {
     PieceKind.anvil,
     PieceKind.shoeboard,
     PieceKind.horse,
+    PieceKind.coop,
+    PieceKind.trough,
+    PieceKind.dovecote,
+    PieceKind.doves,
+    PieceKind.hiproof,
     PieceKind.banner,
     PieceKind.wheel,
     PieceKind.sail,

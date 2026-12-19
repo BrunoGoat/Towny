@@ -239,6 +239,21 @@ List<Solid> solidsOf(
     case PieceKind.horse:
       return _caballo(i, x0, y0, z0, x1, y1, z1);
 
+    case PieceKind.coop:
+      return _caseta(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.trough:
+      return _comedero(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.dovecote:
+      return _palomar(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.doves:
+      return _palomas(i, s, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.hiproof:
+      return [Solid(i, _cuatroAguas(x0, y0, z0, x1, y1, z1))];
+
     case PieceKind.well:
       return _pozo(i, piece, x0, y0, z0, x1, y1, z1);
 
@@ -3211,7 +3226,9 @@ List<Solid> _muela(int i, TownPiece p, double y0, double y1) {
   ];
 }
 
-/// Las gallinas sueltas por el corral: blancas y rojizas, con su cresta.
+/// Las gallinas no se archivan con lo quieto: andan por el gallinero, así
+/// que se dibujan cada fotograma (ver `gallinaFacets` y el pintor). La pieza
+/// sólo marca el rectángulo por donde picotean, y su alto, el tamaño de una.
 List<Solid> _gallinas(
   int i,
   int seed,
@@ -3221,63 +3238,63 @@ List<Solid> _gallinas(
   double x1,
   double y1,
   double z1,
-) {
-  final out = <Solid>[];
-  final h = y1 - y0;
-  for (var k = 0; k < 5; k++) {
-    final x = x0 + (x1 - x0) * (0.12 + 0.76 * hash01(seed, 300 + k));
-    final z = z0 + (z1 - z0) * (0.12 + 0.76 * hash01(seed, 320 + k));
-    final c = k.isEven ? 0xFFEDE6D6 : 0xFFA8643A;
-    final t = h * 0.6;
-    out.add(
-      Solid(
-        i,
-        boxFaces(
-          x - t * 0.6,
-          y0,
-          z - t * 0.4,
-          x + t * 0.6,
-          y0 + t,
-          z + t * 0.4,
-          Surface.own,
-          ao: 1.0,
-          tint: c,
-        ),
-      ),
-    );
-    out.add(
-      Solid(
-        i,
-        boxFaces(
-          x + t * 0.35,
-          y0 + t * 0.7,
-          z - t * 0.18,
-          x + t * 0.75,
-          y1,
-          z + t * 0.18,
-          Surface.own,
-          ao: 1.02,
-          tint: c,
-        ),
-      ),
-    );
-    out.add(
-      Solid(
-        i,
-        boxFaces(
-          x + t * 0.48,
-          y1,
-          z - t * 0.06,
-          x + t * 0.66,
-          y1 + t * 0.2,
-          z + t * 0.06,
-          Surface.own,
-          ao: 1.0,
-          tint: 0xFFB8302A,
-        ),
-      ),
-    );
+) => const [];
+
+/// Una gallina de bloques parada en ([cx], [y0], [cz]) mirando hacia
+/// [rumbo] (radianes, cero hacia +x), de [t] de alto y de color [c]: las
+/// patas, el cuerpo, la cola levantada, la cabeza con el pico, la cresta y
+/// la barbilla. [pica] (de cero a uno) le baja la cabeza a picotear.
+/// Cada caja son seis caras seguidas, como en `ovejaFacets`.
+List<Facet> gallinaFacets(
+  double cx,
+  double y0,
+  double cz,
+  double rumbo,
+  double t,
+  int c, {
+  double pica = 0,
+}) {
+  const pico = 0xFFE2A83C, rojo = 0xFFB8302A;
+  final fx = math.cos(rumbo), fz = math.sin(rumbo);
+  final sx = -fz, sz = fx;
+  V3 en(double l, double y, double b) =>
+      V3(cx + (fx * l + sx * b) * t, y0 + y * t, cz + (fz * l + sz * b) * t);
+  final out = <Facet>[];
+  void caja(double a0, double a1, double v0, double v1, double b, int col) {
+    final v = [
+      en(a0, v0, -b),
+      en(a1, v0, -b),
+      en(a1, v0, b),
+      en(a0, v0, b),
+      en(a0, v1, -b),
+      en(a1, v1, -b),
+      en(a1, v1, b),
+      en(a0, v1, b),
+    ];
+    final mid = en((a0 + a1) / 2, (v0 + v1) / 2, 0);
+    for (final q in const [
+      [0, 1, 2, 3],
+      [4, 7, 6, 5],
+      [0, 4, 5, 1],
+      [1, 5, 6, 2],
+      [2, 6, 7, 3],
+      [3, 7, 4, 0],
+    ]) {
+      final f = [for (final k in q) v[k]];
+      out.add(Facet(f, Facet.normalOf(f, away: mid), Surface.own, tint: col));
+    }
   }
+
+  // La cabeza baja y se adelanta un poco al picotear.
+  final dy = -0.3 * pica, dl = 0.1 * pica;
+  caja(-0.05, 0.0, 0, 0.24, 0.11, pico);
+  caja(0.04, 0.09, 0, 0.24, 0.11, pico);
+  caja(-0.3, 0.26, 0.22, 0.62, 0.2, c);
+  caja(-0.44, -0.26, 0.48, 0.8, 0.11, c);
+  caja(0.16 + dl, 0.38 + dl, 0.55 + dy, 0.92 + dy, 0.13, c);
+  caja(0.38 + dl, 0.5 + dl, 0.7 + dy, 0.78 + dy, 0.05, pico);
+  caja(0.2 + dl, 0.34 + dl, 0.92 + dy, 1.0 + dy, 0.035, rojo);
+  caja(0.38 + dl, 0.44 + dl, 0.58 + dy, 0.7 + dy, 0.04, rojo);
   return out;
 }
 
@@ -4482,7 +4499,10 @@ List<Solid> _herramientas(
   final out = <Solid>[];
   // La horca, a la izquierda, con los dientes para arriba.
   final hx = x0 + w * 0.3;
-  final pieH = V3(hx, y0, z1), puntaH = V3(hx, y0 + h * 0.72, z0 + 0.02);
+  // Los dientes acaban contra la pared, no más allá: el mango llega hasta
+  // el 72 % de esa misma línea.
+  final pieH = V3(hx, y0, z1);
+  final puntaH = V3(hx, y0 + h * 0.72, z1 + (z0 + 0.03 - z1) * 0.72);
   out.add(Solid(i, _vara(pieH, puntaH, 0.035, mango)));
   // El travesaño y los tres dientes, en el mismo plano inclinado.
   final dz = (puntaH.z - pieH.z) / (puntaH.y - pieH.y);
@@ -5117,5 +5137,277 @@ List<Solid> _armazonPotro(
       _maderaPotro,
       ao: 0.96,
     ),
+  ];
+}
+
+/// La caseta del gallinero: una caja baja de tablas —las del cobertizo del
+/// corral— sobre cuatro patitas de madera asentadas en sus piedras, con la
+/// boca oscura abajo a la izquierda del frente y la escalerita que baja de
+/// ella al suelo. Sin ventanas ni postes: el tejado hace el resto.
+List<Solid> _caseta(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const tabla = 0xFF9A7650, piedra = 0xFFAFA38A;
+  final w = x1 - x0;
+  final piso = y0 + 0.17;
+  final caja = boxFaces(
+    x0,
+    piso,
+    z0,
+    x1,
+    y1,
+    z1,
+    Surface.own,
+    ao: 0.97,
+    tint: tabla,
+  );
+  // La boca de las gallinas: a ras del piso, oscura como la de un horno.
+  final bx = x0 + w * 0.24;
+  const ba = 0.11, bh = 0.3;
+  for (var k = 0; k < caja.length; k++) {
+    final f = caja[k];
+    if (f.n.z <= 0.5) continue;
+    caja[k] = Facet(
+      f.v,
+      f.n,
+      f.surface,
+      ao: f.ao,
+      tint: f.tint,
+      decals: [
+        Facet(
+          [
+            V3(bx - ba, piso, z1),
+            V3(bx + ba, piso, z1),
+            V3(bx + ba, piso + bh, z1),
+            V3(bx - ba, piso + bh, z1),
+          ],
+          f.n,
+          Surface.hollow,
+        ),
+      ],
+    );
+  }
+  return [
+    for (final (x, z) in [
+      (x0 + 0.12, z0 + 0.12),
+      (x1 - 0.12, z0 + 0.12),
+      (x0 + 0.12, z1 - 0.12),
+      (x1 - 0.12, z1 - 0.12),
+    ]) ...[
+      Solid(
+        i,
+        prismFaces(
+          Plaza.ring(x, z, 0.11),
+          y0,
+          y0 + 0.07,
+          Surface.own,
+          ao: 0.94,
+          tint: piedra,
+        ),
+      ),
+      _caja(
+        i,
+        x - 0.06,
+        y0 + 0.07,
+        z - 0.06,
+        x + 0.06,
+        piso,
+        z + 0.06,
+        _maderaPozo,
+        ao: 0.92,
+      ),
+    ],
+    Solid(i, caja),
+    // La escalerita, de la boca al suelo.
+    ..._rampa(i, bx - ba, y0, z1, bx + ba, piso + 0.02, z1 + (piso - y0) * 2.4),
+  ];
+}
+
+/// Un tejado a cuatro aguas: el alero bajo, de canto, y las cuatro caídas
+/// que suben al caballete corto que corre por el lado largo (o a la punta,
+/// si es cuadrado).
+List<Facet> _cuatroAguas(
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  final w = x1 - x0, d = z1 - z0;
+  final g = math.min(0.06, (y1 - y0) * 0.2);
+  final medio = math.min(w, d) / 2;
+  final cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  final mid = V3(cx, (y0 + y1) / 2, cz);
+  Facet cara(List<V3> v) =>
+      Facet(v, Facet.normalOf(v, away: mid), Surface.tile);
+  final a = V3(x0, y0, z0), b = V3(x1, y0, z0);
+  final c = V3(x1, y0, z1), e = V3(x0, y0, z1);
+  final a1 = V3(x0, y0 + g, z0), b1 = V3(x1, y0 + g, z0);
+  final c1 = V3(x1, y0 + g, z1), e1 = V3(x0, y0 + g, z1);
+  // El caballete.
+  final r0 = w >= d ? V3(x0 + medio, y1, cz) : V3(cx, y1, z0 + medio);
+  final r1 = w >= d ? V3(x1 - medio, y1, cz) : V3(cx, y1, z1 - medio);
+  return [
+    cara([a, b, c, e]),
+    cara([a, a1, b1, b]),
+    cara([b, b1, c1, c]),
+    cara([c, c1, e1, e]),
+    cara([e, e1, a1, a]),
+    if (w >= d) ...[
+      cara([a1, b1, r1, r0]),
+      cara([c1, e1, r0, r1]),
+      cara([b1, c1, r1]),
+      cara([e1, a1, r0]),
+    ] else ...[
+      cara([b1, c1, r1, r0]),
+      cara([e1, a1, r0, r1]),
+      cara([a1, b1, r0]),
+      cara([c1, e1, r1]),
+    ],
+  ];
+}
+
+/// A qué altura de la caja del palomar va la tablita de posar, y cuánto
+/// vuela: lo saben también las palomas, que se posan en ella.
+const double palomarTablita = 0.26, palomarVuelo = 0.17;
+
+/// El palomar: una caja de tablas —las del cobertizo del corral— con dos
+/// bocas oscuras en cada cara, del tamaño de las ventanas del pueblo, y
+/// debajo la tablita donde se posan las palomas.
+List<Solid> _palomar(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const tabla = 0xFF9A7650, liston = 0xFF5E4430;
+  final w = x1 - x0, h = y1 - y0, d = z1 - z0;
+  final caja = boxFaces(
+    x0,
+    y0,
+    z0,
+    x1,
+    y1,
+    z1,
+    Surface.own,
+    ao: 0.97,
+    tint: tabla,
+  );
+  const bw = 0.13;
+  final y = y0 + h * palomarTablita, bh = h * 0.42;
+  final out = <Solid>[];
+  for (var k = 0; k < caja.length; k++) {
+    final f = caja[k];
+    if (f.n.y.abs() > 0.01) continue;
+    final onZ = f.n.z.abs() > 0.5;
+    final lo = onZ ? x0 : z0, largo = onZ ? w : d;
+    final fuera = onZ ? (f.n.z > 0 ? z1 : z0) : (f.n.x > 0 ? x1 : x0);
+    final decals = <Facet>[];
+    for (final u in const [0.27, 0.73]) {
+      final c = lo + largo * u;
+      decals.add(
+        Facet(
+          onZ
+              ? [
+                  V3(c - bw, y, fuera),
+                  V3(c + bw, y, fuera),
+                  V3(c + bw, y + bh, fuera),
+                  V3(c - bw, y + bh, fuera),
+                ]
+              : [
+                  V3(fuera, y, c - bw),
+                  V3(fuera, y, c + bw),
+                  V3(fuera, y + bh, c + bw),
+                  V3(fuera, y + bh, c - bw),
+                ],
+          f.n,
+          Surface.hollow,
+        ),
+      );
+    }
+    caja[k] = Facet(
+      f.v,
+      f.n,
+      f.surface,
+      ao: f.ao,
+      tint: f.tint,
+      decals: decals,
+    );
+  }
+  // La tablita de posar: un marco que da la vuelta a la caja.
+  const g = 0.04, v = palomarVuelo;
+  out.add(_caja(i, x0 - v, y - g, z0 - v, x1 + v, y, z1 + v, liston));
+  return [...out, Solid(i, caja)];
+}
+
+/// Las palomas no se archivan con lo quieto: andan al pie del palomar y se
+/// posan en él, así que se dibujan cada fotograma (ver `palomarBirds`).
+List<Solid> _palomas(
+  int i,
+  int seed,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) => const [];
+
+/// La rampa: una tabla que baja de −z, arriba, a +z, en el suelo, con sus
+/// listones atravesados.
+List<Solid> _rampa(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const tabla = 0xFF8A6A48, liston = 0xFF5E4430;
+  final cx = (x0 + x1) / 2, w = x1 - x0;
+  V3 en(double u) => V3(cx, y1 + (y0 - y1) * u, z0 + (z1 - z0) * u);
+  return [
+    Solid(i, _vara(en(0), en(1), w, tabla, grueso: 0.05)),
+    for (final u in [0.2, 0.45, 0.7, 0.93])
+      Solid(
+        i,
+        _vara(
+          en(u - 0.03) + const V3(0, 0.035, 0),
+          en(u + 0.03) + const V3(0, 0.035, 0),
+          w * 1.08,
+          liston,
+          grueso: 0.035,
+        ),
+      ),
+  ];
+}
+
+/// El comedero: el cajón de madera y el grano adentro.
+List<Solid> _comedero(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const madera = 0xFF7A5A3A, grano = 0xFFCDB070;
+  const b = 0.04;
+  final h = y1 - y0;
+  return [
+    _caja(i, x0, y0, z0, x1, y0 + h * 0.8, z1, madera),
+    _caja(i, x0 + b, y0 + h * 0.8, z0 + b, x1 - b, y1, z1 - b, grano, ao: 1.02),
   ];
 }

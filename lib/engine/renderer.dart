@@ -803,6 +803,30 @@ class TownPainter extends CustomPainter {
         }
       }
     }
+    for (final b in town.buildings) {
+      for (var k = 0; k < b.placedPieces; k++) {
+        final j = b.firstPiece + k;
+        if (j >= town.pieces.length) break;
+        final piece = town.pieces[j];
+        if (piece.kind != PieceKind.hens) continue;
+        final tam = piece.y1 - piece.y0;
+        for (final (x, z, _, _, _) in bandada(piece, tOvejas)) {
+          final at = p.project(V3(x, 0.007, z));
+          if (at == null) continue;
+          final r = p.focal / at.depth * 0.42 * tam;
+          if (r < 1.1) continue;
+          canvas.drawCircle(
+            Offset(at.x, at.y),
+            r,
+            Paint()
+              ..shader = ui.Gradient.radial(Offset(at.x, at.y), r, [
+                pal.ink.withValues(alpha: 0.24 * pal.daylight),
+                pal.ink.withValues(alpha: 0),
+              ]),
+          );
+        }
+      }
+    }
     for (final v in folk) {
       final at = p.project(V3(v.at.x, 0.007, v.at.z));
       if (at == null) continue;
@@ -3284,6 +3308,11 @@ class TownPainter extends CustomPainter {
         case PieceKind.anvil:
         case PieceKind.shoeboard:
         case PieceKind.horse:
+        case PieceKind.coop:
+        case PieceKind.trough:
+        case PieceKind.dovecote:
+        case PieceKind.doves:
+        case PieceKind.hiproof:
           break;
         default:
           porCasa.putIfAbsent(pc.building, () => []).add(pc);
@@ -3997,21 +4026,139 @@ class TownPainter extends CustomPainter {
     return [(ax, az, ar, 1.0), (bx, bz, br, 1.0), (cx, cz, cr, 0.68)];
   }
 
-  /// Las ovejas de los corrales de un pueblo, dibujadas cada fotograma. Van
-  /// por el árbol como la gente, por lo mismo que las abejas. De noche se
-  /// quedan quietas.
+  /// Las gallinas de un gallinero en el instante [t]: (x, z, rumbo, color,
+  /// cuánto picotea). Cinco, cada una en su pedazo del rectángulo de la
+  /// pieza para no chocarse: dan unos pasitos, se quedan, y cada tanto bajan
+  /// la cabeza a picotear.
+  static List<(double, double, double, int, double)> bandada(
+    TownPiece piece,
+    double t,
+  ) {
+    final x0 = piece.x0, z0 = piece.z0;
+    final w = piece.x1 - piece.x0, d = piece.z1 - piece.z0;
+    const paso = 1.1;
+    const zonas = [
+      (0.04, 0.16, 0.6, 0.85),
+      (0.28, 0.42, 0.05, 0.3),
+      (0.5, 0.62, 0.6, 0.85),
+      (0.72, 0.82, 0.05, 0.3),
+      (0.92, 0.97, 0.6, 0.85),
+    ];
+    final out = <(double, double, double, int, double)>[];
+    for (var k = 0; k < zonas.length; k++) {
+      final (u0, u1, v0, v1) = zonas[k];
+      final periodo = 4.0 + 3.5 * hash01(piece.seed, 281, k);
+      final tt = t + periodo * hash01(piece.seed, 283, k);
+      final n = (tt / periodo).floor();
+      final local = tt - n * periodo;
+      (double, double) meta(int m) => (
+        x0 + w * (u0 + (u1 - u0) * hash01(piece.seed, 285 + k, m)),
+        z0 + d * (v0 + (v1 - v0) * hash01(piece.seed, 287 + k, m)),
+      );
+      final (ax, az) = meta(n - 1);
+      final (bx, bz) = meta(n);
+      final (px, pz) = meta(n - 2);
+      final arranca = periodo - paso;
+      final color = k.isEven ? 0xFFEDE6D6 : 0xFFA8643A;
+      if (local < arranca) {
+        // Quieta donde llegó; a mitad de la espera, dos picotazos.
+        final q = local / arranca;
+        final pica = q > 0.25 && q < 0.75
+            ? math.sin((q - 0.25) * 4 * math.pi).abs()
+            : 0.0;
+        out.add((ax, az, math.atan2(az - pz, ax - px), color, pica));
+      } else {
+        final s = (local - arranca) / paso;
+        final e = s * s * (3 - 2 * s);
+        out.add((
+          ax + (bx - ax) * e,
+          az + (bz - az) * e,
+          math.atan2(bz - az, bx - ax),
+          color,
+          0.0,
+        ));
+      }
+    }
+    return out;
+  }
+
+  /// Las caras de unos animales de bloques, listas para ir por el árbol: de
+  /// cada uno ([donde], sus [caras] en cajas de a seis), del más lejano al
+  /// más cercano, y dentro de cada uno, sus cajas igual; de cada caja, sólo
+  /// las caras que miran al ojo. Sin eso se pintaban las de atrás encima de
+  /// las de delante y el animal parecía transparente.
+  void _animalesAlArbol(
+    Projector p,
+    List<(V3 donde, List<Facet> caras)> animales,
+    List<Rider> out,
+  ) {
+    final eye = p.eye;
+    animales.sort((a, b) => (b.$1 - eye).length.compareTo((a.$1 - eye).length));
+    for (final (_, caras) in animales) {
+      final cajas = <(double, List<Facet>)>[];
+      for (var k = 0; k + 6 <= caras.length; k += 6) {
+        final caja = caras.sublist(k, k + 6);
+        var c = const V3(0, 0, 0);
+        for (final f in caja) {
+          for (final v in f.v) {
+            c = c + v;
+          }
+        }
+        c = c * (1 / 24);
+        cajas.add(((c - eye).length, caja));
+      }
+      cajas.sort((a, b) => b.$1.compareTo(a.$1));
+      for (final (_, caja) in cajas) {
+        for (final f in caja) {
+          final m = eye - f.v[0];
+          if (f.n.x * m.x + f.n.y * m.y + f.n.z * m.z <= 0) continue;
+          f.piece = -1;
+          out.add(Rider(f, 200000 + out.length, -1));
+        }
+      }
+    }
+  }
+
+  /// Las ovejas de los corrales y las gallinas de los gallineros de un
+  /// pueblo, dibujadas cada fotograma. Van por el árbol como la gente, por
+  /// lo mismo que las abejas. De noche se quedan quietas.
   List<Rider> _ovejasQueAndan(Projector p, TownEntry e, int take, bool night) {
     final out = <Rider>[];
     final pieces = e.layout.pieces;
     final t = night ? 0.0 : scene.time;
+    TownPiece? casita;
     for (var j = 0; j < take && j < pieces.length; j++) {
       final piece = pieces[j];
-      if (piece.kind != PieceKind.sheep) continue;
-      for (final (x, z, rumbo, tam) in rebano(piece, t)) {
-        for (final f in ovejaFacets(x, piece.y0, z, rumbo, tam)) {
-          f.piece = -1;
-          out.add(Rider(f, 200000 + out.length, -1));
+      if (piece.kind == PieceKind.sheep) {
+        _animalesAlArbol(p, [
+          for (final (x, z, rumbo, tam) in rebano(piece, t))
+            (V3(x, piece.y0, z), ovejaFacets(x, piece.y0, z, rumbo, tam)),
+        ], out);
+      } else if (piece.kind == PieceKind.dovecote) {
+        casita = piece;
+      } else if (piece.kind == PieceKind.doves) {
+        // Dos piezas: las posadas en la tablita de la casita, y las del
+        // suelo, que de noche duermen.
+        final arriba = piece.y0 > 0.3;
+        final aves = [
+          if (arriba || !night)
+            for (final v in palomarBirds(piece, t, casita: casita))
+              ((v.at - p.eye).length, v),
+        ]..sort((a, b) => b.$1.compareTo(a.$1));
+        for (final (_, v) in aves) {
+          for (final f in birdFaces(v, p.eye)) {
+            out.add(Rider(f..piece = -1, 200000 + out.length, -1));
+          }
         }
+      } else if (piece.kind == PieceKind.hens) {
+        final tam = piece.y1 - piece.y0;
+        _animalesAlArbol(p, [
+          for (final (x, z, rumbo, color, pica) in bandada(piece, t))
+            (
+              V3(x, piece.y0, z),
+              gallinaFacets(x, piece.y0, z, rumbo, tam, color, pica: pica),
+            ),
+        ], out);
       }
     }
     return out;

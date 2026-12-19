@@ -68,8 +68,8 @@ void main() {
         }
         final cam = OrbitCamera()
           ..travelTarget = 0
-          ..focusZTarget = 0
-          ..focusYTarget = top * 0.45
+          ..focusZTarget = const int.fromEnvironment('FZ') / 10
+          ..focusYTarget = const bool.hasEnvironment('FZ') ? 0.1 : top * 0.45
           ..distanceTarget = dist > 0
               ? dist * 1.0
               : (math.max(entera.radius * 2.1, top * 2.6).clamp(6, 60) *
@@ -84,7 +84,7 @@ void main() {
             placed: pasos ? c + 1 : landmark.cost,
             palette: Palette.forMoment(11),
             camera: cam,
-            time: 3.0,
+            time: const int.fromEnvironment('T', defaultValue: 30) / 10,
             hourOfDay: 11,
             effects: EffectSystem(),
             budget: 22000,
