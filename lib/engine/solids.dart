@@ -5285,29 +5285,6 @@ List<Solid> _riostras(
   var abajo = y0 < 0.05 ? y0 + 0.25 : y0;
   for (final y in niveles) {
     final a = abajo, b = y;
-    out
-      ..add(
-        Solid(
-          i,
-          _vara(
-            V3(x0 + g, a, z0 + g / 2),
-            V3(x1 - g, b, z0 + g / 2),
-            t,
-            madera,
-          ),
-        ),
-      )
-      ..add(
-        Solid(
-          i,
-          _vara(
-            V3(x1 - g, a, z0 + g / 2),
-            V3(x0 + g, b, z0 + g / 2),
-            t,
-            madera,
-          ),
-        ),
-      );
     for (final x in [x0 + g / 2, x1 - g / 2]) {
       out
         ..add(Solid(i, _vara(V3(x, a, z0 + g), V3(x, b, z1 - g), t, madera)))
