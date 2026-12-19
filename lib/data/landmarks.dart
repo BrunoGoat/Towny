@@ -576,6 +576,31 @@ final List<Landmark> landmarks = [
           dz: cz,
           at: alto,
         );
+      } else if (v == 4) {
+        pieza(PieceKind.coop, cw, cd, 0.5, dx: cx, dz: cz);
+        pieza(
+          PieceKind.strawroof,
+          cw + 0.25,
+          cd + 0.3,
+          1.0,
+          dx: cx,
+          dz: cz,
+          at: 0.5,
+        );
+      } else if (v == 5) {
+        pieza(PieceKind.coop, 1.0, 1.3, 0.5, dx: -0.9, dz: -0.15);
+        pieza(PieceKind.roof, 1.3, 1.5, 1.0, dx: -0.9, dz: -0.15, at: 0.5);
+      } else if (v == 6) {
+        pieza(PieceKind.coop, cw, cd, 0.68, dx: cx, dz: cz);
+        pieza(
+          PieceKind.roof,
+          cw + 0.3,
+          cd + 0.4,
+          0.85,
+          dx: cx,
+          dz: cz,
+          at: 0.68,
+        );
       } else if (v == 3) {
         pieza(PieceKind.coop, cw, cd, 0.5, dx: cx, dz: cz);
         pieza(

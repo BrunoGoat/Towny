@@ -5167,7 +5167,9 @@ List<Solid> _caseta(
 
   // La boca de las gallinas: baja, a ras del piso, oscura como la de un
   // horno; a la izquierda del frente, y la ventana a la derecha.
-  final bx = x0 + w * 0.28, ba = w * 0.1, bh = alto * (baja ? 0.7 : 0.3);
+  final bx = x0 + w * (v == 5 ? 0.5 : 0.28),
+      ba = w * 0.1,
+      bh = alto * (baja ? 0.7 : 0.3);
   for (var k = 0; k < caja.length; k++) {
     final f = caja[k];
     if (f.n.y.abs() > 0.01) continue;
@@ -5262,7 +5264,7 @@ List<Solid> _caseta(
         z1 + (piso - y0) * 2.4,
       ),
     // El ponedero y su tapa, que vuela un poco.
-    if (!baja)
+    if (!baja || v == 6)
       _caja(
         i,
         x1,
@@ -5273,7 +5275,7 @@ List<Solid> _caseta(
         z1 - d * 0.18,
         tabla,
       ),
-    if (!baja)
+    if (!baja || v == 6)
       _caja(
         i,
         x1,
