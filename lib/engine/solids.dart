@@ -5171,8 +5171,8 @@ List<Solid> _caseta(
 
   // La boca de las gallinas: baja, a ras del piso, oscura como la de un
   // horno; a la izquierda del frente, y la ventana a la derecha.
-  final bx = x0 + w * (v == 5 ? 0.5 : 0.28),
-      ba = w * 0.1,
+  final bx = x0 + w * (v == 5 ? 0.24 : 0.28),
+      ba = v == 5 ? 0.11 : w * 0.1,
       bh =
           alto *
           (v == 5
