@@ -241,17 +241,12 @@ final List<Landmark> landmarks = [
       }) =>
           m.box(k, w, d, ht, dx: dx, dz: dz, at: at, ridge: true, fixed: true);
       // De poste: un poste grueso asentado en su piedra, la casita arriba
-      // con sus bocas y su tablita, y el tejadito del pozo.
+      // con sus bocas y su tablita, y un tejado en punta a cuatro aguas.
+      // Las palomas, lo último: tres por el suelo y dos posadas en la
+      // tablita.
       pieza(PieceKind.woodpost, 0.24, 0.24, 1.5);
       pieza(PieceKind.dovecote, 1.2, 0.85, 0.8, at: 1.5);
-      const techo = int.fromEnvironment('TECHO', defaultValue: 1);
-      pieza(
-        PieceKind.hiproof,
-        techo == 2 ? 1.5 : 1.6,
-        techo == 2 ? 1.15 : 1.25,
-        techo == 2 ? 0.85 : 0.5,
-        at: 2.3,
-      );
+      pieza(PieceKind.hiproof, 1.5, 1.15, 0.85, at: 2.3);
       pieza(PieceKind.doves, 1.9, 0.8, 0.2, dz: 1.15);
       m.unanchor();
     },

@@ -4186,6 +4186,7 @@ class TownPainter extends CustomPainter {
     final out = <Rider>[];
     final pieces = e.layout.pieces;
     final t = night ? 0.0 : scene.time;
+    TownPiece? casita;
     for (var j = 0; j < take && j < pieces.length; j++) {
       final piece = pieces[j];
       if (piece.kind == PieceKind.sheep) {
@@ -4193,11 +4194,16 @@ class TownPainter extends CustomPainter {
           for (final (x, z, rumbo, tam) in rebano(piece, t))
             (V3(x, piece.y0, z), ovejaFacets(x, piece.y0, z, rumbo, tam)),
         ], out);
-      } else if (piece.kind == PieceKind.doves ||
-          piece.kind == PieceKind.dovecote) {
-        if (night && piece.kind == PieceKind.doves) continue;
+      } else if (piece.kind == PieceKind.dovecote) {
+        casita = piece;
+      } else if (piece.kind == PieceKind.doves) {
+        // Llegan todas con su pieza: las del suelo, que de noche duermen, y
+        // las posadas en la tablita de la casita.
         final aves = [
-          for (final v in palomarBirds(piece, t)) ((v.at - p.eye).length, v),
+          if (!night)
+            for (final v in palomarBirds(piece, t)) ((v.at - p.eye).length, v),
+          if (casita != null)
+            for (final v in palomarBirds(casita, t)) ((v.at - p.eye).length, v),
         ]..sort((a, b) => b.$1.compareTo(a.$1));
         for (final (_, v) in aves) {
           for (final f in birdFaces(v, p.eye)) {

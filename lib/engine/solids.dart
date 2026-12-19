@@ -5240,15 +5240,13 @@ List<Facet> _cuatroAguas(
   double y1,
   double z1,
 ) {
-  const madera = int.fromEnvironment('TECHO') == 3;
   final w = x1 - x0, d = z1 - z0;
   final g = math.min(0.06, (y1 - y0) * 0.2);
   final medio = math.min(w, d) / 2;
   final cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   final mid = V3(cx, (y0 + y1) / 2, cz);
-  Facet cara(List<V3> v) => madera
-      ? Facet(v, Facet.normalOf(v, away: mid), Surface.own, tint: 0xFF6E5236)
-      : Facet(v, Facet.normalOf(v, away: mid), Surface.tile);
+  Facet cara(List<V3> v) =>
+      Facet(v, Facet.normalOf(v, away: mid), Surface.tile);
   final a = V3(x0, y0, z0), b = V3(x1, y0, z0);
   final c = V3(x1, y0, z1), e = V3(x0, y0, z1);
   final a1 = V3(x0, y0 + g, z0), b1 = V3(x1, y0 + g, z0);
