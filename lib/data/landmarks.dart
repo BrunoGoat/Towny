@@ -719,20 +719,23 @@ final List<Landmark> landmarks = [
         for (var n = 0; n < 3; n++) {
           final suelo = n == 0 ? 0.0 : n * tramo + 0.12;
           final piso = (n + 1) * tramo;
-          final vuelo = n == 2 ? 1.9 : 1.6;
+          final ultimo = n == 2;
           pieza(PieceKind.braces, lado, lado, piso - suelo, at: suelo);
+          pieza(
+            PieceKind.spiralstair,
+            2.3,
+            2.3,
+            piso - suelo + (ultimo ? 0 : 0.12),
+            at: suelo,
+          );
+          final vuelo = ultimo ? 2.3 : 1.42;
           pieza(PieceKind.deck, vuelo, vuelo, 0.12, at: piso);
-          if (n == 0) {
-            pieza(PieceKind.ladder, 0.42, 0.9, piso + 0.1, dz: 0.8 + 0.45);
-          } else {
-            pieza(PieceKind.ladder, 0.42, 0.8, piso - suelo, at: suelo);
-          }
         }
         const arriba = 3 * tramo + 0.12;
-        pieza(PieceKind.railfence, 1.72, 0.1, 0.5, dz: -0.87, at: arriba);
-        pieza(PieceKind.railfence, 0.1, 1.72, 0.5, dx: -0.87, at: arriba);
-        pieza(PieceKind.railfence, 0.1, 1.72, 0.5, dx: 0.87, at: arriba);
-        pieza(PieceKind.hiproof, 2.3, 2.3, 0.9, at: alto);
+        pieza(PieceKind.railfence, 2.12, 0.1, 0.5, dz: -1.07, at: arriba);
+        pieza(PieceKind.railfence, 0.1, 2.12, 0.5, dx: -1.07, at: arriba);
+        pieza(PieceKind.railfence, 0.1, 2.12, 0.5, dx: 1.07, at: arriba);
+        pieza(PieceKind.hiproof, 2.7, 2.7, 0.95, at: alto);
         pieza(PieceKind.banner, 0.5, 0.5, 1.5, at: alto + 0.8);
         m.unanchor();
         return;

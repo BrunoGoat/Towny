@@ -257,6 +257,9 @@ List<Solid> solidsOf(
     case PieceKind.deck:
       return [_caja(i, x0, y0, z0, x1, y1, z1, 0xFF9A7650, ao: 1.0)];
 
+    case PieceKind.spiralstair:
+      return _caracol(i, x0, y0, z0, x1, y1, z1);
+
     case PieceKind.ladder:
       return _escalera(i, x0, y0, z0, x1, y1, z1);
 
@@ -5565,5 +5568,49 @@ List<Solid> _comedero(
   return [
     _caja(i, x0, y0, z0, x1, y0 + h * 0.8, z1, madera),
     _caja(i, x0 + b, y0 + h * 0.8, z0 + b, x1 - b, y1, z1 - b, grano, ao: 1.02),
+  ];
+}
+
+/// La escalera de caracol de una torre de madera: cuadrada, pegada a la
+/// torre por fuera, da una vuelta entera en lo que sube la pieza. Veinte
+/// peldaños de tabla: cuatro por lado y un descanso en cada esquina.
+List<Solid> _caracol(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const ancho = 0.42;
+  const tabla = 0xFF9A7650;
+  final cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  final r = (x1 - x0) / 2, d = r - ancho;
+  final paso = d / 2;
+  // Cada peldaño, visto desde arriba: (x0, z0, x1, z1) respecto del centro.
+  final celdas = <(double, double, double, double)>[
+    for (var k = 0; k < 4; k++) (-d + k * paso, d, -d + (k + 1) * paso, r),
+    (d, d, r, r),
+    for (var k = 0; k < 4; k++) (d, d - (k + 1) * paso, r, d - k * paso),
+    (d, -r, r, -d),
+    for (var k = 0; k < 4; k++) (d - (k + 1) * paso, -r, d - k * paso, -d),
+    (-r, -r, -d, -d),
+    for (var k = 0; k < 4; k++) (-r, -d + k * paso, -d, -d + (k + 1) * paso),
+    (-r, d, -d, r),
+  ];
+  final sube = (y1 - y0) / celdas.length;
+  return [
+    for (var k = 0; k < celdas.length; k++)
+      _caja(
+        i,
+        cx + celdas[k].$1,
+        y0 + k * sube,
+        cz + celdas[k].$2,
+        cx + celdas[k].$3,
+        y0 + (k + 1) * sube,
+        cz + celdas[k].$4,
+        tabla,
+      ),
   ];
 }
