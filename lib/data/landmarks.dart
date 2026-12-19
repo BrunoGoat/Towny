@@ -244,7 +244,14 @@ final List<Landmark> landmarks = [
       // con sus bocas y su tablita, y el tejadito del pozo.
       pieza(PieceKind.woodpost, 0.24, 0.24, 1.5);
       pieza(PieceKind.dovecote, 1.2, 0.85, 0.8, at: 1.5);
-      pieza(PieceKind.roof, 1.6, 1.2, 0.55, at: 2.3);
+      const techo = int.fromEnvironment('TECHO', defaultValue: 1);
+      pieza(
+        PieceKind.hiproof,
+        techo == 2 ? 1.5 : 1.6,
+        techo == 2 ? 1.15 : 1.25,
+        techo == 2 ? 0.85 : 0.5,
+        at: 2.3,
+      );
       pieza(PieceKind.doves, 1.9, 0.8, 0.2, dz: 1.15);
       m.unanchor();
     },

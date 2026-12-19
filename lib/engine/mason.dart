@@ -190,6 +190,9 @@ enum PieceKind {
   /// Las palomas, en el suelo al pie del palomar.
   doves,
 
+  /// Un tejado a cuatro aguas, con su caballete corto: el del palomar.
+  hiproof,
+
   /// Un caballo quieto, de cajas: tordillo, con la crin y la cola oscuras.
   /// Mira hacia −x.
   horse,
@@ -344,6 +347,7 @@ class Mason {
     PieceKind.trough,
     PieceKind.dovecote,
     PieceKind.doves,
+    PieceKind.hiproof,
     PieceKind.banner,
     PieceKind.wheel,
     PieceKind.sail,
