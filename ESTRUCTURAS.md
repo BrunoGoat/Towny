@@ -159,9 +159,6 @@ con gente puesta al lado.
 
 ## En discusión
 
-- Palomar (7): dos intentos que no convencieron (torre ochavada con
-  agujeros y palomas; torre cuadrada de entramado con bocas y tablitas). En
-  la app sigue el de antes.
 - Atalaya (7): rehecha. Torre de piedra sobre un zócalo bajo, tres cuerpos
   que se angostan, voladizo de piedra, garita con ventanas y tejado en
   punta. Falta mirarla.
@@ -252,3 +249,13 @@ con gente puesta al lado.
   su tejadito a dos aguas; el comedero con el grano; y al final las cinco
   gallinas, blancas y rojizas, que andan cada una por su rincón y picotean.
   Orden: las cuatro vallas, la caseta, el tejado, el comedero, las gallinas.
+- Palomar (5): de poste, de madera, y ya no una torre. Un poste grueso
+  asentado en su piedra; arriba, la casita de tablas —las del cobertizo del
+  corral— con dos bocas oscuras por cara, del tamaño de las ventanas del
+  pueblo, y la tablita de posar que le da la vuelta; y un tejado en punta a
+  cuatro aguas, pieza nueva. Las bocas no se encienden de noche: ahí no vive
+  nadie. Las palomas son las del consejero y van en dos piezas: primero las
+  cuatro posadas en la tablita, una por cara, que giran la cabeza; después
+  las cinco del suelo, repartidas alrededor del poste, que andan con su
+  cabeceo y picotean, y de noche duermen. Orden: el poste, la casita, el
+  tejado, las palomas de arriba, las de abajo.
