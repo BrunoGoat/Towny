@@ -199,9 +199,6 @@ enum PieceKind {
   /// Una escalera de mano apoyada, que sube de +z a −z.
   ladder,
 
-  /// La escalera de caracol, cuadrada, que rodea una torre de madera.
-  spiralstair,
-
   /// Los travesaños y las riostras en cruz entre los postes de la atalaya.
   braces,
 
@@ -365,7 +362,6 @@ class Mason {
     PieceKind.hiproof,
     PieceKind.deck,
     PieceKind.ladder,
-    PieceKind.spiralstair,
     PieceKind.braces,
     PieceKind.alarmbell,
     PieceKind.banner,
