@@ -2901,13 +2901,13 @@ class TownPainter extends CustomPainter {
       }
       return;
     }
-    final colour = hazeAt(
+    final colour = hazeArgb(
       _shade(f.n, _plainTone(f, pal), light, pal, f.ao, 0, 0, f.surface),
       p,
       at.x,
       at.z,
       pal,
-    ).toARGB32();
+    );
     _push(p, f.v, colour, null, null);
     final decals = f.decals;
     if (decals == null) return;
@@ -2929,13 +2929,13 @@ class TownPainter extends CustomPainter {
         _push(p, g.v, c, null, null);
         continue;
       }
-      final c = hazeAt(
+      final c = hazeArgb(
         _shade(g.n, _plainTone(g, pal), light, pal, g.ao, 0, 0, g.surface),
         p,
         at.x,
         at.z,
         pal,
-      ).toARGB32();
+      );
       _push(p, g.v, c, null, null);
     }
   }
@@ -3085,13 +3085,13 @@ class TownPainter extends CustomPainter {
       case Surface.hollow:
         // The dark inside an arch is a shadow, not a surface: it is not lit,
         // and lighting it is what turns an opening into a grey sticker.
-        return hazeAt(
+        return hazeArgb(
           Color.lerp(pal.ink, tone.stone, 0.22)!,
           p,
           piece.cx,
           piece.cz,
           pal,
-        ).toARGB32();
+        );
       case Surface.window:
         // La pared de alrededor, para saber cuánta luz le cabe todavía.
         final pared = hazeAt(
@@ -3107,13 +3107,13 @@ class TownPainter extends CustomPainter {
         // quedaba sin nadie, y un pueblo ya no se queda sin nadie.
         return null;
     }
-    return hazeAt(
+    return hazeArgb(
       _shade(f.n, albedo, light, pal, f.ao, flash, 0, f.surface),
       p,
       piece.cx,
       piece.cz,
       pal,
-    ).toARGB32();
+    );
   }
 
   // ------------------------------------------------------- la versión simple
