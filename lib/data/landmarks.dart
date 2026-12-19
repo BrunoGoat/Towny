@@ -723,26 +723,19 @@ final List<Landmark> landmarks = [
           pieza(PieceKind.woodpost, g, g, alto, dx: x * r, dz: z * r);
         }
         const lado = r * 2 + g - 0.02;
-        const esc = int.fromEnvironment('ESC', defaultValue: 1);
         for (var n = 0; n < 3; n++) {
           final suelo = n == 0 ? 0.0 : n * tramo + 0.12;
           final piso = (n + 1) * tramo;
           final vuelo = n == 2 ? 1.9 : 1.6;
           pieza(PieceKind.braces, lado, lado, piso - suelo, at: suelo);
-          pieza(PieceKind.deck, vuelo, vuelo, 0.12, at: piso);
-          if (esc == 3) {
-            pieza(PieceKind.ladder, 0.42, 0.8, piso - suelo, at: suelo);
-          }
+          pieza(PieceKind.hatchdeck, vuelo, vuelo, 0.12, at: piso);
         }
-        if (esc == 1) {
-          // Una sola escalera larga, apoyada, del suelo al mirador.
-          pieza(PieceKind.ladder, 0.5, 1.3, 3 * tramo + 0.1, dz: 0.95 + 0.65);
-        } else if (esc == 2) {
-          // Una sola escalera larga, derecha, pegada al frente de la torre.
-          pieza(PieceKind.ladder, 0.5, 0.12, 3 * tramo + 0.1, dz: 0.95 + 0.06);
-        }
+        // La escalera de mano: una sola, derecha, por el centro de la torre,
+        // que pasa por el hueco de cada tablado hasta el mirador.
+        pieza(PieceKind.ladder, 0.46, 0.1, 3 * tramo + 0.5);
         const arriba = 3 * tramo + 0.12;
         pieza(PieceKind.railfence, 1.72, 0.1, 0.5, dz: -0.87, at: arriba);
+        pieza(PieceKind.railfence, 1.72, 0.1, 0.5, dz: 0.87, at: arriba);
         pieza(PieceKind.railfence, 0.1, 1.72, 0.5, dx: -0.87, at: arriba);
         pieza(PieceKind.railfence, 0.1, 1.72, 0.5, dx: 0.87, at: arriba);
         pieza(PieceKind.hiproof, 2.3, 2.3, 0.9, at: alto);

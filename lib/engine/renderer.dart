@@ -3374,6 +3374,7 @@ class TownPainter extends CustomPainter {
         case PieceKind.doves:
         case PieceKind.hiproof:
         case PieceKind.deck:
+        case PieceKind.hatchdeck:
         case PieceKind.ladder:
         case PieceKind.braces:
         case PieceKind.alarmbell:

@@ -196,6 +196,9 @@ enum PieceKind {
   /// Un tablado de madera: el piso de la atalaya.
   deck,
 
+  /// Un tablado con el hueco en el centro por donde pasa la escalera.
+  hatchdeck,
+
   /// Una escalera de mano apoyada, que sube de +z a −z.
   ladder,
 
@@ -361,6 +364,7 @@ class Mason {
     PieceKind.doves,
     PieceKind.hiproof,
     PieceKind.deck,
+    PieceKind.hatchdeck,
     PieceKind.ladder,
     PieceKind.braces,
     PieceKind.alarmbell,

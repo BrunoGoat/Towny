@@ -257,6 +257,17 @@ List<Solid> solidsOf(
     case PieceKind.deck:
       return [_caja(i, x0, y0, z0, x1, y1, z1, 0xFF9A7650, ao: 1.0)];
 
+    case PieceKind.hatchdeck:
+      // Cuatro tablones alrededor del hueco de la escalera.
+      const hx = 0.31, hz = 0.22;
+      final cx = piece.cx, cz = piece.cz;
+      return [
+        _caja(i, x0, y0, z0, x1, y1, cz - hz, 0xFF9A7650, ao: 1.0),
+        _caja(i, x0, y0, cz + hz, x1, y1, z1, 0xFF9A7650, ao: 1.0),
+        _caja(i, x0, y0, cz - hz, cx - hx, y1, cz + hz, 0xFF9A7650, ao: 1.0),
+        _caja(i, cx + hx, y0, cz - hz, x1, y1, cz + hz, 0xFF9A7650, ao: 1.0),
+      ];
+
     case PieceKind.ladder:
       return _escalera(i, x0, y0, z0, x1, y1, z1);
 
