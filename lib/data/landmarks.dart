@@ -534,12 +534,13 @@ final List<Landmark> landmarks = [
     (m) {
       // Lo que dice «gallinero», con las mismas maneras que el corral:
       // - el gallinero cerrado por los cuatro lados con la cerca baja de
-      //   palos, que deja ver lo de adentro;
-      // - adentro, en un rincón, la caseta de tablas —las del cobertizo del
-      //   corral— sobre un zócalo bajo de piedra, con la boca por donde
-      //   entran las gallinas, la rampa que baja al suelo y el ponedero por
-      //   el costado, bajo su tejadito a dos aguas;
-      // - el comedero con el grano, y las gallinas.
+      //   palos, que deja ver lo de adentro; es lo primero que se pone;
+      // - adentro, en un rincón, la caseta baja de tablas —las del cobertizo
+      //   del corral— sobre sus patitas, con la boca por donde entran las
+      //   gallinas y la escalerita que baja al suelo, bajo su tejadito a dos
+      //   aguas;
+      // - el comedero con el grano, y al final las gallinas, que andan y
+      //   picotean.
       // Sobre el césped. Es un objeto: mide lo mismo en todos los pueblos.
       m.anchor(0, 0);
       void pieza(

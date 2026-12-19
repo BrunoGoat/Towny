@@ -103,7 +103,7 @@ con gente puesta al lado.
 
 ### Chicas
 
-- Gallinero (6)
+(Ninguna: todas aprobadas.)
 
 ### Medianas
 
@@ -218,8 +218,9 @@ con gente puesta al lado.
   del corral, para que nunca se choquen, y el corderito en el suyo, al lado
   del de su madre. El pilón con agua. Al lado, el cobertizo de
   tablas, cuadrado, con su ventanuco y un tejado de una sola caída, y la horca
-  y la pala apoyadas en el frente. Es un objeto: mide lo mismo en todos los
-  pueblos.
+  y la pala apoyadas en el frente. Las ovejas son la última pieza: primero
+  las vallas, el pilón, el cobertizo, su tejado y las herramientas. Es un
+  objeto: mide lo mismo en todos los pueblos.
 
 - Alfarería (6): taller de adobe en ocre, el color del barro, más ancho que
   hondo y con un tejado de una sola caída hacia la calle; el cartel del
@@ -244,3 +245,10 @@ con gente puesta al lado.
   cuello inclinado y sin orejas. Sube en este orden: los postes, el
   armazón, las cinchas, el tejado, el cartel, el yunque y, por último, el
   caballo. Es un objeto: mide lo mismo en todos los pueblos.
+- Gallinero (8): el cerco bajo de palos por los cuatro lados, como el del
+  corral, que es lo primero que se pone; adentro, en un rincón, la caseta
+  baja de tablas sobre cuatro patitas asentadas en piedras, con la boca
+  oscura a la izquierda del frente y la escalerita que baja al suelo, bajo
+  su tejadito a dos aguas; el comedero con el grano; y al final las cinco
+  gallinas, blancas y rojizas, que andan cada una por su rincón y picotean.
+  Orden: las cuatro vallas, la caseta, el tejado, el comedero, las gallinas.

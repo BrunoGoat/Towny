@@ -5131,9 +5131,10 @@ List<Solid> _armazonPotro(
   ];
 }
 
-/// La caseta del gallinero: cuatro patas, la caja de tablas con sus postes
-/// de esquina, la boca oscura abajo a la izquierda del frente, y el ponedero
-/// que sale por el costado de +x con su tapa.
+/// La caseta del gallinero: una caja baja de tablas —las del cobertizo del
+/// corral— sobre cuatro patitas de madera asentadas en sus piedras, con la
+/// boca oscura abajo a la izquierda del frente y la escalerita que baja de
+/// ella al suelo. Sin ventanas ni postes: el tejado hace el resto.
 List<Solid> _caseta(
   int i,
   double x0,
@@ -5143,17 +5144,9 @@ List<Solid> _caseta(
   double y1,
   double z1,
 ) {
-  // Las mismas tablas que el cobertizo del corral, sobre un zócalo bajo de
-  // piedra, un poco metido para adentro. Sin postes de esquina.
-  const tabla = 0xFF9A7650, piedra = 0xFFAFA38A, tapa = 0xFF7A5A3A;
-  final w = x1 - x0, h = y1 - y0, d = z1 - z0;
-  const v = int.fromEnvironment('CASETA', defaultValue: 5);
-  final patas = v == 1 || v == 5, baja = h < 0.7 || v == 5;
-  final piso = v == 5
-      ? y0 + 0.17
-      : baja
-      ? y0
-      : y0 + h * (patas ? 0.3 : 0.17);
+  const tabla = 0xFF9A7650, piedra = 0xFFAFA38A;
+  final w = x1 - x0;
+  final piso = y0 + 0.17;
   final caja = boxFaces(
     x0,
     piso,
@@ -5165,42 +5158,19 @@ List<Solid> _caseta(
     ao: 0.97,
     tint: tabla,
   );
-  // Una ventana como las de todas las casas del pueblo: del mismo tamaño,
-  // que se enciende de noche y se entabla con el abandono.
-  final alto = y1 - piso;
-  final wy0 = piso + alto * 0.4, wy1 = piso + alto * 0.8;
-  const hw = 0.15;
-  List<Facet> ventana(Facet f, double c, bool onZ, double out, int n) {
-    List<V3> rect(double a, double b, double p0, double p1) => onZ
-        ? [V3(a, p0, out), V3(b, p0, out), V3(b, p1, out), V3(a, p1, out)]
-        : [V3(out, p0, a), V3(out, p0, b), V3(out, p1, b), V3(out, p1, a)];
-    return [
-      Facet(rect(c - hw, c + hw, wy0, wy1), f.n, Surface.window)..data = n,
-      for (var k = 0; k < 2; k++)
-        Facet(
-          rect(
-            c - hw * 1.25,
-            c + hw * 1.25,
-            wy0 + (wy1 - wy0) * (k == 0 ? 0.28 : 0.66) - (wy1 - wy0) * 0.13,
-            wy0 + (wy1 - wy0) * (k == 0 ? 0.28 : 0.66) + (wy1 - wy0) * 0.13,
-          ),
-          f.n,
-          Surface.plank,
-        )..data = n,
-    ];
-  }
-
-  // La boca de las gallinas: baja, a ras del piso, oscura como la de un
-  // horno; a la izquierda del frente, y la ventana a la derecha.
-  final bx = x0 + w * (v == 5 ? 0.24 : 0.28),
-      ba = v == 5 ? 0.11 : w * 0.1,
-      bh = v == 5 ? 0.3 : alto * (baja ? 0.7 : 0.3);
+  // La boca de las gallinas: a ras del piso, oscura como la de un horno.
+  final bx = x0 + w * 0.24;
+  const ba = 0.11, bh = 0.3;
   for (var k = 0; k < caja.length; k++) {
     final f = caja[k];
-    if (f.n.y.abs() > 0.01) continue;
-    final List<Facet> decals;
-    if (f.n.z > 0.5) {
-      decals = [
+    if (f.n.z <= 0.5) continue;
+    caja[k] = Facet(
+      f.v,
+      f.n,
+      f.surface,
+      ao: f.ao,
+      tint: f.tint,
+      decals: [
         Facet(
           [
             V3(bx - ba, piso, z1),
@@ -5211,107 +5181,42 @@ List<Solid> _caseta(
           f.n,
           Surface.hollow,
         ),
-        if (!baja) ...ventana(f, x0 + w * 0.68, true, z1, 0),
-      ];
-    } else if (baja) {
-      continue;
-    } else if (f.n.z < -0.5) {
-      decals = ventana(f, (x0 + x1) / 2, true, z0, 1);
-    } else if (f.n.x < -0.5) {
-      decals = ventana(f, (z0 + z1) / 2, false, x0, 2);
-    } else {
-      continue;
-    }
-    caja[k] = Facet(
-      f.v,
-      f.n,
-      f.surface,
-      ao: f.ao,
-      tint: f.tint,
-      decals: decals,
+      ],
     );
   }
-  final pw = w * 0.22;
-  const mete = 0.07;
   return [
-    if (patas)
-      for (final (x, z) in [
-        (x0 + 0.12, z0 + 0.12),
-        (x1 - 0.12, z0 + 0.12),
-        (x0 + 0.12, z1 - 0.12),
-        (x1 - 0.12, z1 - 0.12),
-      ]) ...[
-        Solid(
-          i,
-          prismFaces(
-            Plaza.ring(x, z, 0.11),
-            y0,
-            y0 + 0.07,
-            Surface.own,
-            ao: 0.94,
-            tint: piedra,
-          ),
-        ),
-        _caja(
-          i,
-          x - 0.06,
+    for (final (x, z) in [
+      (x0 + 0.12, z0 + 0.12),
+      (x1 - 0.12, z0 + 0.12),
+      (x0 + 0.12, z1 - 0.12),
+      (x1 - 0.12, z1 - 0.12),
+    ]) ...[
+      Solid(
+        i,
+        prismFaces(
+          Plaza.ring(x, z, 0.11),
+          y0,
           y0 + 0.07,
-          z - 0.06,
-          x + 0.06,
-          piso,
-          z + 0.06,
-          _maderaPozo,
-          ao: 0.92,
+          Surface.own,
+          ao: 0.94,
+          tint: piedra,
         ),
-      ]
-    else if (!baja)
+      ),
       _caja(
         i,
-        x0 + mete,
-        y0,
-        z0 + mete,
-        x1 - mete,
+        x - 0.06,
+        y0 + 0.07,
+        z - 0.06,
+        x + 0.06,
         piso,
-        z1 - mete,
-        piedra,
-        ao: 0.94,
+        z + 0.06,
+        _maderaPozo,
+        ao: 0.92,
       ),
+    ],
     Solid(i, caja),
-    // La rampa, de la boca al suelo.
-    if (!baja || v == 5)
-      ..._rampa(
-        i,
-        bx - ba,
-        y0,
-        z1,
-        bx + ba,
-        piso + 0.02,
-        z1 + (piso - y0) * 2.4,
-      ),
-    // El ponedero y su tapa, que vuela un poco.
-    if (!baja || v == 6)
-      _caja(
-        i,
-        x1,
-        piso + 0.03,
-        z0 + d * 0.18,
-        x1 + pw,
-        piso + alto * 0.36,
-        z1 - d * 0.18,
-        tabla,
-      ),
-    if (!baja || v == 6)
-      _caja(
-        i,
-        x1,
-        piso + alto * 0.36,
-        z0 + d * 0.13,
-        x1 + pw + 0.05,
-        piso + alto * 0.42,
-        z1 - d * 0.13,
-        tapa,
-        ao: 1.0,
-      ),
+    // La escalerita, de la boca al suelo.
+    ..._rampa(i, bx - ba, y0, z1, bx + ba, piso + 0.02, z1 + (piso - y0) * 2.4),
   ];
 }
 
