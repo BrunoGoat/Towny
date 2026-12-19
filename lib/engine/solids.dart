@@ -5241,9 +5241,8 @@ List<Solid> _caseta(
   ];
 }
 
-/// Lo que ata los postes de la atalaya: un marco de travesaños a media
-/// altura y otro arriba, y debajo de cada uno una cruz de riostras en tres
-/// caras —el frente (+z) queda libre para la escalera—.
+/// Lo que ata los postes de la atalaya: marcos de travesaños gruesos, como
+/// las vigas del potro, a un tercio, a dos tercios y arriba.
 List<Solid> _riostras(
   int i,
   double x0,
@@ -5253,11 +5252,14 @@ List<Solid> _riostras(
   double y1,
   double z1,
 ) {
-  const madera = 0xFF6E5236;
-  const g = 0.08;
+  const madera = _maderaPotro;
+  const cruces = int.fromEnvironment('RIOSTRA') == 2;
+  const g = 0.14;
   final h = y1 - y0;
   final out = <Solid>[];
-  final niveles = [y0 + h * 0.5, y1 - g];
+  final niveles = cruces
+      ? [y0 + h * 0.5, y1 - g]
+      : [y0 + h * 0.3, y0 + h * 0.62, y1 - g];
   for (final y in niveles) {
     out
       ..add(_caja(i, x0, y, z0, x1, y + g, z0 + g, madera))
@@ -5265,10 +5267,11 @@ List<Solid> _riostras(
       ..add(_caja(i, x0, y, z0, x0 + g, y + g, z1, madera))
       ..add(_caja(i, x1 - g, y, z0, x1, y + g, z1, madera));
   }
+  if (!cruces) return out;
+  const t = 0.12;
   var abajo = y0 + 0.25;
   for (final y in niveles) {
     final a = abajo, b = y;
-    // Atrás.
     out
       ..add(
         Solid(
@@ -5276,7 +5279,7 @@ List<Solid> _riostras(
           _vara(
             V3(x0 + g, a, z0 + g / 2),
             V3(x1 - g, b, z0 + g / 2),
-            0.06,
+            t,
             madera,
           ),
         ),
@@ -5287,18 +5290,15 @@ List<Solid> _riostras(
           _vara(
             V3(x1 - g, a, z0 + g / 2),
             V3(x0 + g, b, z0 + g / 2),
-            0.06,
+            t,
             madera,
           ),
         ),
       );
-    // Los costados.
     for (final x in [x0 + g / 2, x1 - g / 2]) {
       out
-        ..add(Solid(i, _vara(V3(x, a, z0 + g), V3(x, b, z1 - g), 0.06, madera)))
-        ..add(
-          Solid(i, _vara(V3(x, a, z1 - g), V3(x, b, z0 + g), 0.06, madera)),
-        );
+        ..add(Solid(i, _vara(V3(x, a, z0 + g), V3(x, b, z1 - g), t, madera)))
+        ..add(Solid(i, _vara(V3(x, a, z1 - g), V3(x, b, z0 + g), t, madera)));
     }
     abajo = y + g;
   }
