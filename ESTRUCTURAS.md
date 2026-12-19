@@ -159,11 +159,7 @@ con gente puesta al lado.
 
 ## En discusión
 
-- Atalaya (8): rehecha de madera, alta y de tres pisos. Orden: los cuatro
-  postes; los tres pisos, cada uno con sus vigas, las cruces sólo a los
-  costados y el tablado con el hueco de la escalera; la escalera de mano,
-  derecha, por el centro; la baranda del mirador; el tejado a cuatro aguas;
-  la bandera. Falta aprobarla.
+(Nada en discusión.)
 
 
 ---
@@ -261,3 +257,13 @@ con gente puesta al lado.
   las cinco del suelo, repartidas alrededor del poste, que andan con su
   cabeceo y picotean, y de noche duermen. Orden: el poste, la casita, el
   tejado, las palomas de arriba, las de abajo.
+- Atalaya (8): ya no la torre de piedra, sino una de vigía de madera, alta
+  y de tres pisos. Cuatro postes en su piedra; en cada piso las vigas
+  gruesas, como las del potro, con las cruces sólo a los costados (de frente
+  y de atrás queda abierta) y el tablado con un hueco en el centro; una sola
+  escalera de mano, derecha, que sube por el centro pasando por los huecos
+  hasta el mirador; la baranda por los cuatro lados; el tejado a cuatro
+  aguas; y arriba la bandera, que se pidió (la bandera nueva de la app:
+  lisa, de un color, y vuela siempre para el lado del viento). Orden: los
+  postes, el primer piso, el segundo, el tercero con el mirador, la
+  escalera, la baranda, el tejado, la bandera.
