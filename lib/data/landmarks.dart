@@ -675,7 +675,11 @@ final List<Landmark> landmarks = [
   Landmark(
     'atalaya',
     'Atalaya',
-    7,
+    const int.fromEnvironment('ATALAYA') == 1
+        ? 10
+        : const int.fromEnvironment('ATALAYA') == 2
+        ? 12
+        : 7,
     0,
     'Una mirada alta y despierta sobre el valle. Gracias a ella, el '
         'pueblo duerme en paz.',
@@ -684,13 +688,83 @@ final List<Landmark> landmarks = [
       // angosta al subir en tres cuerpos. Arriba el voladizo de piedra que
       // sobresale, la garita con sus ventanas, que es desde donde se vigila,
       // y el tejado en punta con su alero.
-      m.plinth(1.75, 1.75, 0.22);
-      m.box(PieceKind.parapet, 1.46, 1.46, 1.15);
-      m.box(PieceKind.parapet, 1.36, 1.36, 1.05);
-      m.box(PieceKind.parapet, 1.26, 1.26, 0.95);
-      m.box(PieceKind.parapet, 1.72, 1.72, 0.2);
-      m.floor(1.48, 1.48, 0.72);
-      m.spire(2.1, 2.1, 1.3);
+      const v = int.fromEnvironment('ATALAYA');
+      if (v == 0) {
+        m.plinth(1.75, 1.75, 0.22);
+        m.box(PieceKind.parapet, 1.46, 1.46, 1.15);
+        m.box(PieceKind.parapet, 1.36, 1.36, 1.05);
+        m.box(PieceKind.parapet, 1.26, 1.26, 0.95);
+        m.box(PieceKind.parapet, 1.72, 1.72, 0.2);
+        m.floor(1.48, 1.48, 0.72);
+        m.spire(2.1, 2.1, 1.3);
+        return;
+      }
+      m.anchor(0, 0);
+      void pieza(
+        PieceKind k,
+        double w,
+        double d,
+        double ht, {
+        double dx = 0,
+        double dz = 0,
+        double at = 0,
+      }) =>
+          m.box(k, w, d, ht, dx: dx, dz: dz, at: at, ridge: true, fixed: true);
+      const esquinas = [(-1, -1), (1, -1), (-1, 1), (1, 1)];
+      if (v == 1) {
+        // De madera: cuatro postes altos, el tablado con su baranda, la
+        // escalera de mano y el tejado.
+        const r = 0.6, piso = 2.3, alto = 3.7;
+        for (final (x, z) in esquinas) {
+          pieza(PieceKind.woodpost, 0.16, 0.16, alto, dx: x * r, dz: z * r);
+        }
+        pieza(PieceKind.deck, 1.5, 1.5, 0.12, at: piso);
+        pieza(PieceKind.railfence, 1.36, 0.1, 0.5, dz: -0.68, at: piso + 0.12);
+        pieza(PieceKind.railfence, 0.1, 1.36, 0.5, dx: -0.68, at: piso + 0.12);
+        pieza(PieceKind.railfence, 0.1, 1.36, 0.5, dx: 0.68, at: piso + 0.12);
+        pieza(PieceKind.ladder, 0.42, 0.75, piso + 0.1, dz: 0.75 + 0.375);
+        pieza(PieceKind.hiproof, 1.9, 1.9, 0.7, at: alto);
+      } else {
+        // De piedra abajo y de madera arriba: la torre ciega, el voladizo,
+        // y el mirador abierto con su baranda bajo el tejado.
+        const base = 2.2, r = 0.72, mirador = 1.0;
+        pieza(PieceKind.parapet, 1.46, 1.46, 1.15);
+        pieza(PieceKind.parapet, 1.36, 1.36, base - 1.15, at: 1.15);
+        pieza(PieceKind.deck, 1.75, 1.75, 0.14, at: base);
+        for (final (x, z) in esquinas) {
+          pieza(
+            PieceKind.woodpost,
+            0.13,
+            0.13,
+            mirador,
+            dx: x * r,
+            dz: z * r,
+            at: base + 0.14,
+          );
+        }
+        for (final z in const [-1.0, 1.0]) {
+          pieza(
+            PieceKind.railfence,
+            1.44,
+            0.1,
+            0.42,
+            dz: z * r,
+            at: base + 0.14,
+          );
+        }
+        for (final x in const [-1.0, 1.0]) {
+          pieza(
+            PieceKind.railfence,
+            0.1,
+            1.44,
+            0.42,
+            dx: x * r,
+            at: base + 0.14,
+          );
+        }
+        pieza(PieceKind.hiproof, 2.05, 2.05, 0.8, at: base + 0.14 + mirador);
+      }
+      m.unanchor();
     },
   ),
 

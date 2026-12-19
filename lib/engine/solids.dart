@@ -254,6 +254,12 @@ List<Solid> solidsOf(
     case PieceKind.hiproof:
       return [Solid(i, _cuatroAguas(x0, y0, z0, x1, y1, z1))];
 
+    case PieceKind.deck:
+      return [_caja(i, x0, y0, z0, x1, y1, z1, 0xFF9A7650, ao: 1.0)];
+
+    case PieceKind.ladder:
+      return _escalera(i, x0, y0, z0, x1, y1, z1);
+
     case PieceKind.well:
       return _pozo(i, piece, x0, y0, z0, x1, y1, z1);
 
@@ -5226,6 +5232,37 @@ List<Solid> _caseta(
     Solid(i, caja),
     // La escalerita, de la boca al suelo.
     ..._rampa(i, bx - ba, y0, z1, bx + ba, piso + 0.02, z1 + (piso - y0) * 2.4),
+  ];
+}
+
+/// Una escalera de mano: dos largueros apoyados, del suelo en +z a lo alto
+/// en −z, y sus peldaños.
+List<Solid> _escalera(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const madera = 0xFF6E5236;
+  V3 en(double x, double u) => V3(x, y0 + (y1 - y0) * u, z1 + (z0 - z1) * u);
+  final n = math.max(3, ((y1 - y0) / 0.32).round());
+  return [
+    for (final x in [x0 + 0.03, x1 - 0.03])
+      Solid(i, _vara(en(x, 0), en(x, 1), 0.06, madera)),
+    for (var k = 1; k < n; k++)
+      _caja(
+        i,
+        x0 + 0.03,
+        en(0, k / n).y - 0.025,
+        en(0, k / n).z - 0.03,
+        x1 - 0.03,
+        en(0, k / n).y + 0.025,
+        en(0, k / n).z + 0.03,
+        madera,
+      ),
   ];
 }
 

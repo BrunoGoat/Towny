@@ -3373,6 +3373,8 @@ class TownPainter extends CustomPainter {
         case PieceKind.dovecote:
         case PieceKind.doves:
         case PieceKind.hiproof:
+        case PieceKind.deck:
+        case PieceKind.ladder:
           break;
         default:
           porCasa.putIfAbsent(pc.building, () => []).add(pc);

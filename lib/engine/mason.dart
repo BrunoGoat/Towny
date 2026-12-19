@@ -193,6 +193,12 @@ enum PieceKind {
   /// Un tejado a cuatro aguas, con su caballete corto: el del palomar.
   hiproof,
 
+  /// Un tablado de madera: el piso de la atalaya.
+  deck,
+
+  /// Una escalera de mano apoyada, que sube de +z a −z.
+  ladder,
+
   /// Un caballo quieto, de cajas: tordillo, con la crin y la cola oscuras.
   /// Mira hacia −x.
   horse,
@@ -348,6 +354,8 @@ class Mason {
     PieceKind.dovecote,
     PieceKind.doves,
     PieceKind.hiproof,
+    PieceKind.deck,
+    PieceKind.ladder,
     PieceKind.banner,
     PieceKind.wheel,
     PieceKind.sail,
