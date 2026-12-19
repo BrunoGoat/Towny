@@ -4197,13 +4197,13 @@ class TownPainter extends CustomPainter {
       } else if (piece.kind == PieceKind.dovecote) {
         casita = piece;
       } else if (piece.kind == PieceKind.doves) {
-        // Llegan todas con su pieza: las del suelo, que de noche duermen, y
-        // las posadas en la tablita de la casita.
+        // Dos piezas: las posadas en la tablita de la casita, y las del
+        // suelo, que de noche duermen.
+        final arriba = piece.y0 > 0.3;
         final aves = [
-          if (!night)
-            for (final v in palomarBirds(piece, t)) ((v.at - p.eye).length, v),
-          if (casita != null)
-            for (final v in palomarBirds(casita, t)) ((v.at - p.eye).length, v),
+          if (arriba || !night)
+            for (final v in palomarBirds(piece, t, casita: casita))
+              ((v.at - p.eye).length, v),
         ]..sort((a, b) => b.$1.compareTo(a.$1));
         for (final (_, v) in aves) {
           for (final f in birdFaces(v, p.eye)) {

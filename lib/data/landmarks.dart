@@ -223,7 +223,7 @@ final List<Landmark> landmarks = [
   Landmark(
     'palomar',
     'Palomar',
-    4,
+    5,
     0,
     'Alas que unen este pueblo con el mundo. Cada paloma que vuelve '
         'trae noticias de lejos.',
@@ -242,12 +242,13 @@ final List<Landmark> landmarks = [
           m.box(k, w, d, ht, dx: dx, dz: dz, at: at, ridge: true, fixed: true);
       // De poste: un poste grueso asentado en su piedra, la casita arriba
       // con sus bocas y su tablita, y un tejado en punta a cuatro aguas.
-      // Las palomas, lo último: tres por el suelo y dos posadas en la
-      // tablita.
+      // Las palomas, en dos piezas: primero las cuatro posadas en la
+      // tablita, y después las cinco que andan por el suelo, alrededor.
       pieza(PieceKind.woodpost, 0.24, 0.24, 1.5);
       pieza(PieceKind.dovecote, 1.2, 0.85, 0.8, at: 1.5);
       pieza(PieceKind.hiproof, 1.5, 1.15, 0.85, at: 2.3);
-      pieza(PieceKind.doves, 1.9, 0.8, 0.2, dz: 1.15);
+      pieza(PieceKind.doves, 1.2, 0.85, 0.2, at: 1.7);
+      pieza(PieceKind.doves, 2.8, 2.8, 0.2);
       m.unanchor();
     },
   ),

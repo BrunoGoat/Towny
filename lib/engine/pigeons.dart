@@ -722,48 +722,59 @@ BirdVisit _paloma(
 
 /// Las palomas de un palomar en el segundo [t]: las mismas del consejero.
 ///
-/// Si [piece] es la caja del palomar, las dos que están posadas en su
-/// tablita, mirando a un lado y al otro. Si es la pieza de las palomas, las
-/// tres que andan por el suelo: unos pasitos, se quedan, y picotean como
+/// Van en dos piezas. La de arriba ([piece] en alto) son las cuatro posadas
+/// en la tablita de la [casita], una por cara, mirando a un lado y al otro.
+/// La de abajo, las cinco que andan por el suelo alrededor del poste, cada
+/// una en su gajo de la vuelta: unos pasitos, se quedan, y picotean como
 /// picotean las migas.
-List<BirdVisit> palomarBirds(TownPiece piece, double t) {
+List<BirdVisit> palomarBirds(TownPiece piece, double t, {TownPiece? casita}) {
   const talla = 1.9;
-  if (piece.kind == PieceKind.dovecote) {
-    final y = piece.y0 + (piece.y1 - piece.y0) * palomarTablita;
+  if (piece.y0 > 0.3) {
+    final c = casita;
+    if (c == null) return const [];
+    final y = c.y0 + (c.y1 - c.y0) * palomarTablita;
     const medio = palomarVuelo * 0.55;
+    final w = c.x1 - c.x0, d = c.z1 - c.z0;
     BirdVisit posada(int k, V3 at, double rumbo, int kind) => BirdVisit(
       doing: BirdDoing.perched,
       at: at,
       heading: rumbo,
       look:
-          0.7 * math.sin(t * (0.5 + 0.2 * k) + hash01(piece.seed, 331, k) * 6),
+          0.7 * math.sin(t * (0.5 + 0.13 * k) + hash01(piece.seed, 331, k) * 6),
       kind: kind,
       size: talla,
     );
     return [
-      posada(0, V3(piece.cx, y, piece.z1 + medio), 0, 4),
-      posada(1, V3(piece.x1 + medio, y, piece.cz), math.pi / 2, 1),
+      posada(0, V3(c.cx, y, c.z1 + medio), 0, 4),
+      posada(1, V3(c.x1 + medio, y, c.cz + d * 0.05), math.pi / 2, 1),
+      posada(2, V3(c.cx - w * 0.22, y, c.z0 - medio), math.pi, 3),
+      posada(3, V3(c.x0 - medio, y, c.cz - d * 0.05), -math.pi / 2, 1),
     ];
   }
-  final x0 = piece.x0, z0 = piece.z0;
-  final w = piece.x1 - piece.x0, d = piece.z1 - piece.z0;
+  final cx = piece.cx, cz = piece.cz;
+  final radio = math.min(piece.x1 - piece.x0, piece.z1 - piece.z0) / 2;
   const paso = 1.6;
-  const zonas = [(0.05, 0.28), (0.4, 0.6), (0.72, 0.95)];
-  const kinds = [4, 3, 1];
+  const kinds = [4, 3, 1, 4, 1];
+  const n = 5;
   final out = <BirdVisit>[];
-  for (var k = 0; k < zonas.length; k++) {
-    final (u0, u1) = zonas[k];
+  for (var k = 0; k < n; k++) {
     final periodo = 5.0 + 4.0 * hash01(piece.seed, 341, k);
     final tt = t + periodo * hash01(piece.seed, 343, k);
-    final n = (tt / periodo).floor();
-    final local = tt - n * periodo;
-    (double, double) meta(int m) => (
-      x0 + w * (u0 + (u1 - u0) * hash01(piece.seed, 345 + k, m)),
-      z0 + d * (0.1 + 0.8 * hash01(piece.seed, 347 + k, m)),
-    );
-    final (ax, az) = meta(n - 1);
-    final (bx, bz) = meta(n);
-    final (px, pz) = meta(n - 2);
+    final vez = (tt / periodo).floor();
+    final local = tt - vez * periodo;
+    // Su gajo: un quinto de la vuelta, sin llegar a los bordes, y lejos del
+    // poste.
+    (double, double) meta(int m) {
+      final ang =
+          (k + 0.2 + 0.6 * hash01(piece.seed, 345 + k, m)) * 2 * math.pi / n +
+          0.9;
+      final r = radio * (0.5 + 0.42 * hash01(piece.seed, 347 + k, m));
+      return (cx + math.cos(ang) * r, cz + math.sin(ang) * r);
+    }
+
+    final (ax, az) = meta(vez - 1);
+    final (bx, bz) = meta(vez);
+    final (px, pz) = meta(vez - 2);
     final arranca = periodo - paso;
     if (local < arranca) {
       // Quieta donde llegó: tres picotazos seguidos a mitad de la espera.
