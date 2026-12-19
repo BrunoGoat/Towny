@@ -719,43 +719,40 @@ class Backdrop {
       }
       tapa();
 
-      final shapes = <Path>[];
-      Path? path;
-      var startX = 0.0, lastX = 0.0;
-      for (var i = 0; i <= steps; i++) {
-        if (ys[i].isNaN) {
-          if (path != null) {
-            shapes.add(
-              path
-                ..lineTo(lastX, floor)
-                ..lineTo(startX, floor)
-                ..close(),
-            );
-            path = null;
-          }
-          continue;
+      // **En triángulos, con el borde suavizado en la propia malla, y no como
+      // un contorno relleno.** Cada sierra era un contorno de doscientos
+      // puntos que baja hasta el pie de la pantalla, y un contorno así de
+      // grande y con entrantes no lo sabe rellenar la tarjeta gráfica: el
+      // navegador lo rasteriza a mano en el procesador —una máscara del
+      // tamaño de la sierra entera— y la sube en cada fotograma. Eran tres
+      // sierras, cada una dos o tres veces (el color, el sol en las cumbres,
+      // la nieve), y en la calidad máxima todo eso otra vez por cada copia
+      // del cuadro y de los rayos: a la densidad de un teléfono, mirar al
+      // horizonte con el sol delante se llevaba en esto nueve milisegundos
+      // de cada fotograma.
+      //
+      // Una malla de triángulos de la cresta al pie la pinta la tarjeta
+      // sola. Lo único que perdería es el suavizado del borde, y ése va en
+      // la misma malla ([_malla]): una fila más de triángulos, de un punto
+      // de pantalla de alto, que se desvanece hacia afuera.
+      final punto = _punto;
+      final shapes = <ui.Vertices>[];
+      final cresta = <Offset>[];
+      void corta() {
+        if (cresta.length >= 2) {
+          shapes.add(_malla(cresta, punto, pie: floor));
         }
-        if (path == null) {
-          path = Path()..moveTo(xs[i], floor);
-          path.lineTo(xs[i], ys[i]);
-          startX = xs[i];
-        } else {
-          path.lineTo(xs[i], ys[i]);
-        }
-        lastX = xs[i];
-      }
-      if (path != null) {
-        shapes.add(
-          path
-            ..lineTo(lastX, floor)
-            ..lineTo(startX, floor)
-            ..close(),
-        );
+        cresta.clear();
       }
 
-      for (final shape in shapes) {
-        canvas.drawPath(shape, paint);
+      for (var i = 0; i <= steps; i++) {
+        if (ys[i].isNaN) {
+          corta();
+          continue;
+        }
+        cresta.add(Offset(xs[i], ys[i]));
       }
+      corta();
 
       // And the sun on the tops, as a wash that comes and goes across the
       // screen rather than a side that is either lit or not. Near ranges take
@@ -768,9 +765,10 @@ class Backdrop {
       // mancha clara en la ladera, del lado donde estaría el sol si lo
       // hubiera. De noche no le da el sol a nada.
       final strength = (0.20 + 0.16 * near01) * pal.daylight;
+      Paint? glow;
       if (strength > 0.02 && sunX > -size.width && sunX < size.width * 2) {
         final reach = size.width * 0.85;
-        final glow = Paint()
+        glow = Paint()
           ..shader = ui.Gradient.linear(
             Offset(sunX - reach, 0),
             Offset(sunX + reach, 0),
@@ -781,22 +779,178 @@ class Backdrop {
             ],
             const [0.0, 0.5, 1.0],
           );
-        for (final shape in shapes) {
-          canvas.drawPath(shape, glow);
+      }
+
+      // El color y, encima, el sol: los dos con el mismo borde suave, que
+      // es el de la malla.
+      for (final shape in shapes) {
+        canvas.drawVertices(shape, BlendMode.modulate, paint);
+        if (glow != null) {
+          canvas.drawVertices(shape, BlendMode.modulate, glow);
         }
+        shape.dispose();
       }
 
       // La nieve de las cumbres, encima y maciza.
       final cap = snowCap(pal, li, Landscape.ridges.length);
       if (cap != null) {
         final (nieve, linea) = cap;
-        final manto = Path();
-        _snowOn(manto, p, layer, linea, ths, hs, wxs, wzs, xs, ys);
-        canvas.drawPath(manto, Paint()..color = nieve);
+        // Igual que la roca: cada trozo de nieve en una malla —del borde de
+        // arriba al de abajo, que ya vienen de a pares— con sus dos bordes
+        // suavizados.
+        final blanco = Paint()..color = const Color(0xFFFFFFFF);
+        _snowOn(
+          (arriba, abajo) {
+            final v = _malla(arriba, punto, abajo: abajo, tinta: nieve);
+            canvas.drawVertices(v, BlendMode.modulate, blanco);
+            v.dispose();
+          },
+          p,
+          layer,
+          linea,
+          ths,
+          hs,
+          wxs,
+          wzs,
+          xs,
+          ys,
+        );
       }
     }
 
     canvas.restore();
+  }
+
+  /// Lo que mide un punto de la pantalla en las unidades en que se dibuja:
+  /// el ancho del borde suave de [_malla].
+  static double get _punto {
+    final dpr =
+        ui.PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 1.0;
+    return dpr > 0 ? 1 / dpr : 1.0;
+  }
+
+  /// Una franja de la pantalla en triángulos, con el borde suavizado.
+  ///
+  /// Va del borde de [arriba] al de [abajo] —o, si no se da, derecho hasta
+  /// la altura [pie]—, punto por punto. El relleno es macizo, y a caballo
+  /// de cada borde lleva una fila más de triángulos de un [punto] de ancho
+  /// —medio hacia adentro, medio hacia afuera— que va de lleno a nada: el
+  /// mismo escalón suave que deja un contorno relleno, y en el mismo sitio,
+  /// pero hecho de triángulos, que la tarjeta gráfica pinta sola (ver
+  /// [drawRanges]). El borde de abajo sólo se suaviza si se da; el que cae
+  /// en [pie] queda fuera de la pantalla.
+  ///
+  /// Cuánto se ve cada punto va en el color del vértice —[tinta], más o
+  /// menos transparente—, así que se pinta con [BlendMode.modulate]. Con un
+  /// degradado, la [tinta] se deja en blanco y el color lo pone el
+  /// degradado. Con un color liso, el color va en la [tinta] y el pincel en
+  /// blanco: cuando no hay degradado, el color del pincel no cuenta y sólo
+  /// se ve el de los vértices.
+  ///
+  /// Donde la franja mide menos que un punto, las dos filas de adentro se
+  /// juntan en el medio y se apagan en proporción, que es lo que se ve de
+  /// algo más fino que un punto: así la punta de una cuña de nieve se
+  /// pierde de a poco en vez de terminar en una raya.
+  static ui.Vertices _malla(
+    List<Offset> cresta,
+    double punto, {
+    List<Offset>? abajo,
+    double pie = 0,
+    Color tinta = const Color(0xFFFFFFFF),
+  }) {
+    var arriba = cresta;
+    if (abajo != null) {
+      // Donde la franja pasa de medir menos de un punto a medir más —la
+      // punta de una cuña—, un corte más, justo ahí. Sin él, lo apagado de
+      // la punta se estiraría por todo el tramo hasta la muestra que sigue,
+      // que puede medir varios puntos de alto.
+      final desde = abajo;
+      final a = <Offset>[], b = <Offset>[];
+      var antes = 0.0;
+      for (var k = 0; k < cresta.length; k++) {
+        final ancho = (desde[k] - cresta[k]).distance;
+        if (k > 0 && (antes < punto) != (ancho < punto)) {
+          final f = (punto - antes) / (ancho - antes);
+          a.add(Offset.lerp(cresta[k - 1], cresta[k], f)!);
+          b.add(Offset.lerp(desde[k - 1], desde[k], f)!);
+        }
+        a.add(cresta[k]);
+        b.add(desde[k]);
+        antes = ancho;
+      }
+      arriba = a;
+      abajo = b;
+    }
+    final n = arriba.length;
+    final filas = abajo == null ? 3 : 4;
+    final xy = Float32List(n * filas * 2);
+    final color = Int32List(n * filas);
+    final rgb = tinta.toARGB32() & 0x00FFFFFF;
+    final tri = Uint16List((n - 1) * (filas - 1) * 6);
+
+    // Hacia dónde es «afuera» en el punto [k] de un borde: perpendicular a
+    // lo que el borde hace ahí, del lado de arriba o del de abajo, y de
+    // largo uno.
+    Offset afuera(List<Offset> borde, int k, bool haciaArriba) {
+      final t = borde[k < n - 1 ? k + 1 : k] - borde[k > 0 ? k - 1 : k];
+      final largo = t.distance;
+      if (largo < 1e-9) return Offset(0, haciaArriba ? -1 : 1);
+      var o = Offset(t.dy, -t.dx) / largo;
+      if ((o.dy > 0) == haciaArriba) o = -o;
+      return o;
+    }
+
+    // Los vértices van en orden: de cada punto, sus filas de arriba abajo.
+    var v = 0;
+    void pon(Offset o, int lleno) {
+      xy[v * 2] = o.dx;
+      xy[v * 2 + 1] = o.dy;
+      color[v++] = (lleno << 24) | rgb;
+    }
+
+    final medio = punto / 2;
+    for (var k = 0; k < n; k++) {
+      final a = arriba[k];
+      final na = afuera(arriba, k, true);
+      pon(a + na * medio, 0);
+      if (abajo == null) {
+        pon(a - na * medio, 255);
+        pon(Offset(a.dx, pie), 255);
+        continue;
+      }
+      final b = abajo[k];
+      final nb = afuera(abajo, k, false);
+      // Lo que mide la franja acá, de través.
+      final d = b - a;
+      final ancho = math.min(
+        (d.dx * na.dx + d.dy * na.dy).abs(),
+        (d.dx * nb.dx + d.dy * nb.dy).abs(),
+      );
+      final adentro = math.min(medio, ancho / 2);
+      final lleno = (255 * (ancho / punto).clamp(0.0, 1.0)).round();
+      pon(a - na * adentro, lleno);
+      pon(b - nb * adentro, lleno);
+      pon(b + nb * medio, 0);
+    }
+
+    var t = 0;
+    for (var k = 0; k < n - 1; k++) {
+      for (var f = 0; f < filas - 1; f++) {
+        final v = k * filas + f;
+        tri[t++] = v;
+        tri[t++] = v + filas;
+        tri[t++] = v + 1;
+        tri[t++] = v + 1;
+        tri[t++] = v + filas;
+        tri[t++] = v + filas + 1;
+      }
+    }
+    return ui.Vertices.raw(
+      ui.VertexMode.triangles,
+      xy,
+      colors: color,
+      indices: tri,
+    );
   }
 
   /// La nieve de una sierra: lo que pasa de la línea de nieve, relleno.
@@ -813,8 +967,12 @@ class Backdrop {
   /// posición en el mundo, no en la pantalla, y al paso de las propias
   /// montañas ([snowEdge])—, que es lo que la nieve hace en un monte, entrar
   /// por las canaletas y quedarse corta en las aristas.
+  ///
+  /// Cada trozo se entrega como dos bordes de la misma cantidad de puntos,
+  /// el de [arriba] —la cresta— y el de [abajo] —la línea de nieve—, uno
+  /// encima del otro.
   static void _snowOn(
-    Path manto,
+    void Function(List<Offset> arriba, List<Offset> abajo) trozo,
     Projector p,
     RidgeLayer layer,
     double linea,
@@ -836,16 +994,7 @@ class Backdrop {
 
     final arriba = <Offset>[], abajo = <Offset>[];
     void cerrar() {
-      if (arriba.length >= 2) {
-        manto.moveTo(arriba.first.dx, arriba.first.dy);
-        for (final o in arriba.skip(1)) {
-          manto.lineTo(o.dx, o.dy);
-        }
-        for (final o in abajo.reversed) {
-          manto.lineTo(o.dx, o.dy);
-        }
-        manto.close();
-      }
+      if (arriba.length >= 2) trozo(arriba, abajo);
       arriba.clear();
       abajo.clear();
     }

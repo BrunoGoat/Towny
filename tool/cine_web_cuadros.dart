@@ -16,14 +16,16 @@
 // líneas y lo reparte entre armar (Dart) y dibujar (el motor gráfico).
 //
 // `apaga` son los efectos que se apagan, de los de Ajustes → Desarrollo →
-// Rendimiento: `shadows`, `grade`, `bloom`, `rays`. Y `livianos=1` enciende
-// los efectos livianos.
+// Rendimiento: `shadows`, `grade`, `bloom`, `rays`. `giro`, `pitch` y `cerca`
+// mueven la cámara: con `caso=600,1,7.25&giro=-2.78&pitch=0.12` queda mirando
+// al sol de la mañana, que es cuando hay rayos y se ven las cordilleras.
+// `estacion` es la del año, de 0 (pleno invierno, con nieve en las cumbres)
+// a 0.5 (pleno verano), que es lo que vale si no se dice.
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:towny/engine/render_debug.dart';
 import 'package:towny/engine/renderer.dart';
 import 'package:towny/engine/scene.dart';
-import 'package:towny/ui/town_canvas.dart';
 
 import 'cine_web_bench.dart' show escena;
 
@@ -47,14 +49,16 @@ class _Cuadro extends CustomPainter {
           cine: cine,
           time: 3.1 + (i % 60) / 30,
           yaw: 0.6 + (i % 120) * 0.004 + _giro,
+          pitch: _pitch,
           cerca: _cerca,
+          estacion: _estacion,
         ),
         _toques,
       );
 
   /// Para mirar otra cosa que lo de siempre: cuánto más girada y a qué
   /// distancia.
-  static double _giro = 0, _cerca = 1.9;
+  static double _giro = 0, _cerca = 1.9, _pitch = 0.46, _estacion = 0.5;
 
   @override
   void paint(Canvas canvas, Size size) =>
@@ -113,16 +117,10 @@ class _BancoState extends State<_Banco> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final w = widget;
-    if (RenderDebug.instance.lightGlow) {
-      return TownCanvas(painter: _Cuadro.escenaDe(_i, w.n, w.p, w.h, w.cine));
-    }
-    return CustomPaint(
-      painter: _Cuadro(_i, w.n, w.p, w.h, w.cine),
-      child: const SizedBox.expand(),
-    );
-  }
+  Widget build(BuildContext context) => CustomPaint(
+    painter: _Cuadro(_i, widget.n, widget.p, widget.h, widget.cine),
+    child: const SizedBox.expand(),
+  );
 }
 
 void main() {
@@ -134,10 +132,11 @@ void main() {
     if (apaga.contains('grade')) d.grade = false;
     if (apaga.contains('bloom')) d.bloom = false;
     if (apaga.contains('rays')) d.rays = false;
-    if (q['livianos'] != null) d.lightGlow = true;
   });
   _Cuadro._giro = double.tryParse(q['giro'] ?? '') ?? 0;
   _Cuadro._cerca = double.tryParse(q['cerca'] ?? '') ?? 1.9;
+  _Cuadro._pitch = double.tryParse(q['pitch'] ?? '') ?? 0.46;
+  _Cuadro._estacion = double.tryParse(q['estacion'] ?? '') ?? 0.5;
   runApp(
     _Banco(
       int.parse(partes[0]),

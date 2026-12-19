@@ -27,6 +27,7 @@ import 'package:towny/engine/camera.dart';
 import 'package:towny/engine/palette.dart';
 import 'package:towny/engine/renderer.dart';
 import 'package:towny/engine/scene.dart';
+import 'package:towny/engine/season.dart';
 import 'package:towny/engine/town.dart';
 import 'package:towny/fx/effects.dart';
 import 'package:towny/model/habit.dart';
@@ -40,7 +41,9 @@ TownScene escena(
   int pueblos = 1,
   double hora = 14,
   double yaw = 0.6,
+  double pitch = 0.46,
   double cerca = 1.9,
+  double estacion = 0.5,
   bool cine = true,
   double time = 3.0,
   int budget = 18000,
@@ -67,7 +70,7 @@ TownScene escena(
   final home = towns.first.layout;
   final cam = OrbitCamera()
     ..yaw = yaw
-    ..pitch = 0.46
+    ..pitch = pitch
     ..distance = (home.radius * cerca).clamp(9.0, 60.0)
     ..travel = home.cx
     ..focusZ = home.cz
@@ -75,7 +78,7 @@ TownScene escena(
   cam.wallLength = home.radius * 2;
   return TownScene(
     placed: piezas,
-    palette: Palette.forMoment(hora),
+    palette: Palette.forMoment(hora, season: Season(estacion)),
     camera: cam,
     time: time,
     hourOfDay: hora,
@@ -147,6 +150,11 @@ JSArray<JSNumber> _corre(JSString caso, JSNumber desde, JSNumber vueltas) {
   final n = int.parse(partes[0]), p = int.parse(partes[1]);
   final h = double.parse(partes[2]);
   final cine = partes.length < 4 || partes[3] == '1';
+  // Y dos datos más, para mirar otra cosa que lo de siempre: cuánto más
+  // girada va la cámara y cuánto inclinada. Con `-2.78,0.2` a las 7.25
+  // queda mirando al sol, que es cuando hay rayos.
+  final giro = partes.length > 4 ? double.parse(partes[4]) : 0.0;
+  final pitch = partes.length > 5 ? double.parse(partes[5]) : 0.46;
   final d = desde.toDartInt, m = vueltas.toDartInt;
   final ms = <JSNumber>[];
   final reloj = Stopwatch();
@@ -157,7 +165,8 @@ JSArray<JSNumber> _corre(JSString caso, JSNumber desde, JSNumber vueltas) {
       hora: h,
       cine: cine,
       time: 3.1 + (i % 60) / 30,
-      yaw: 0.6 + (i % 120) * 0.004,
+      yaw: 0.6 + (i % 120) * 0.004 + giro,
+      pitch: pitch,
     );
     reloj
       ..reset()
