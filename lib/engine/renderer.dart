@@ -3979,8 +3979,8 @@ class TownPainter extends CustomPainter {
     // El paño vuela siempre para el lado del viento, mire de donde mire la
     // cámara: antes saltaba de un eje al otro al girarla, y eso se veía como
     // un fallo. Es una tira de cinco tramos cosida al asta; la recorre una
-    // onda que crece hacia la punta suelta, y cada tramo toma la luz según
-    // para dónde quedó mirando, que es lo que hace leer los pliegues.
+    // onda que crece hacia la punta suelta. De un solo color, liso: el
+    // sombreado por tramos se leía como un degradado feo.
     final fase = piece.seed * 0.0007;
     final gust = _gust(piece.cx, piece.cz, fase);
     final fuerza = _windForce;
@@ -4014,22 +4014,13 @@ class TownPainter extends CustomPainter {
     for (final k in orden) {
       final a = punto(k, top - alto), b = punto(k + 1, top - alto);
       final c = punto(k + 1, top), d = punto(k, top);
-      // Cuánto se tuerce este tramo respecto del rumbo: de ahí su sombra.
-      final giro = ((b.x - a.x) * -dz + (b.z - a.z) * dx) / (largo / tramos);
-      final sombra = clampD(0.1 + giro * 0.45, 0, 0.24);
       _quad(
         p,
         a,
         b,
         c,
         d,
-        hazeAt(
-          Color.lerp(cloth, Colors.black, sombra)!,
-          p,
-          piece.cx,
-          piece.cz,
-          pal,
-        ).toARGB32(),
+        hazeAt(cloth, p, piece.cx, piece.cz, pal).toARGB32(),
       );
     }
   }
