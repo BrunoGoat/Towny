@@ -5127,8 +5127,12 @@ List<Solid> _caseta(
   const tabla = 0xFF9A7650, piedra = 0xFFAFA38A, tapa = 0xFF7A5A3A;
   final w = x1 - x0, h = y1 - y0, d = z1 - z0;
   const v = int.fromEnvironment('CASETA');
-  final patas = v == 1, baja = h < 0.7;
-  final piso = baja ? y0 : y0 + h * (patas ? 0.3 : 0.17);
+  final patas = v == 1 || v == 5, baja = h < 0.7 || v == 5;
+  final piso = v == 5
+      ? y0 + 0.22
+      : baja
+      ? y0
+      : y0 + h * (patas ? 0.3 : 0.17);
   final caja = boxFaces(
     x0,
     piso,
@@ -5253,7 +5257,7 @@ List<Solid> _caseta(
       ),
     Solid(i, caja),
     // La rampa, de la boca al suelo.
-    if (!baja)
+    if (!baja || v == 5)
       ..._rampa(
         i,
         bx - ba,

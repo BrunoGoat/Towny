@@ -588,8 +588,8 @@ final List<Landmark> landmarks = [
           at: 0.5,
         );
       } else if (v == 5) {
-        pieza(PieceKind.coop, 1.0, 1.3, 0.5, dx: -0.9, dz: -0.15);
-        pieza(PieceKind.roof, 1.3, 1.5, 1.0, dx: -0.9, dz: -0.15, at: 0.5);
+        pieza(PieceKind.coop, 1.0, 1.3, 0.72, dx: -0.9, dz: -0.2);
+        pieza(PieceKind.roof, 1.3, 1.5, 1.0, dx: -0.9, dz: -0.2, at: 0.72);
       } else if (v == 6) {
         pieza(PieceKind.coop, cw, cd, 0.68, dx: cx, dz: cz);
         pieza(
