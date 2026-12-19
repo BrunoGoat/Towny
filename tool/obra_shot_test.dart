@@ -68,8 +68,8 @@ void main() {
         }
         final cam = OrbitCamera()
           ..travelTarget = 0
-          ..focusZTarget = 0
-          ..focusYTarget = top * 0.45
+          ..focusZTarget = const int.fromEnvironment('FZ') / 10
+          ..focusYTarget = const bool.hasEnvironment('FZ') ? 0.1 : top * 0.45
           ..distanceTarget = dist > 0
               ? dist * 1.0
               : (math.max(entera.radius * 2.1, top * 2.6).clamp(6, 60) *

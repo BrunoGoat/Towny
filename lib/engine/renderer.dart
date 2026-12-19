@@ -4192,6 +4192,17 @@ class TownPainter extends CustomPainter {
           for (final (x, z, rumbo, tam) in rebano(piece, t))
             (V3(x, piece.y0, z), ovejaFacets(x, piece.y0, z, rumbo, tam)),
         ], out);
+      } else if (piece.kind == PieceKind.doves ||
+          piece.kind == PieceKind.dovecote) {
+        if (night && piece.kind == PieceKind.doves) continue;
+        final aves = [
+          for (final v in palomarBirds(piece, t)) ((v.at - p.eye).length, v),
+        ]..sort((a, b) => b.$1.compareTo(a.$1));
+        for (final (_, v) in aves) {
+          for (final f in birdFaces(v, p.eye)) {
+            out.add(Rider(f..piece = -1, 200000 + out.length, -1));
+          }
+        }
       } else if (piece.kind == PieceKind.hens) {
         final tam = piece.y1 - piece.y0;
         _animalesAlArbol(p, [
