@@ -127,6 +127,9 @@ class Landmark {
 /// The order here is not the order they are built in — [LandmarkPlan] shuffles
 /// within each tier — so entries can be appended freely without moving anything
 /// that is already standing in somebody's town.
+/// Cuántas piezas lleva la atalaya mientras se elige (11 u 8). Temporal.
+const int juntar = int.fromEnvironment('JUNTAR', defaultValue: 11);
+
 final List<Landmark> landmarks = [
   // ------------------------------------------------------------------ tier 0
   // The small works: a day's walk apart in a real village, a week apart here.
@@ -675,14 +678,7 @@ final List<Landmark> landmarks = [
   Landmark(
     'atalaya',
     'Atalaya',
-    const [
-      7,
-      11,
-      12,
-      12,
-      9,
-      17,
-    ][const int.fromEnvironment('ATALAYA')],
+    const [7, 11, 12, 12, 9, juntar][const int.fromEnvironment('ATALAYA')],
     0,
     'Una mirada alta y despierta sobre el valle. Gracias a ella, el '
         'pueblo duerme en paz.',
@@ -715,29 +711,35 @@ final List<Landmark> landmarks = [
           m.box(k, w, d, ht, dx: dx, dz: dz, at: at, ridge: true, fixed: true);
       const esquinas = [(-1, -1), (1, -1), (-1, 1), (1, 1)];
       if (v == 5) {
-        // De madera y de tres pisos: cuatro postes altos, y en cada piso las
-        // riostras en cruz, el tablado y la escalera de mano. Arriba la
+        // De madera y de tres pisos: los cuatro postes altos; en cada piso
+        // las vigas con sus cruces a los costados y el tablado con el hueco
+        // de la escalera; la escalera de mano por el centro; arriba la
         // baranda, el tejado y la bandera.
-        const r = 0.62, g = 0.18, tramo = 2.5, alto = 9.0;
-        for (final (x, z) in esquinas) {
-          pieza(PieceKind.woodpost, g, g, alto, dx: x * r, dz: z * r);
-        }
-        const lado = r * 2 + g - 0.02;
+        const tramo = 2.5, alto = 9.0, lado = 1.42;
+        const ocho = juntar == 8;
+        pieza(PieceKind.towerposts, lado, lado, alto);
         for (var n = 0; n < 3; n++) {
           final suelo = n == 0 ? 0.0 : n * tramo + 0.12;
           final piso = (n + 1) * tramo;
           final vuelo = n == 2 ? 1.9 : 1.6;
-          pieza(PieceKind.braces, lado, lado, piso - suelo, at: suelo);
-          pieza(PieceKind.hatchdeck, vuelo, vuelo, 0.12, at: piso);
+          if (ocho) {
+            pieza(
+              PieceKind.towerfloor,
+              vuelo,
+              vuelo,
+              piso + 0.12 - suelo,
+              at: suelo,
+            );
+          } else {
+            pieza(PieceKind.braces, lado, lado, piso - suelo, at: suelo);
+            pieza(PieceKind.hatchdeck, vuelo, vuelo, 0.12, at: piso);
+          }
         }
         // La escalera de mano: una sola, derecha, por el centro de la torre,
         // que pasa por el hueco de cada tablado hasta el mirador.
         pieza(PieceKind.ladder, 0.46, 0.1, 3 * tramo + 0.5);
         const arriba = 3 * tramo + 0.12;
-        pieza(PieceKind.railfence, 1.72, 0.1, 0.5, dz: -0.87, at: arriba);
-        pieza(PieceKind.railfence, 1.72, 0.1, 0.5, dz: 0.87, at: arriba);
-        pieza(PieceKind.railfence, 0.1, 1.72, 0.5, dx: -0.87, at: arriba);
-        pieza(PieceKind.railfence, 0.1, 1.72, 0.5, dx: 0.87, at: arriba);
+        pieza(PieceKind.railring, 1.84, 1.84, 0.5, at: arriba);
         pieza(PieceKind.hiproof, 2.3, 2.3, 0.9, at: alto);
         pieza(PieceKind.banner, 0.5, 0.5, 1.5, at: alto + 0.8);
         m.unanchor();

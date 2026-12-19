@@ -258,14 +258,42 @@ List<Solid> solidsOf(
       return [_caja(i, x0, y0, z0, x1, y1, z1, 0xFF9A7650, ao: 1.0)];
 
     case PieceKind.hatchdeck:
-      // Cuatro tablones alrededor del hueco de la escalera.
-      const hx = 0.31, hz = 0.22;
-      final cx = piece.cx, cz = piece.cz;
+      return _tablaConHueco(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.towerposts:
+      // Postes de 0.18 en las cuatro esquinas de la caja.
+      const g = 0.18;
       return [
-        _caja(i, x0, y0, z0, x1, y1, cz - hz, 0xFF9A7650, ao: 1.0),
-        _caja(i, x0, y0, cz + hz, x1, y1, z1, 0xFF9A7650, ao: 1.0),
-        _caja(i, x0, y0, cz - hz, cx - hx, y1, cz + hz, 0xFF9A7650, ao: 1.0),
-        _caja(i, cx + hx, y0, cz - hz, x1, y1, cz + hz, 0xFF9A7650, ao: 1.0),
+        for (final x in [x0, x1 - g])
+          for (final z in [z0, z1 - g])
+            ..._posteMadera(i, x + g / 2, z + g / 2, g, y0, y1),
+      ];
+
+    case PieceKind.towerfloor:
+      // El tablado ocupa toda la caja, arriba; las vigas, el cuadrado de
+      // los postes (lado 1.42) debajo de él.
+      const tabla = 0.12, lado = 1.42;
+      final cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+      return [
+        ..._riostras(
+          i,
+          cx - lado / 2,
+          y0,
+          cz - lado / 2,
+          cx + lado / 2,
+          y1 - tabla,
+          cz + lado / 2,
+        ),
+        ..._tablaConHueco(i, x0, y1 - tabla, z0, x1, y1, z1),
+      ];
+
+    case PieceKind.railring:
+      const t = 0.1;
+      return [
+        ..._cerca(i, x0, y0, z0, x1, y1, z0 + t),
+        ..._cerca(i, x0, y0, z1 - t, x1, y1, z1),
+        ..._cerca(i, x0, y0, z0 + t, x0 + t, y1, z1 - t),
+        ..._cerca(i, x1 - t, y0, z0 + t, x1, y1, z1 - t),
       ];
 
     case PieceKind.ladder:
@@ -5553,5 +5581,65 @@ List<Solid> _comedero(
   return [
     _caja(i, x0, y0, z0, x1, y0 + h * 0.8, z1, madera),
     _caja(i, x0 + b, y0 + h * 0.8, z0 + b, x1 - b, y1, z1 - b, grano, ao: 1.02),
+  ];
+}
+
+/// Un tablado con el hueco en el centro por donde pasa la escalera: cuatro
+/// tablones alrededor del hueco.
+List<Solid> _tablaConHueco(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const hx = 0.31, hz = 0.22, c = 0xFF9A7650;
+  final cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  return [
+    _caja(i, x0, y0, z0, x1, y1, cz - hz, c, ao: 1.0),
+    _caja(i, x0, y0, cz + hz, x1, y1, z1, c, ao: 1.0),
+    _caja(i, x0, y0, cz - hz, cx - hx, y1, cz + hz, c, ao: 1.0),
+    _caja(i, cx + hx, y0, cz - hz, x1, y1, cz + hz, c, ao: 1.0),
+  ];
+}
+
+/// Un poste de madera asentado en su piedra redonda, como el `woodpost`.
+List<Solid> _posteMadera(
+  int i,
+  double cx,
+  double cz,
+  double g,
+  double y0,
+  double y1,
+) {
+  final pie = math.min(0.16, (y1 - y0) * 0.12);
+  return [
+    Solid(
+      i,
+      prismFaces(
+        Plaza.ring(cx, cz, g * 0.95),
+        y0,
+        y0 + pie,
+        Surface.own,
+        ao: 0.94,
+        tint: 0xFFAFA38A,
+      ),
+    ),
+    Solid(
+      i,
+      boxFaces(
+        cx - g / 2,
+        y0 + pie,
+        cz - g / 2,
+        cx + g / 2,
+        y1,
+        cz + g / 2,
+        Surface.own,
+        ao: 0.92,
+        tint: _maderaPozo,
+      ),
+    ),
   ];
 }

@@ -199,6 +199,16 @@ enum PieceKind {
   /// Un tablado con el hueco en el centro por donde pasa la escalera.
   hatchdeck,
 
+  /// Los cuatro postes de una torre de madera, en sus esquinas.
+  towerposts,
+
+  /// Un piso de torre de madera: las vigas con sus cruces y, encima, el
+  /// tablado con el hueco de la escalera.
+  towerfloor,
+
+  /// La baranda por los cuatro lados de un mirador.
+  railring,
+
   /// Una escalera de mano apoyada, que sube de +z a −z.
   ladder,
 
@@ -365,6 +375,9 @@ class Mason {
     PieceKind.hiproof,
     PieceKind.deck,
     PieceKind.hatchdeck,
+    PieceKind.towerposts,
+    PieceKind.towerfloor,
+    PieceKind.railring,
     PieceKind.ladder,
     PieceKind.braces,
     PieceKind.alarmbell,
