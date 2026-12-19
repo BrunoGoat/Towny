@@ -681,7 +681,7 @@ final List<Landmark> landmarks = [
       12,
       12,
       9,
-      int.fromEnvironment('ESC', defaultValue: 1) == 3 ? 18 : 16,
+      17,
     ][const int.fromEnvironment('ATALAYA')],
     0,
     'Una mirada alta y despierta sobre el valle. Gracias a ella, el '
