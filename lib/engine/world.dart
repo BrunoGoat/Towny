@@ -378,12 +378,20 @@ BuiltTown builtTown(TownLayout layout, int placed) {
 /// A cheap fingerprint of the first [upto] pieces, so a town carried over from
 /// the last frame can be shown to be the same town.
 int _sign(TownLayout layout, int upto) {
+  final n = math.min(upto, layout.pieces.length);
+  // **Una vez por pueblo y por cuenta de piezas, no una vez por pregunta.**
+  // Las piezas de un [TownLayout] se escriben al hacerlo y no cambian más,
+  // así que su firma tampoco. Se volvía a sacar entera —nueve cuentas por
+  // pieza— cada vez que alguien pedía el pueblo, y el fotograma lo pide
+  // media docena de veces por pueblo: con cuatro pueblos de trescientas
+  // piezas se iba en esto una de cada veinte partes de pintar.
+  final hecha = _signed[layout];
+  if (hecha != null && hecha.$1 == n) return hecha.$2;
   var h = 0x811c9dc5;
   void feed(int v) {
     h = ((h ^ v) * 0x01000193) & 0x3fffffff;
   }
 
-  final n = math.min(upto, layout.pieces.length);
   feed(n);
   // Si esto es un pueblo o una estructura sola sobre su peana.
   //
@@ -412,8 +420,12 @@ int _sign(TownLayout layout, int upto) {
       feed((v * 8192).round());
     }
   }
+  _signed[layout] = (n, h);
   return h;
 }
+
+/// La última firma que se le sacó a cada pueblo: cuántas piezas y cuál.
+final Expando<(int, int)> _signed = Expando('firma');
 
 BuiltTown _build(TownLayout layout, int placed, BuiltTown? before) {
   final take = math.min(placed, layout.pieces.length);
