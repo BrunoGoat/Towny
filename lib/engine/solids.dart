@@ -5572,8 +5572,10 @@ List<Solid> _comedero(
 }
 
 /// La escalera de caracol de una torre de madera: cuadrada, pegada a la
-/// torre por fuera, da una vuelta entera en lo que sube la pieza. Veinte
-/// peldaños de tabla: cuatro por lado y un descanso en cada esquina.
+/// torre por fuera, da una vuelta entera en lo que sube la pieza. Cuatro
+/// tramos, uno por lado, y un descanso en cada esquina. Cada tramo son dos
+/// zancas inclinadas con sus peldaños de tabla entre medio; por fuera, la
+/// baranda: el pasamanos que sube con el tramo y da la vuelta al descanso.
 List<Solid> _caracol(
   int i,
   double x0,
@@ -5583,34 +5585,96 @@ List<Solid> _caracol(
   double y1,
   double z1,
 ) {
-  const ancho = 0.42;
-  const tabla = 0xFF9A7650;
+  const ancho = 0.42, zanca = 0.07, mano = 0.5, palo = 0.07;
+  const tabla = 0xFF9A7650, madera = _maderaPotro;
   final cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   final r = (x1 - x0) / 2, d = r - ancho;
-  final paso = d / 2;
-  // Cada peldaño, visto desde arriba: (x0, z0, x1, z1) respecto del centro.
-  final celdas = <(double, double, double, double)>[
-    for (var k = 0; k < 4; k++) (-d + k * paso, d, -d + (k + 1) * paso, r),
-    (d, d, r, r),
-    for (var k = 0; k < 4; k++) (d, d - (k + 1) * paso, r, d - k * paso),
-    (d, -r, r, -d),
-    for (var k = 0; k < 4; k++) (d - (k + 1) * paso, -r, d - k * paso, -d),
-    (-r, -r, -d, -d),
-    for (var k = 0; k < 4; k++) (-r, -d + k * paso, -d, -d + (k + 1) * paso),
-    (-r, d, -d, r),
-  ];
-  final sube = (y1 - y0) / celdas.length;
-  return [
-    for (var k = 0; k < celdas.length; k++)
-      _caja(
-        i,
-        cx + celdas[k].$1,
-        y0 + k * sube,
-        cz + celdas[k].$2,
-        cx + celdas[k].$3,
-        y0 + (k + 1) * sube,
-        cz + celdas[k].$4,
+  final q = (y1 - y0) / 4;
+  final out = <Solid>[];
+  // Una caja derecha entre dos esquinas dadas en planta.
+  void caja(V3 a, V3 b, int c) => out.add(
+    _caja(
+      i,
+      math.min(a.x, b.x),
+      math.min(a.y, b.y),
+      math.min(a.z, b.z),
+      math.max(a.x, b.x),
+      math.max(a.y, b.y),
+      math.max(a.z, b.z),
+      c,
+    ),
+  );
+  void poste(V3 pie) => caja(
+    V3(pie.x - palo / 2, pie.y, pie.z - palo / 2),
+    V3(pie.x + palo / 2, pie.y + mano, pie.z + palo / 2),
+    madera,
+  );
+  const rumbos = [(1.0, 0.0), (0.0, -1.0), (-1.0, 0.0), (0.0, 1.0)];
+  const afueras = [(0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0)];
+  for (var k = 0; k < 4; k++) {
+    final (tx, tz) = rumbos[k];
+    final (nx, nz) = afueras[k];
+    // [s] a lo largo del tramo, [o] hacia fuera de la torre.
+    V3 en(double s, double o, double y) =>
+        V3(cx + tx * s + nx * o, y, cz + tz * s + nz * o);
+    final ya = y0 + k * q, yb = ya + q;
+    final lado = V3(nx, 0, nz);
+    // Las dos zancas.
+    for (final o in [d + zanca / 2, r - zanca / 2]) {
+      out.add(
+        Solid(
+          i,
+          _vara(
+            en(-d, o, ya - 0.02),
+            en(d, o, yb - 0.1),
+            zanca,
+            madera,
+            ancho: lado,
+            grueso: 0.16,
+          ),
+        ),
+      );
+    }
+    // Los peldaños, entre zanca y zanca.
+    const n = 5;
+    for (var j = 0; j < n; j++) {
+      final y = ya + (j + 1) * q / (n + 1);
+      caja(
+        en(-d + j * 2 * d / n + 0.02, d + zanca, y - 0.05),
+        en(-d + (j + 1) * 2 * d / n - 0.02, r - zanca, y),
         tabla,
+      );
+    }
+    // El descanso de la esquina.
+    caja(en(d, d, yb - 0.08), en(r, r, yb), tabla);
+    // La baranda: el pasamanos del tramo y la vuelta del descanso.
+    final b = r - palo / 2;
+    if (k == 0 && y0 < 0.05) poste(en(-d, b, ya));
+    out.add(
+      Solid(
+        i,
+        _vara(
+          en(-d, b, ya + mano),
+          en(d, b, yb + mano),
+          palo,
+          madera,
+          ancho: lado,
+        ),
       ),
-  ];
+    );
+    poste(en(d, b, yb));
+    poste(en(b, b, yb));
+    poste(en(b, d, yb));
+    caja(
+      en(d + palo / 2, b - palo / 2, yb + mano - palo),
+      en(b - palo / 2, b + palo / 2, yb + mano),
+      madera,
+    );
+    caja(
+      en(b - palo / 2, d + palo / 2, yb + mano - palo),
+      en(b + palo / 2, b - palo / 2, yb + mano),
+      madera,
+    );
+  }
+  return out;
 }

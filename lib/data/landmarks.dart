@@ -675,7 +675,7 @@ final List<Landmark> landmarks = [
   Landmark(
     'atalaya',
     'Atalaya',
-    const [7, 11, 12, 12, 9, 18][const int.fromEnvironment('ATALAYA')],
+    const [7, 11, 12, 12, 9, 19][const int.fromEnvironment('ATALAYA')],
     0,
     'Una mirada alta y despierta sobre el valle. Gracias a ella, el '
         'pueblo duerme en paz.',
@@ -719,21 +719,50 @@ final List<Landmark> landmarks = [
         for (var n = 0; n < 3; n++) {
           final suelo = n == 0 ? 0.0 : n * tramo + 0.12;
           final piso = (n + 1) * tramo;
-          final ultimo = n == 2;
           pieza(PieceKind.braces, lado, lado, piso - suelo, at: suelo);
           pieza(
             PieceKind.spiralstair,
             2.3,
             2.3,
-            piso - suelo + (ultimo ? 0 : 0.12),
+            piso - suelo + 0.12,
             at: suelo,
           );
-          final vuelo = ultimo ? 2.3 : 1.42;
-          pieza(PieceKind.deck, vuelo, vuelo, 0.12, at: piso);
+          // El último tablado es más ancho y deja libre el costado por donde
+          // llega la escalera: se entra desde el descanso de la esquina.
+          if (n == 2) {
+            pieza(PieceKind.deck, 1.86, 2.3, 0.12, dx: 0.22, at: piso);
+          } else {
+            pieza(PieceKind.deck, 1.42, 1.42, 0.12, at: piso);
+          }
         }
         const arriba = 3 * tramo + 0.12;
-        pieza(PieceKind.railfence, 2.12, 0.1, 0.5, dz: -1.07, at: arriba);
-        pieza(PieceKind.railfence, 0.1, 2.12, 0.5, dx: -1.07, at: arriba);
+        pieza(
+          PieceKind.railfence,
+          1.78,
+          0.1,
+          0.5,
+          dx: 0.22,
+          dz: -1.07,
+          at: arriba,
+        );
+        pieza(
+          PieceKind.railfence,
+          1.78,
+          0.1,
+          0.5,
+          dx: 0.22,
+          dz: 1.07,
+          at: arriba,
+        );
+        pieza(
+          PieceKind.railfence,
+          0.1,
+          1.78,
+          0.5,
+          dx: -0.64,
+          dz: -0.22,
+          at: arriba,
+        );
         pieza(PieceKind.railfence, 0.1, 2.12, 0.5, dx: 1.07, at: arriba);
         pieza(PieceKind.hiproof, 2.7, 2.7, 0.95, at: alto);
         pieza(PieceKind.banner, 0.5, 0.5, 1.5, at: alto + 0.8);
