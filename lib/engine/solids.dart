@@ -5253,13 +5253,15 @@ List<Solid> _riostras(
   double z1,
 ) {
   const madera = _maderaPotro;
-  const cruces = int.fromEnvironment('RIOSTRA') == 2;
+  const cruces = int.fromEnvironment('RIOSTRA') != 1;
   const g = 0.14;
   final h = y1 - y0;
   final out = <Solid>[];
-  final niveles = cruces
-      ? [y0 + h * 0.5, y1 - g]
-      : [y0 + h * 0.3, y0 + h * 0.62, y1 - g];
+  final niveles = !cruces
+      ? [y0 + h * 0.3, y0 + h * 0.62, y1 - g]
+      : h < 3
+      ? [y1 - g]
+      : [y0 + h * 0.5, y1 - g];
   for (final y in niveles) {
     out
       ..add(_caja(i, x0, y, z0, x1, y + g, z0 + g, madera))
@@ -5269,7 +5271,7 @@ List<Solid> _riostras(
   }
   if (!cruces) return out;
   const t = 0.12;
-  var abajo = y0 + 0.25;
+  var abajo = y0 < 0.05 ? y0 + 0.25 : y0;
   for (final y in niveles) {
     final a = abajo, b = y;
     out

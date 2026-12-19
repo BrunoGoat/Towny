@@ -675,7 +675,7 @@ final List<Landmark> landmarks = [
   Landmark(
     'atalaya',
     'Atalaya',
-    const [7, 11, 12, 12, 9][const int.fromEnvironment('ATALAYA')],
+    const [7, 11, 12, 12, 9, 18][const int.fromEnvironment('ATALAYA')],
     0,
     'Una mirada alta y despierta sobre el valle. Gracias a ella, el '
         'pueblo duerme en paz.',
@@ -707,6 +707,36 @@ final List<Landmark> landmarks = [
       }) =>
           m.box(k, w, d, ht, dx: dx, dz: dz, at: at, ridge: true, fixed: true);
       const esquinas = [(-1, -1), (1, -1), (-1, 1), (1, 1)];
+      if (v == 5) {
+        // De madera y de tres pisos: cuatro postes altos, y en cada piso las
+        // riostras en cruz, el tablado y la escalera de mano. Arriba la
+        // baranda, el tejado y la bandera.
+        const r = 0.62, g = 0.18, tramo = 2.5, alto = 9.0;
+        for (final (x, z) in esquinas) {
+          pieza(PieceKind.woodpost, g, g, alto, dx: x * r, dz: z * r);
+        }
+        const lado = r * 2 + g - 0.02;
+        for (var n = 0; n < 3; n++) {
+          final suelo = n == 0 ? 0.0 : n * tramo + 0.12;
+          final piso = (n + 1) * tramo;
+          final vuelo = n == 2 ? 1.9 : 1.6;
+          pieza(PieceKind.braces, lado, lado, piso - suelo, at: suelo);
+          pieza(PieceKind.deck, vuelo, vuelo, 0.12, at: piso);
+          if (n == 0) {
+            pieza(PieceKind.ladder, 0.42, 0.9, piso + 0.1, dz: 0.8 + 0.45);
+          } else {
+            pieza(PieceKind.ladder, 0.42, 0.8, piso - suelo, at: suelo);
+          }
+        }
+        const arriba = 3 * tramo + 0.12;
+        pieza(PieceKind.railfence, 1.72, 0.1, 0.5, dz: -0.87, at: arriba);
+        pieza(PieceKind.railfence, 0.1, 1.72, 0.5, dx: -0.87, at: arriba);
+        pieza(PieceKind.railfence, 0.1, 1.72, 0.5, dx: 0.87, at: arriba);
+        pieza(PieceKind.hiproof, 2.3, 2.3, 0.9, at: alto);
+        pieza(PieceKind.banner, 0.5, 0.5, 1.5, at: alto + 0.8);
+        m.unanchor();
+        return;
+      }
       if (v == 1 || v == 3 || v == 4) {
         // De madera: cuatro postes altos atados con travesaños y riostras,
         // el tablado, la escalera de mano y el tejado.
