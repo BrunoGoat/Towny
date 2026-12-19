@@ -12,7 +12,10 @@ import 'package:towny/l10n/lang.dart';
 void main() {
   test('el consejero, en limpio', () {
     lang = Lang.es;
-    const out = String.fromEnvironment('OUT', defaultValue: 'build/consejero.md');
+    const out = String.fromEnvironment(
+      'OUT',
+      defaultValue: 'build/consejero.md',
+    );
     final b = StringBuffer('# Lo que dice el consejero\n\n');
     final siembra = pathFor(AdviceGoal.start);
     final arranca = pathFor(AdviceGoal.quit);

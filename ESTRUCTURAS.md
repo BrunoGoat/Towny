@@ -159,9 +159,11 @@ con gente puesta al lado.
 
 ## En discusión
 
-- Atalaya (7): rehecha. Torre de piedra sobre un zócalo bajo, tres cuerpos
-  que se angostan, voladizo de piedra, garita con ventanas y tejado en
-  punta. Falta mirarla.
+- Atalaya (8): rehecha de madera, alta y de tres pisos. Orden: los cuatro
+  postes; los tres pisos, cada uno con sus vigas, las cruces sólo a los
+  costados y el tablado con el hueco de la escalera; la escalera de mano,
+  derecha, por el centro; la baranda del mirador; el tejado a cuatro aguas;
+  la bandera. Falta aprobarla.
 
 
 ---

@@ -5280,8 +5280,9 @@ List<Solid> _caseta(
   ];
 }
 
-/// Lo que ata los postes de la atalaya: marcos de travesaños gruesos, como
-/// las vigas del potro, a un tercio, a dos tercios y arriba.
+/// Lo que ata los postes de un piso de la atalaya: marcos de travesaños
+/// gruesos, como las vigas del potro, arriba (y a media altura si el tramo
+/// es alto), y las cruces sólo en los dos costados.
 List<Solid> _riostras(
   int i,
   double x0,
@@ -5292,15 +5293,10 @@ List<Solid> _riostras(
   double z1,
 ) {
   const madera = _maderaPotro;
-  const cruces = int.fromEnvironment('RIOSTRA') != 1;
   const g = 0.14;
   final h = y1 - y0;
   final out = <Solid>[];
-  final niveles = !cruces
-      ? [y0 + h * 0.3, y0 + h * 0.62, y1 - g]
-      : h < 3
-      ? [y1 - g]
-      : [y0 + h * 0.5, y1 - g];
+  final niveles = h < 3 ? [y1 - g] : [y0 + h * 0.5, y1 - g];
   for (final y in niveles) {
     out
       ..add(_caja(i, x0, y, z0, x1, y + g, z0 + g, madera))
@@ -5308,7 +5304,6 @@ List<Solid> _riostras(
       ..add(_caja(i, x0, y, z0, x0 + g, y + g, z1, madera))
       ..add(_caja(i, x1 - g, y, z0, x1, y + g, z1, madera));
   }
-  if (!cruces) return out;
   const t = 0.12;
   var abajo = y0 < 0.05 ? y0 + 0.25 : y0;
   for (final y in niveles) {
@@ -5432,7 +5427,13 @@ List<Facet> _cuatroAguas(
     cara([b, b1, c1, c]),
     cara([c, c1, e1, e]),
     cara([e, e1, a1, a]),
-    if (w >= d) ...[
+    // Cuadrado: el caballete es una punta, y las cuatro caídas, triángulos.
+    if ((w - d).abs() < 1e-6) ...[
+      cara([a1, b1, r0]),
+      cara([b1, c1, r0]),
+      cara([c1, e1, r0]),
+      cara([e1, a1, r0]),
+    ] else if (w >= d) ...[
       cara([a1, b1, r1, r0]),
       cara([c1, e1, r0, r1]),
       cara([b1, c1, r1]),
