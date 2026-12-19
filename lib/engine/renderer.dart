@@ -3765,10 +3765,39 @@ class TownPainter extends CustomPainter {
     for (var j = 0; j < take && j < pieces.length; j++) {
       final piece = pieces[j];
       if (piece.kind != PieceKind.sheep) continue;
-      for (final (x, z, rumbo, tam) in rebano(piece, t)) {
-        for (final f in ovejaFacets(x, piece.y0, z, rumbo, tam)) {
-          f.piece = -1;
-          out.add(Rider(f, 200000 + out.length, -1));
+      // De la más lejana a la más cercana, y dentro de cada una, sus cajas
+      // igual; de cada caja, sólo las caras que miran al ojo. Sin eso se
+      // pintaban las de atrás encima de las de delante y la oveja parecía
+      // transparente.
+      final eye = p.eye;
+      final ovejas = rebano(piece, t).toList()
+        ..sort((a, b) {
+          final da = (V3(a.$1, piece.y0, a.$2) - eye).length;
+          final db = (V3(b.$1, piece.y0, b.$2) - eye).length;
+          return db.compareTo(da);
+        });
+      for (final (x, z, rumbo, tam) in ovejas) {
+        final caras = ovejaFacets(x, piece.y0, z, rumbo, tam);
+        final cajas = <(double, List<Facet>)>[];
+        for (var k = 0; k + 6 <= caras.length; k += 6) {
+          final caja = caras.sublist(k, k + 6);
+          var c = const V3(0, 0, 0);
+          for (final f in caja) {
+            for (final v in f.v) {
+              c = c + v;
+            }
+          }
+          c = c * (1 / 24);
+          cajas.add(((c - eye).length, caja));
+        }
+        cajas.sort((a, b) => b.$1.compareTo(a.$1));
+        for (final (_, caja) in cajas) {
+          for (final f in caja) {
+            final m = eye - f.v[0];
+            if (f.n.x * m.x + f.n.y * m.y + f.n.z * m.z <= 0) continue;
+            f.piece = -1;
+            out.add(Rider(f, 200000 + out.length, -1));
+          }
         }
       }
     }

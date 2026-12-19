@@ -4472,7 +4472,10 @@ List<Solid> _herramientas(
   final out = <Solid>[];
   // La horca, a la izquierda, con los dientes para arriba.
   final hx = x0 + w * 0.3;
-  final pieH = V3(hx, y0, z1), puntaH = V3(hx, y0 + h * 0.72, z0 + 0.02);
+  // Los dientes acaban contra la pared, no más allá: el mango llega hasta
+  // el 72 % de esa misma línea.
+  final pieH = V3(hx, y0, z1);
+  final puntaH = V3(hx, y0 + h * 0.72, z1 + (z0 + 0.03 - z1) * 0.72);
   out.add(Solid(i, _vara(pieH, puntaH, 0.035, mango)));
   // El travesaño y los tres dientes, en el mismo plano inclinado.
   final dz = (puntaH.z - pieH.z) / (puntaH.y - pieH.y);

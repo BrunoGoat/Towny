@@ -501,7 +501,7 @@ final List<Landmark> landmarks = [
         PieceKind.tools,
         0.55,
         0.32,
-        0.95,
+        0.84,
         dx: hx - 0.3,
         dz: hz + hd / 2 + 0.16,
         at: 0,
