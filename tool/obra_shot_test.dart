@@ -84,7 +84,7 @@ void main() {
             placed: pasos ? c + 1 : landmark.cost,
             palette: Palette.forMoment(11),
             camera: cam,
-            time: 3.0,
+            time: const int.fromEnvironment('T', defaultValue: 30) / 10,
             hourOfDay: 11,
             effects: EffectSystem(),
             budget: 22000,

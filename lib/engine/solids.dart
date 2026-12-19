@@ -3217,7 +3217,9 @@ List<Solid> _muela(int i, TownPiece p, double y0, double y1) {
   ];
 }
 
-/// Las gallinas sueltas por el corral: blancas y rojizas, con su cresta.
+/// Las gallinas no se archivan con lo quieto: andan por el gallinero, así
+/// que se dibujan cada fotograma (ver `gallinaFacets` y el pintor). La pieza
+/// sólo marca el rectángulo por donde picotean, y su alto, el tamaño de una.
 List<Solid> _gallinas(
   int i,
   int seed,
@@ -3227,47 +3229,63 @@ List<Solid> _gallinas(
   double x1,
   double y1,
   double z1,
-) {
-  // Cinco gallinas de bloques, cada una en su sitio del rectángulo y mirando
-  // para su lado: las patas, el cuerpo, la cola levantada, la cabeza con el
-  // pico, la cresta y la barbilla.
-  const pico = 0xFFE2A83C, rojo = 0xFFB8302A;
-  const sitios = [
-    (0.08, 0.6),
-    (0.3, 0.14),
-    (0.5, 0.8),
-    (0.72, 0.12),
-    (0.92, 0.62),
-  ];
-  final out = <Solid>[];
-  final t = y1 - y0;
-  for (var k = 0; k < sitios.length; k++) {
-    final cx = x0 + (x1 - x0) * sitios[k].$1;
-    final cz = z0 + (z1 - z0) * sitios[k].$2;
-    final c = k.isEven ? 0xFFEDE6D6 : 0xFFA8643A;
-    final mira = (hash01(seed, 300 + k) * 4).floor() % 4;
-    // a: hacia donde mira; b: de costado.
-    void caja(double a0, double a1, double v0, double v1, double b, int color) {
-      final (xa, xb, za, zb) = switch (mira) {
-        0 => (cx + a0 * t, cx + a1 * t, cz - b * t, cz + b * t),
-        1 => (cx - a1 * t, cx - a0 * t, cz - b * t, cz + b * t),
-        2 => (cx - b * t, cx + b * t, cz + a0 * t, cz + a1 * t),
-        _ => (cx - b * t, cx + b * t, cz - a1 * t, cz - a0 * t),
-      };
-      out.add(
-        _caja(i, xa, y0 + v0 * t, za, xb, y0 + v1 * t, zb, color, ao: 1.0),
-      );
-    }
+) => const [];
 
-    caja(-0.05, 0.0, 0, 0.24, 0.11, pico);
-    caja(0.04, 0.09, 0, 0.24, 0.11, pico);
-    caja(-0.3, 0.26, 0.22, 0.62, 0.2, c);
-    caja(-0.44, -0.26, 0.48, 0.8, 0.11, c);
-    caja(0.16, 0.38, 0.55, 0.92, 0.13, c);
-    caja(0.38, 0.5, 0.7, 0.78, 0.05, pico);
-    caja(0.2, 0.34, 0.92, 1.0, 0.035, rojo);
-    caja(0.38, 0.44, 0.58, 0.7, 0.04, rojo);
+/// Una gallina de bloques parada en ([cx], [y0], [cz]) mirando hacia
+/// [rumbo] (radianes, cero hacia +x), de [t] de alto y de color [c]: las
+/// patas, el cuerpo, la cola levantada, la cabeza con el pico, la cresta y
+/// la barbilla. [pica] (de cero a uno) le baja la cabeza a picotear.
+/// Cada caja son seis caras seguidas, como en `ovejaFacets`.
+List<Facet> gallinaFacets(
+  double cx,
+  double y0,
+  double cz,
+  double rumbo,
+  double t,
+  int c, {
+  double pica = 0,
+}) {
+  const pico = 0xFFE2A83C, rojo = 0xFFB8302A;
+  final fx = math.cos(rumbo), fz = math.sin(rumbo);
+  final sx = -fz, sz = fx;
+  V3 en(double l, double y, double b) =>
+      V3(cx + (fx * l + sx * b) * t, y0 + y * t, cz + (fz * l + sz * b) * t);
+  final out = <Facet>[];
+  void caja(double a0, double a1, double v0, double v1, double b, int col) {
+    final v = [
+      en(a0, v0, -b),
+      en(a1, v0, -b),
+      en(a1, v0, b),
+      en(a0, v0, b),
+      en(a0, v1, -b),
+      en(a1, v1, -b),
+      en(a1, v1, b),
+      en(a0, v1, b),
+    ];
+    final mid = en((a0 + a1) / 2, (v0 + v1) / 2, 0);
+    for (final q in const [
+      [0, 1, 2, 3],
+      [4, 7, 6, 5],
+      [0, 4, 5, 1],
+      [1, 5, 6, 2],
+      [2, 6, 7, 3],
+      [3, 7, 4, 0],
+    ]) {
+      final f = [for (final k in q) v[k]];
+      out.add(Facet(f, Facet.normalOf(f, away: mid), Surface.own, tint: col));
+    }
   }
+
+  // La cabeza baja y se adelanta un poco al picotear.
+  final dy = -0.3 * pica, dl = 0.1 * pica;
+  caja(-0.05, 0.0, 0, 0.24, 0.11, pico);
+  caja(0.04, 0.09, 0, 0.24, 0.11, pico);
+  caja(-0.3, 0.26, 0.22, 0.62, 0.2, c);
+  caja(-0.44, -0.26, 0.48, 0.8, 0.11, c);
+  caja(0.16 + dl, 0.38 + dl, 0.55 + dy, 0.92 + dy, 0.13, c);
+  caja(0.38 + dl, 0.5 + dl, 0.7 + dy, 0.78 + dy, 0.05, pico);
+  caja(0.2 + dl, 0.34 + dl, 0.92 + dy, 1.0 + dy, 0.035, rojo);
+  caja(0.38 + dl, 0.44 + dl, 0.58 + dy, 0.7 + dy, 0.04, rojo);
   return out;
 }
 

@@ -576,7 +576,7 @@ final List<Landmark> landmarks = [
       pieza(PieceKind.coop, 1.5, 1.0, 0.67, dx: -0.65, dz: -0.35);
       pieza(PieceKind.roof, 1.72, 1.18, 0.55, dx: -0.65, dz: -0.35, at: 0.67);
       pieza(PieceKind.trough, 0.8, 0.26, 0.2, dx: 0.8, dz: -0.6);
-      pieza(PieceKind.hens, 1.5, 0.95, 0.46, dx: 0.35, dz: 0.82);
+      pieza(PieceKind.hens, 2.55, 0.9, 0.46, dx: -0.125, dz: 0.85);
       m.unanchor();
     },
   ),
