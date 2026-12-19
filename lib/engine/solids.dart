@@ -5126,7 +5126,7 @@ List<Solid> _caseta(
   // piedra, un poco metido para adentro. Sin postes de esquina.
   const tabla = 0xFF9A7650, piedra = 0xFFAFA38A, tapa = 0xFF7A5A3A;
   final w = x1 - x0, h = y1 - y0, d = z1 - z0;
-  const v = int.fromEnvironment('CASETA');
+  const v = int.fromEnvironment('CASETA', defaultValue: 5);
   final patas = v == 1 || v == 5, baja = h < 0.7 || v == 5;
   final piso = v == 5
       ? y0 + 0.17

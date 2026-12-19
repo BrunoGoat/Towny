@@ -462,17 +462,6 @@ final List<Landmark> landmarks = [
         fixed: true,
       );
       m.box(
-        PieceKind.sheep,
-        1.9,
-        1.5,
-        0.02,
-        dx: -0.55,
-        dz: 0.15,
-        at: 0,
-        ridge: true,
-        fixed: true,
-      );
-      m.box(
         PieceKind.well,
         0.8,
         0.34,
@@ -519,6 +508,18 @@ final List<Landmark> landmarks = [
         ridge: true,
         fixed: true,
       );
+      // Las ovejas, lo último: el corral se llena cuando ya está hecho.
+      m.box(
+        PieceKind.sheep,
+        1.9,
+        1.5,
+        0.02,
+        dx: -0.55,
+        dz: 0.15,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
       m.unanchor();
     },
   ),
@@ -552,78 +553,6 @@ final List<Landmark> landmarks = [
       }) =>
           m.box(k, w, d, ht, dx: dx, dz: dz, at: at, ridge: true, fixed: true);
       const x0 = -1.6, x1 = 1.3, z0 = -1.05, z1 = 1.45;
-      const cx = -0.8, cz = -0.4, cw = 1.35, cd = 1.0, alto = 1.2;
-      const v = int.fromEnvironment('CASETA');
-      if (v == 1) {
-        pieza(PieceKind.coop, cw, cd, 1.25, dx: cx, dz: cz);
-        pieza(
-          PieceKind.leanto,
-          cw + 0.3,
-          cd + 0.4,
-          0.45,
-          dx: cx,
-          dz: cz + 0.05,
-          at: 1.2,
-        );
-      } else if (v == 2) {
-        pieza(PieceKind.coop, cw, cd, alto, dx: cx, dz: cz);
-        pieza(
-          PieceKind.strawroof,
-          cw + 0.4,
-          cd + 0.4,
-          0.8,
-          dx: cx,
-          dz: cz,
-          at: alto,
-        );
-      } else if (v == 4) {
-        pieza(PieceKind.coop, cw, cd, 0.5, dx: cx, dz: cz);
-        pieza(
-          PieceKind.strawroof,
-          cw + 0.25,
-          cd + 0.3,
-          1.0,
-          dx: cx,
-          dz: cz,
-          at: 0.5,
-        );
-      } else if (v == 5) {
-        pieza(PieceKind.coop, 1.5, 1.0, 0.67, dx: -0.65, dz: -0.35);
-        pieza(PieceKind.roof, 1.72, 1.18, 0.55, dx: -0.65, dz: -0.35, at: 0.67);
-      } else if (v == 6) {
-        pieza(PieceKind.coop, cw, cd, 0.68, dx: cx, dz: cz);
-        pieza(
-          PieceKind.roof,
-          cw + 0.3,
-          cd + 0.4,
-          0.85,
-          dx: cx,
-          dz: cz,
-          at: 0.68,
-        );
-      } else if (v == 3) {
-        pieza(PieceKind.coop, cw, cd, 0.5, dx: cx, dz: cz);
-        pieza(
-          PieceKind.roof,
-          cw + 0.25,
-          cd + 0.3,
-          1.0,
-          dx: cx,
-          dz: cz,
-          at: 0.5,
-        );
-      } else {
-        pieza(PieceKind.coop, cw, cd, alto, dx: cx, dz: cz);
-        pieza(
-          PieceKind.roof,
-          cw + 0.4,
-          cd + 0.4,
-          0.6,
-          dx: cx,
-          dz: cz,
-          at: alto,
-        );
-      }
       for (final z in const [z0, z1]) {
         pieza(
           PieceKind.railfence,
@@ -644,6 +573,8 @@ final List<Landmark> landmarks = [
           dz: (z0 + z1) / 2,
         );
       }
+      pieza(PieceKind.coop, 1.5, 1.0, 0.67, dx: -0.65, dz: -0.35);
+      pieza(PieceKind.roof, 1.72, 1.18, 0.55, dx: -0.65, dz: -0.35, at: 0.67);
       pieza(PieceKind.trough, 0.8, 0.26, 0.2, dx: 0.8, dz: -0.6);
       pieza(PieceKind.hens, 1.5, 0.95, 0.46, dx: 0.35, dz: 0.82);
       m.unanchor();
