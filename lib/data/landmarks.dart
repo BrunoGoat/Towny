@@ -228,13 +228,42 @@ final List<Landmark> landmarks = [
     'Alas que unen este pueblo con el mundo. Cada paloma que vuelve '
         'trae noticias de lejos.',
     (m) {
-      m.plinth(1.9, 1.9, 0.28);
-      m.floor(1.35, 1.35, 1.15);
-      m.floor(1.2, 1.2, 1.05);
-      m.parapet(1.55, 1.55, 0.24);
-      m.dome(1.4, 1.4, 0.75);
-      m.box(PieceKind.parapet, 1.0, 0.45, 0.32, dz: 1.15, at: 0);
-      m.tree(0.9, 1.4, dx: 1.5, dz: -1.05);
+      // Es un objeto: mide lo mismo en todos los pueblos.
+      m.anchor(0, 0);
+      void pieza(
+        PieceKind k,
+        double w,
+        double d,
+        double ht, {
+        double dx = 0,
+        double dz = 0,
+        double at = 0,
+      }) =>
+          m.box(k, w, d, ht, dx: dx, dz: dz, at: at, ridge: true, fixed: true);
+      const v = int.fromEnvironment('PALOMAR', defaultValue: 1);
+      if (v == 1) {
+        // De poste: un poste grueso, la casita arriba y su tejado.
+        pieza(PieceKind.woodpost, 0.24, 0.24, 1.5);
+        pieza(PieceKind.dovecote, 1.0, 1.0, 0.95, at: 1.5);
+        pieza(PieceKind.roof, 1.4, 1.4, 0.6, at: 2.45);
+      } else if (v == 2) {
+        // Sobre cuatro patas altas.
+        for (final (x, z) in const [(-1, -1), (1, -1), (-1, 1), (1, 1)]) {
+          pieza(PieceKind.woodpost, 0.13, 0.13, 1.1, dx: x * 0.5, dz: z * 0.4);
+        }
+        pieza(PieceKind.dovecote, 1.3, 1.1, 1.0, at: 1.1);
+        pieza(PieceKind.roof, 1.7, 1.5, 0.6, at: 2.1);
+      } else {
+        // El casillero: una fila larga de bocas entre dos postes, bajo un
+        // tejadito como el del colmenar.
+        for (final x in const [-1.0, 1.0]) {
+          pieza(PieceKind.woodpost, 0.13, 0.13, 1.9, dx: x);
+        }
+        pieza(PieceKind.dovecote, 1.95, 0.5, 0.95, at: 0.9);
+        pieza(PieceKind.roof, 2.5, 1.0, 0.5, at: 1.9);
+      }
+      pieza(PieceKind.doves, 1.6, 0.7, 0.26, dz: 1.0);
+      m.unanchor();
     },
   ),
 

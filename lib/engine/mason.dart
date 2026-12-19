@@ -184,6 +184,12 @@ enum PieceKind {
   /// Un comedero: un cajón largo de madera con el grano adentro.
   trough,
 
+  /// El palomar: la caja de tablas con sus bocas y sus tablitas de posar.
+  dovecote,
+
+  /// Las palomas, en el suelo al pie del palomar.
+  doves,
+
   /// Un caballo quieto, de cajas: tordillo, con la crin y la cola oscuras.
   /// Mira hacia −x.
   horse,
@@ -336,6 +342,8 @@ class Mason {
     PieceKind.horse,
     PieceKind.coop,
     PieceKind.trough,
+    PieceKind.dovecote,
+    PieceKind.doves,
     PieceKind.banner,
     PieceKind.wheel,
     PieceKind.sail,

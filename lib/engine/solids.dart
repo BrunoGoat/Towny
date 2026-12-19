@@ -245,6 +245,12 @@ List<Solid> solidsOf(
     case PieceKind.trough:
       return _comedero(i, x0, y0, z0, x1, y1, z1);
 
+    case PieceKind.dovecote:
+      return _palomar(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.doves:
+      return _palomas(i, s, x0, y0, z0, x1, y1, z1);
+
     case PieceKind.well:
       return _pozo(i, piece, x0, y0, z0, x1, y1, z1);
 
@@ -5217,6 +5223,165 @@ List<Solid> _caseta(
     Solid(i, caja),
     // La escalerita, de la boca al suelo.
     ..._rampa(i, bx - ba, y0, z1, bx + ba, piso + 0.02, z1 + (piso - y0) * 2.4),
+  ];
+}
+
+/// El palomar: una caja de tablas con dos filas de bocas oscuras y, debajo
+/// de cada fila, la tablita donde se posan las palomas. Si es angosta de
+/// fondo (un casillero), sólo tiene bocas en el frente; si no, en las cuatro
+/// caras. Y una paloma posada en la tablita de abajo.
+List<Solid> _palomar(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const tabla = 0xFFB08A5E, liston = 0xFF6E5236;
+  final w = x1 - x0, h = y1 - y0, d = z1 - z0;
+  final casillero = d < w * 0.6;
+  final caja = boxFaces(
+    x0,
+    y0,
+    z0,
+    x1,
+    y1,
+    z1,
+    Surface.own,
+    ao: 0.97,
+    tint: tabla,
+  );
+  const bw = 0.085, bh = 0.2;
+  final filas = [y0 + h * 0.14, y0 + h * 0.58];
+  final out = <Solid>[];
+  for (var k = 0; k < caja.length; k++) {
+    final f = caja[k];
+    if (f.n.y.abs() > 0.01) continue;
+    final onZ = f.n.z.abs() > 0.5;
+    if (casillero && f.n.z < 0.5) continue;
+    final lo = onZ ? x0 : z0, largo = onZ ? w : d;
+    final fuera = onZ ? (f.n.z > 0 ? z1 : z0) : (f.n.x > 0 ? x1 : x0);
+    final n = math.max(2, (largo / 0.42).floor());
+    final decals = <Facet>[];
+    for (final y in filas) {
+      for (var j = 0; j < n; j++) {
+        final c = lo + largo * (j + 0.5) / n;
+        List<V3> r(double a, double b) => onZ
+            ? [
+                V3(a, y, fuera),
+                V3(b, y, fuera),
+                V3(b, y + bh, fuera),
+                V3(a, y + bh, fuera),
+              ]
+            : [
+                V3(fuera, y, a),
+                V3(fuera, y, b),
+                V3(fuera, y + bh, b),
+                V3(fuera, y + bh, a),
+              ];
+        decals.add(Facet(r(c - bw, c + bw), f.n, Surface.hollow));
+      }
+      // La tablita de posar, a todo lo largo de la cara.
+      const vuelo = 0.11, g = 0.035;
+      final s = onZ ? f.n.z : f.n.x;
+      final a = fuera, b = fuera + s * vuelo;
+      out.add(
+        onZ
+            ? _caja(
+                i,
+                x0 + 0.04,
+                y - g,
+                math.min(a, b),
+                x1 - 0.04,
+                y,
+                math.max(a, b),
+                liston,
+              )
+            : _caja(
+                i,
+                math.min(a, b),
+                y - g,
+                z0 + 0.04,
+                math.max(a, b),
+                y,
+                z1 - 0.04,
+                liston,
+              ),
+      );
+    }
+    caja[k] = Facet(
+      f.v,
+      f.n,
+      f.surface,
+      ao: f.ao,
+      tint: f.tint,
+      decals: decals,
+    );
+  }
+  return [
+    Solid(i, caja),
+    ...out,
+    ..._paloma(i, x0 + w * 0.72, filas[0], z1 + 0.05, 2, 0.2, 0xFFEDE6D6),
+  ];
+}
+
+/// Una paloma de bloques posada en ([cx], [y0], [cz]), de [t] de alto:
+/// el cuerpo, la cola, la cabeza y el pico. [mira]: 0 hacia +x, 1 hacia −x,
+/// 2 hacia +z, 3 hacia −z.
+List<Solid> _paloma(
+  int i,
+  double cx,
+  double y0,
+  double cz,
+  int mira,
+  double t,
+  int c,
+) {
+  const pico = 0xFFD9903A;
+  final out = <Solid>[];
+  void caja(double a0, double a1, double v0, double v1, double b, int color) {
+    final (xa, xb, za, zb) = switch (mira) {
+      0 => (cx + a0 * t, cx + a1 * t, cz - b * t, cz + b * t),
+      1 => (cx - a1 * t, cx - a0 * t, cz - b * t, cz + b * t),
+      2 => (cx - b * t, cx + b * t, cz + a0 * t, cz + a1 * t),
+      _ => (cx - b * t, cx + b * t, cz - a1 * t, cz - a0 * t),
+    };
+    out.add(_caja(i, xa, y0 + v0 * t, za, xb, y0 + v1 * t, zb, color, ao: 1.0));
+  }
+
+  caja(-0.34, 0.3, 0.0, 0.5, 0.22, c);
+  caja(-0.6, -0.34, 0.12, 0.34, 0.14, c);
+  caja(0.12, 0.4, 0.5, 0.92, 0.15, c);
+  caja(0.4, 0.54, 0.62, 0.74, 0.05, pico);
+  return out;
+}
+
+/// Las palomas al pie del palomar: tres, blancas y grises, cada una en su
+/// sitio del rectángulo y mirando para su lado.
+List<Solid> _palomas(
+  int i,
+  int seed,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const sitios = [(0.12, 0.7), (0.5, 0.25), (0.88, 0.75)];
+  return [
+    for (var k = 0; k < sitios.length; k++)
+      ..._paloma(
+        i,
+        x0 + (x1 - x0) * sitios[k].$1,
+        y0,
+        z0 + (z1 - z0) * sitios[k].$2,
+        (hash01(seed, 320 + k) * 4).floor() % 4,
+        y1 - y0,
+        k == 1 ? 0xFF8E949C : 0xFFEDE6D6,
+      ),
   ];
 }
 
