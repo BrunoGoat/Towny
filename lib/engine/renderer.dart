@@ -1796,9 +1796,8 @@ class TownPainter extends CustomPainter {
     Palette pal,
     List<Rider> agua,
   ) {
-    final quieta = _aguaQuieta.putIfAbsent(
-      (l.cx, l.cz, pal.isDaylight),
-      () => _suave(
+    final quieta = _aguaQuieta.putIfAbsent((l.cx, l.cz, pal.isDaylight), () {
+      final hecha = _suave(
         _casterDe([
           for (final f in fountainWater(
             l,
@@ -1809,8 +1808,14 @@ class TownPainter extends CustomPainter {
           ))
             if (!_esSurtidor(l, f)) Rider(f, 0, -1),
         ]),
-      ).toList(),
-    );
+      ).toList();
+      // Marcadas, para reconocerlas después: su sombra sobre la plaza
+      // tampoco cambia. Ver [_aguaEnPlaza].
+      for (final c in hecha) {
+        _esAguaQuieta[c.pts] = true;
+      }
+      return hecha;
+    });
     return [
       ...quieta,
       ..._suave(
@@ -1823,6 +1828,33 @@ class TownPainter extends CustomPainter {
   }
 
   static final Map<(double, double, bool), List<ShadowCaster>> _aguaQuieta = {};
+  static final Expando<bool> _esAguaQuieta = Expando('agua quieta');
+
+  /// La sombra del agua quieta sobre la plaza, guardada mientras el sol no
+  /// se mueva: lo que la echa no cambia de un fotograma a otro, así que ella
+  /// tampoco. Se rehacía entera cada vez —decenas de trozos de agua
+  /// llevados a cada uno de los tres suelos de la plaza, con su envolvente y
+  /// su recorte—, y de noche, con cuatro fuentes a la vista, era una de cada
+  /// diez partes de armar el fotograma.
+  static List<Facet> _aguaEnPlaza(TownLayout l, Palette pal) {
+    final d = pal.lightDir;
+    final key = (pal.isDaylight, d.x, d.y, d.z, pal.daylight, pal.sunDir.y);
+    final hay = _aguasEnPlaza[l];
+    if (hay != null && hay.$1 == key) return hay.$2;
+    final hecha = plazaShadows(
+      l,
+      0,
+      pal,
+      _aguaQuieta[(l.cx, l.cz, pal.isDaylight)] ?? const [],
+    );
+    _aguasEnPlaza[l] = (key, hecha);
+    return hecha;
+  }
+
+  static final Expando<
+    ((bool, double, double, double, double, double), List<Facet>)
+  >
+  _aguasEnPlaza = Expando();
 
   /// Toda de un solo tono, el claro de la fuente ([Plaza.waterShadow]):
   /// cada hilo de agua tapaba según lo transparente que fuera, y la sombra
@@ -2300,17 +2332,28 @@ class TownPainter extends CustomPainter {
     int take,
     Palette pal,
     Iterable<ShadowCaster> moving,
-  ) => [
-    ...plazaShadows(l, 0, pal, [
-      for (final c in moving)
-        if (c.k < 1) c,
-    ]),
-    ..._plazaQuieta(l, take, pal),
-    ...plazaShadows(l, 0, pal, [
-      for (final c in moving)
-        if (c.k >= 1) c,
-    ]),
-  ];
+  ) {
+    // El agua quieta, aparte: su sombra está guardada. Va primera, como
+    // iba —es la primera de las que se transparentan—, y del mismo tono
+    // que la del surtidor, así que entre ellas no hay quién tape a quién.
+    final claras = <ShadowCaster>[], enteras = <ShadowCaster>[];
+    var quieta = false;
+    for (final c in moving) {
+      if (c.k >= 1) {
+        enteras.add(c);
+      } else if (_esAguaQuieta[c.pts] == true) {
+        quieta = true;
+      } else {
+        claras.add(c);
+      }
+    }
+    return [
+      if (quieta) ..._aguaEnPlaza(l, pal),
+      ...plazaShadows(l, 0, pal, claras),
+      ..._plazaQuieta(l, take, pal),
+      ...plazaShadows(l, 0, pal, enteras),
+    ];
+  }
 
   /// Si [f] es un trozo del suelo de la plaza —el césped, el bordillo o su
   /// canto, mirando arriba—, pinta encima las [sombras] de su altura,
