@@ -5129,7 +5129,7 @@ List<Solid> _caseta(
   const v = int.fromEnvironment('CASETA');
   final patas = v == 1 || v == 5, baja = h < 0.7 || v == 5;
   final piso = v == 5
-      ? y0 + 0.22
+      ? y0 + 0.17
       : baja
       ? y0
       : y0 + h * (patas ? 0.3 : 0.17);
@@ -5173,7 +5173,13 @@ List<Solid> _caseta(
   // horno; a la izquierda del frente, y la ventana a la derecha.
   final bx = x0 + w * (v == 5 ? 0.5 : 0.28),
       ba = w * 0.1,
-      bh = alto * (baja ? 0.7 : 0.3);
+      bh =
+          alto *
+          (v == 5
+              ? 0.8
+              : baja
+              ? 0.7
+              : 0.3);
   for (var k = 0; k < caja.length; k++) {
     final f = caja[k];
     if (f.n.y.abs() > 0.01) continue;
