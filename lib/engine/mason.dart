@@ -199,6 +199,12 @@ enum PieceKind {
   /// Una escalera de mano apoyada, que sube de +z a −z.
   ladder,
 
+  /// Los travesaños y las riostras en cruz entre los postes de la atalaya.
+  braces,
+
+  /// La campana de aviso, colgada de su madero.
+  alarmbell,
+
   /// Un caballo quieto, de cajas: tordillo, con la crin y la cola oscuras.
   /// Mira hacia −x.
   horse,
@@ -356,6 +362,8 @@ class Mason {
     PieceKind.hiproof,
     PieceKind.deck,
     PieceKind.ladder,
+    PieceKind.braces,
+    PieceKind.alarmbell,
     PieceKind.banner,
     PieceKind.wheel,
     PieceKind.sail,

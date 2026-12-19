@@ -260,6 +260,12 @@ List<Solid> solidsOf(
     case PieceKind.ladder:
       return _escalera(i, x0, y0, z0, x1, y1, z1);
 
+    case PieceKind.braces:
+      return _riostras(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.alarmbell:
+      return _campanaAviso(i, x0, y0, z0, x1, y1, z1);
+
     case PieceKind.well:
       return _pozo(i, piece, x0, y0, z0, x1, y1, z1);
 
@@ -5232,6 +5238,117 @@ List<Solid> _caseta(
     Solid(i, caja),
     // La escalerita, de la boca al suelo.
     ..._rampa(i, bx - ba, y0, z1, bx + ba, piso + 0.02, z1 + (piso - y0) * 2.4),
+  ];
+}
+
+/// Lo que ata los postes de la atalaya: un marco de travesaños a media
+/// altura y otro arriba, y debajo de cada uno una cruz de riostras en tres
+/// caras —el frente (+z) queda libre para la escalera—.
+List<Solid> _riostras(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const madera = 0xFF6E5236;
+  const g = 0.08;
+  final h = y1 - y0;
+  final out = <Solid>[];
+  final niveles = [y0 + h * 0.5, y1 - g];
+  for (final y in niveles) {
+    out
+      ..add(_caja(i, x0, y, z0, x1, y + g, z0 + g, madera))
+      ..add(_caja(i, x0, y, z1 - g, x1, y + g, z1, madera))
+      ..add(_caja(i, x0, y, z0, x0 + g, y + g, z1, madera))
+      ..add(_caja(i, x1 - g, y, z0, x1, y + g, z1, madera));
+  }
+  var abajo = y0 + 0.25;
+  for (final y in niveles) {
+    final a = abajo, b = y;
+    // Atrás.
+    out
+      ..add(
+        Solid(
+          i,
+          _vara(
+            V3(x0 + g, a, z0 + g / 2),
+            V3(x1 - g, b, z0 + g / 2),
+            0.06,
+            madera,
+          ),
+        ),
+      )
+      ..add(
+        Solid(
+          i,
+          _vara(
+            V3(x1 - g, a, z0 + g / 2),
+            V3(x0 + g, b, z0 + g / 2),
+            0.06,
+            madera,
+          ),
+        ),
+      );
+    // Los costados.
+    for (final x in [x0 + g / 2, x1 - g / 2]) {
+      out
+        ..add(Solid(i, _vara(V3(x, a, z0 + g), V3(x, b, z1 - g), 0.06, madera)))
+        ..add(
+          Solid(i, _vara(V3(x, a, z1 - g), V3(x, b, z0 + g), 0.06, madera)),
+        );
+    }
+    abajo = y + g;
+  }
+  return out;
+}
+
+/// La campana de aviso: el madero de poste a poste y, colgada de él, la
+/// campana de bronce con su badajo.
+List<Solid> _campanaAviso(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const madera = 0xFF6E5236, bronce = 0xFFB08A3E, hierro = 0xFF4A4642;
+  final cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const viga = 0.09;
+  final h = y1 - y0 - viga;
+  Solid aro(double r, double a, double b, int c) => Solid(
+    i,
+    prismFaces(Plaza.ring(cx, cz, r), a, b, Surface.own, ao: 0.97, tint: c),
+  );
+  return [
+    _caja(i, x0, y1 - viga, cz - viga / 2, x1, y1, cz + viga / 2, madera),
+    _caja(
+      i,
+      cx - 0.02,
+      y0 + h * 0.8,
+      cz - 0.02,
+      cx + 0.02,
+      y1 - viga,
+      cz + 0.02,
+      hierro,
+    ),
+    aro(0.1, y0 + h * 0.55, y0 + h * 0.8, bronce),
+    aro(0.15, y0 + h * 0.22, y0 + h * 0.55, bronce),
+    aro(0.19, y0 + h * 0.12, y0 + h * 0.22, bronce),
+    _caja(
+      i,
+      cx - 0.03,
+      y0,
+      cz - 0.03,
+      cx + 0.03,
+      y0 + h * 0.12,
+      cz + 0.03,
+      hierro,
+    ),
   ];
 }
 
