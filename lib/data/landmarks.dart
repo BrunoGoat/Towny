@@ -736,34 +736,27 @@ final List<Landmark> landmarks = [
           }
         }
         const arriba = 3 * tramo + 0.12;
+        // El antepecho de tablas del mirador, abierto donde llega la escalera.
         pieza(
-          PieceKind.railfence,
-          1.78,
-          0.1,
+          PieceKind.deck,
+          1.86,
+          0.07,
           0.5,
           dx: 0.22,
-          dz: -1.07,
+          dz: -1.115,
           at: arriba,
         );
+        pieza(PieceKind.deck, 1.86, 0.07, 0.5, dx: 0.22, dz: 1.115, at: arriba);
         pieza(
-          PieceKind.railfence,
-          1.78,
-          0.1,
+          PieceKind.deck,
+          0.07,
+          1.86,
           0.5,
-          dx: 0.22,
-          dz: 1.07,
-          at: arriba,
-        );
-        pieza(
-          PieceKind.railfence,
-          0.1,
-          1.78,
-          0.5,
-          dx: -0.64,
+          dx: -0.675,
           dz: -0.22,
           at: arriba,
         );
-        pieza(PieceKind.railfence, 0.1, 2.12, 0.5, dx: 1.07, at: arriba);
+        pieza(PieceKind.deck, 0.07, 2.3, 0.5, dx: 1.115, at: arriba);
         pieza(PieceKind.hiproof, 2.7, 2.7, 0.95, at: alto);
         pieza(PieceKind.banner, 0.5, 0.5, 1.5, at: alto + 0.8);
         m.unanchor();

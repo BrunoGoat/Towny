@@ -5585,12 +5585,12 @@ List<Solid> _caracol(
   double y1,
   double z1,
 ) {
-  const ancho = 0.42, mano = 0.5, palo = 0.09, canto = 0.1;
-  const tabla = 0xFF9A7650, madera = _maderaPotro;
+  const ancho = 0.42, canto = 0.1, pared = 0.07;
+  const tabla = 0xFF9A7650, madera = 0xFF8A6844;
+  const modo = int.fromEnvironment('ESC', defaultValue: 1);
   final cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   final r = (x1 - x0) / 2, d = r - ancho;
   final q = (y1 - y0) / 4;
-  final b = r - palo / 2;
   final out = <Solid>[];
   const rumbos = [(1.0, 0.0), (0.0, -1.0), (-1.0, 0.0), (0.0, 1.0)];
   const afueras = [(0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0)];
@@ -5600,61 +5600,65 @@ List<Solid> _caracol(
     // [s] a lo largo del tramo, [o] hacia fuera de la torre.
     V3 en(double s, double o, double y) =>
         V3(cx + tx * s + nx * o, y, cz + tz * s + nz * o);
-    void poste(V3 pie) => out.add(
-      _caja(
-        i,
-        pie.x - palo / 2,
-        pie.y,
-        pie.z - palo / 2,
-        pie.x + palo / 2,
-        pie.y + mano,
-        pie.z + palo / 2,
-        madera,
-      ),
-    );
     final ya = y0 + k * q, yb = ya + q;
     final lado = V3(nx, 0, nz);
-    final medio = (d + r) / 2;
-    out.add(
-      Solid(
-        i,
-        _vara(
-          en(-d, medio, ya - canto / 2),
-          en(d, medio, yb - canto / 2),
-          ancho,
-          tabla,
-          ancho: lado,
-          grueso: canto,
-        ),
-      ),
-    );
-    final c0 = en(d, d, yb - canto), c1 = en(r, r, yb);
-    out.add(
+    void caja(V3 a, V3 b, int c) => out.add(
       _caja(
         i,
-        math.min(c0.x, c1.x),
-        c0.y,
-        math.min(c0.z, c1.z),
-        math.max(c0.x, c1.x),
-        c1.y,
-        math.max(c0.z, c1.z),
-        tabla,
+        math.min(a.x, b.x),
+        math.min(a.y, b.y),
+        math.min(a.z, b.z),
+        math.max(a.x, b.x),
+        math.max(a.y, b.y),
+        math.max(a.z, b.z),
+        c,
       ),
     );
-    if (k == 0 && y0 < 0.05) poste(en(-b, b, ya));
-    poste(en(b, b, yb));
-    out.add(
-      Solid(
-        i,
-        _vara(
-          en(-b + palo / 2, b, ya + mano - palo / 2),
-          en(b - palo / 2, b, yb + mano - palo / 2),
-          palo,
-          madera,
-          ancho: lado,
+    if (modo == 3) {
+      // Tres escalones gruesos por lado.
+      for (var j = 0; j < 3; j++) {
+        final y = ya + (j + 1) * q / 4;
+        caja(
+          en(-d + j * 2 * d / 3, d, y - q / 4),
+          en(-d + (j + 1) * 2 * d / 3, r - pared, y),
+          tabla,
+        );
+      }
+    } else {
+      out.add(
+        Solid(
+          i,
+          _vara(
+            en(-d, (d + r - pared) / 2, ya - canto / 2),
+            en(d, (d + r - pared) / 2, yb - canto / 2),
+            ancho - pared,
+            tabla,
+            ancho: lado,
+            grueso: canto,
+          ),
         ),
-      ),
-    );
+      );
+    }
+    caja(en(d, d, yb - canto), en(r - pared, r - pared, yb), tabla);
+    if (modo != 2) {
+      // El antepecho de tablas: sube con el tramo y rodea el descanso.
+      final o = r - pared / 2;
+      out.add(
+        Solid(
+          i,
+          _vara(
+            en(-d + 0.02, o, ya + 0.16),
+            en(d - 0.02, o, yb + 0.16),
+            pared,
+            madera,
+            ancho: lado,
+            grueso: 0.56,
+          ),
+        ),
+      );
+      caja(en(d, r - pared, yb - canto), en(r, r, yb + 0.42), madera);
+      caja(en(r - pared, d, yb - canto), en(r, r - pared, yb + 0.42), madera);
+    }
   }
   return out;
 }
