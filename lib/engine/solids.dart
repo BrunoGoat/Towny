@@ -5173,13 +5173,7 @@ List<Solid> _caseta(
   // horno; a la izquierda del frente, y la ventana a la derecha.
   final bx = x0 + w * (v == 5 ? 0.24 : 0.28),
       ba = v == 5 ? 0.11 : w * 0.1,
-      bh =
-          alto *
-          (v == 5
-              ? 0.8
-              : baja
-              ? 0.7
-              : 0.3);
+      bh = v == 5 ? 0.3 : alto * (baja ? 0.7 : 0.3);
   for (var k = 0; k < caja.length; k++) {
     final f = caja[k];
     if (f.n.y.abs() > 0.01) continue;
