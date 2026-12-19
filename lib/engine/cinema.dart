@@ -91,8 +91,105 @@ class Cinema {
     // Los rayos ya no van acá: los pinta el cielo, detrás del pueblo
     // ([raysBehind]).
 
+    over(canvas);
+  }
+
+  /// Lo que va encima de todo lo demás: los reflejos de la lente y el
+  /// viñeteado.
+  void over(Canvas canvas) {
     _flare(canvas);
-    _vignette(canvas, rect);
+    _vignette(canvas, Offset.zero & size);
+  }
+
+  /// **El resplandor liviano**: los dos filtros que lo sacan de lo que ya
+  /// está pintado, en vez de pintar el pueblo dos veces más.
+  ///
+  /// El de siempre ([_bloom]) vuelve a pintar el cuadro entero a un cuarto
+  /// de tamaño, una vez por radio. Los píxeles son pocos, pero las caras son
+  /// todas: son dos pueblos enteros más por fotograma, y medido en un
+  /// navegador es lo que más pesa de toda la calidad máxima —más que las
+  /// sombras, el color y los rayos juntos—.
+  ///
+  /// Éste no pinta nada: le pide a la tarjeta gráfica que tome el cuadro
+  /// recién pintado, se quede con lo claro y lo desenfoque. Lo arma quien
+  /// pinta el pueblo (`TownCanvas`), con dos capas de las que filtran lo que
+  /// tienen detrás, **una dentro de la otra**:
+  ///
+  /// * la de fuera se llena con [cerca]: lo claro, desenfocado al radio
+  ///   corto;
+  /// * la de dentro toma eso mismo y lo desenfoca más ([lejos]), y se suma
+  ///   a la de fuera. Desenfocar dos veces es desenfocar una con el radio
+  ///   que sale de sumar los cuadrados: 8 y 33 dan el 34 del radio ancho;
+  /// * y la de fuera, que ya tiene los dos radios, se suma al cuadro.
+  ///
+  /// Así lo claro se busca una sola vez, y el segundo radio no se cuenta a
+  /// sí mismo el brillo que puso el primero.
+  ///
+  /// **Dentro de la capa del color, y descontándolo.** El resplandor se
+  /// suma al cuadro ya corregido de color, pero se saca del cuadro de antes:
+  /// el umbral está pensado para él, y la corrección sube el contraste hasta
+  /// sacar de escala lo más claro, que es justo lo que brilla —sacado del
+  /// cuadro corregido, el resplandor perdía una cuarta parte de su luz—. Así
+  /// que las dos capas van dentro de la del color, donde el cuadro todavía
+  /// está sin corregir; y como lo que se sume ahí va a pasar por la
+  /// corrección, se le descuenta antes ([undone]): corregir `cuadro + brillo
+  /// descontado` da `cuadro corregido + brillo`.
+  ({ui.ImageFilter cerca, ui.ImageFilter lejos}) lightGlow() {
+    final (:umbral, :fuerza, :tinte, :calido) = _brillo;
+    ui.ImageFilter cerca = ui.ImageFilter.compose(
+      outer: ui.ImageFilter.blur(
+        sigmaX: _corto,
+        sigmaY: _corto,
+        tileMode: TileMode.decal,
+      ),
+      inner: ColorFilter.matrix(
+        threshold(umbral, fuerza * _peso, tinte, calido: calido),
+      ),
+    );
+    if (RenderDebug.instance.grade) {
+      // Después de desenfocar, y no pegado al umbral: el umbral recorta en
+      // cero lo que no llega, y ese recorte tiene que pasar antes.
+      cerca = ui.ImageFilter.compose(
+        outer: ColorFilter.matrix(undone(grade(pal))),
+        inner: cerca,
+      );
+    }
+    final ancho = math.sqrt(_ancho * _ancho - _corto * _corto);
+    return (
+      cerca: cerca,
+      lejos: ui.ImageFilter.blur(
+        sigmaX: ancho,
+        sigmaY: ancho,
+        tileMode: TileMode.decal,
+      ),
+    );
+  }
+
+  /// Los dos radios del resplandor, y lo que pesa cada uno.
+  static const double _corto = 8.0, _ancho = 34.0, _peso = 0.85;
+
+  /// Qué brilla a esta hora, y cuánto.
+  ({double umbral, double fuerza, Color tinte, double calido}) get _brillo {
+    // De noche brilla casi todo lo encendido; de día sólo lo que deslumbra.
+    // Y de noche el umbral no baja: una pared alumbrada por su ventana ya es
+    // casi tan clara como la ventana, y si brilla todo no brilla nada.
+    //
+    // Y de noche lo que brilla es lo cálido, no lo blanco. Al caer la tarde
+    // las ventanas ya están encendidas pero una pared encalada todavía está
+    // casi blanca de cielo —más clara que la ventana misma—, y por claridad
+    // sola el resplandor la tomaba por una lámpara y la quemaba entera. La
+    // luz de una ventana es amarilla: tiene mucho más rojo que azul, y una
+    // pared clara no.
+    return (
+      calido: 0.6 * night,
+      umbral: lerpD(0.80, 0.82, night),
+      fuerza: lerpD(0.42, 0.70, night) + (pal.isDaylight ? golden * 0.3 : 0.0),
+      tinte: Color.lerp(
+        const Color(0xFFFFF4E0),
+        const Color(0xFFFFD9A0),
+        math.max(golden, night * 0.6),
+      )!,
+    );
   }
 
   /// Abre una capa en la que lo que se pinta va a un cuarto de tamaño —un
@@ -124,28 +221,10 @@ class Cinema {
 
   /// Lo claro del cuadro, desenfocado a dos radios y sumado.
   void _bloom(Canvas canvas, ui.Picture world, Rect rect) {
-    // De noche brilla casi todo lo encendido; de día sólo lo que deslumbra.
-    // Y de noche el umbral no baja: una pared alumbrada por su ventana ya es
-    // casi tan clara como la ventana, y si brilla todo no brilla nada.
-    //
-    // Y de noche lo que brilla es lo cálido, no lo blanco. Al caer la tarde
-    // las ventanas ya están encendidas pero una pared encalada todavía está
-    // casi blanca de cielo —más clara que la ventana misma—, y por claridad
-    // sola el resplandor la tomaba por una lámpara y la quemaba entera. La
-    // luz de una ventana es amarilla: tiene mucho más rojo que azul, y una
-    // pared clara no.
-    final calido = 0.6 * night;
-    final umbral = lerpD(0.80, 0.82, night);
-    final fuerza =
-        lerpD(0.42, 0.70, night) + (pal.isDaylight ? golden * 0.3 : 0.0);
-    final tinte = Color.lerp(
-      const Color(0xFFFFF4E0),
-      const Color(0xFFFFD9A0),
-      math.max(golden, night * 0.6),
-    )!;
+    final (:umbral, :fuerza, :tinte, :calido) = _brillo;
     // Eran tres radios; con dos —uno corto y uno ancho— se ve igual y es un
     // repintado menos.
-    for (final (sigma, k) in [(8.0, 0.85), (34.0, 0.85)]) {
+    for (final (sigma, k) in [(_corto, _peso), (_ancho, _peso)]) {
       final s = sigma * _small;
       _capaChica(
         canvas,
@@ -445,6 +524,27 @@ class Cinema {
       c, 0, 0, 0, o, //
       0, c, 0, 0, o,
       0, 0, c, 0, o,
+      0, 0, 0, 1, 0,
+    ];
+  }
+
+  /// La matriz que le descuenta a una luz lo que [m] le va a hacer cuando
+  /// se sume a un color: si `m` es `color → M·color + b`, ésta es `luz →
+  /// M⁻¹·luz`, y entonces `m(color + undone(luz)) = m(color) + luz`. Para
+  /// las que no tocan la transparencia, que son las de [grade].
+  static List<double> undone(List<double> m) {
+    final a = m[0], b = m[1], c = m[2];
+    final d = m[5], e = m[6], f = m[7];
+    final g = m[10], h = m[11], i = m[12];
+    final det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+    return <double>[
+      (e * i - f * h) / det,
+      (c * h - b * i) / det,
+      (b * f - c * e) / det,
+      0,
+      0, //
+      (f * g - d * i) / det, (a * i - c * g) / det, (c * d - a * f) / det, 0, 0,
+      (d * h - e * g) / det, (b * g - a * h) / det, (a * e - b * d) / det, 0, 0,
       0, 0, 0, 1, 0,
     ];
   }
