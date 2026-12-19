@@ -254,20 +254,36 @@ Color winterHaze(Palette pal) {
 
 // ------------------------------------------------------------------ town
 
+// La última bruma calculada: ver [hazeAt].
+Projector? _hazeP;
+double _hazeX = 0, _hazeZ = 0, _hazeT = 0;
+
 /// Haze by real distance rather than by distance along one axis.
 ///
 /// The wall runs east to west, so fading it by how far it is along x is
 /// close enough. A town spreads in both directions, and fading it by x alone
 /// leaves the north end of a street crisp and the west end of it lost.
 Color hazeAt(Color c, Projector p, double x, double z, Palette pal) {
-  final dx = x - p.eye.x, dz = z - p.eye.z;
-  final dist = math.sqrt(dx * dx + dz * dz);
-  // The town is meant to be looked at, not squinted through: it keeps most
-  // of its colour all the way to the far side of the valley.
-  // Capped: from across the valley a town must still be a town and not a
-  // smudge the colour of the grass. Distance says "further away", never
-  // "gone".
-  final t = 1 - math.exp(-dist * 0.0040);
+  // Cuánta bruma hay en un sitio sale del sitio y del ojo, y las caras de
+  // una misma pieza preguntan todas por el mismo: la cuenta se guarda de una
+  // a la siguiente.
+  final double t;
+  if (identical(p, _hazeP) && x == _hazeX && z == _hazeZ) {
+    t = _hazeT;
+  } else {
+    final dx = x - p.eye.x, dz = z - p.eye.z;
+    final dist = math.sqrt(dx * dx + dz * dz);
+    // The town is meant to be looked at, not squinted through: it keeps most
+    // of its colour all the way to the far side of the valley.
+    // Capped: from across the valley a town must still be a town and not a
+    // smudge the colour of the grass. Distance says "further away", never
+    // "gone".
+    t = 1 - math.exp(-dist * 0.0040);
+    _hazeP = p;
+    _hazeX = x;
+    _hazeZ = z;
+    _hazeT = t;
+  }
   if (t < 0.004) return c;
   return Color.lerp(c, pal.haze, math.min(t * 0.5, 0.30))!;
 }

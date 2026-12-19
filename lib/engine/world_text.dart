@@ -131,16 +131,38 @@ class WorldPin {
     )) {
       return null;
     }
-    final tp = TextPainter(
-      text: TextSpan(text: text, style: style),
-      textDirection: TextDirection.ltr,
-    )..layout();
+    final tp = _laidOut(text, style);
     final w = before + tp.width + after;
     final top = hung ? y : y - tp.height / 2;
     final box = Rect.fromLTWH(x - w / 2, top, w, tp.height);
     if (!_on._seen(box)) return null;
     return WorldText._(this, text, box, Offset(box.left + before, box.top), tp);
   }
+}
+
+/// Lo ya maquetado, por si se vuelve a pedir igual.
+///
+/// Un nombre se maqueta con sus letras y su estilo y con nada más: dónde
+/// cae en la pantalla no entra. Así que mientras no cambie de color —y no
+/// cambia salvo cuando se desvanece con la distancia o cambia la luz, una
+/// vez por minuto— es el mismo de un fotograma al siguiente, y maquetarlo
+/// de nuevo cada vez era, con una docena de hitos a la vista, una de cada
+/// veinte partes de armar el fotograma.
+///
+/// Con tope: un nombre desvaneciéndose pide un estilo distinto por
+/// fotograma, y esos no vuelven. Al llenarse se vacía entero y se empieza
+/// de nuevo, que cuesta un fotograma de maquetar lo que haya a la vista.
+final Map<(String, TextStyle), TextPainter> _laid = {};
+
+TextPainter _laidOut(String text, TextStyle style) {
+  final key = (text, style);
+  final had = _laid[key];
+  if (had != null) return had;
+  if (_laid.length >= 200) _laid.clear();
+  return _laid[key] = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: TextDirection.ltr,
+  )..layout();
 }
 
 /// Un texto ya maquetado y puesto en su sitio, a falta de pintarlo.

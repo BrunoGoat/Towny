@@ -52,10 +52,57 @@ class _Face {
   bool wall = false;
 }
 
+/// La última cara que pintó un edificio en este fotograma: su número en la
+/// lista. Ver [TownPainter._lastFaceOf].
+class _Ultima {
+  int cara = 0;
+}
+
 /// The three colours a house is painted in.
 class _Tone {
   const _Tone(this.wall, this.stone, this.tile);
   final Color wall, stone, tile;
+}
+
+/// Las sombras de la plaza de un pueblo en un fotograma, con lo que cada
+/// trozo de suelo les pregunta ya contestado.
+///
+/// Cada trozo del suelo de la plaza recorre todas las sombras para ver
+/// cuáles le caen encima, y a cada una le volvía a sacar la caja y —si la
+/// tocaba— el contorno. Con treinta trozos y cien sombras eran tres mil
+/// cajas por pueblo y por fotograma para cien sombras que no se habían
+/// movido entre un trozo y el siguiente. Aquí la caja se saca una vez al
+/// empezar, y el contorno una vez, la primera que alguien lo pide.
+class _Sombras {
+  _Sombras(this.caras)
+    : cajas = Float64List(caras.length * 4),
+      _contornos = List.filled(caras.length, null) {
+    for (var i = 0; i < caras.length; i++) {
+      var a0 = double.infinity, a1 = -double.infinity;
+      var b0 = double.infinity, b1 = -double.infinity;
+      for (final v in caras[i].v) {
+        if (v.x < a0) a0 = v.x;
+        if (v.x > a1) a1 = v.x;
+        if (v.z < b0) b0 = v.z;
+        if (v.z > b1) b1 = v.z;
+      }
+      cajas[i * 4] = a0;
+      cajas[i * 4 + 1] = a1;
+      cajas[i * 4 + 2] = b0;
+      cajas[i * 4 + 3] = b1;
+    }
+  }
+
+  final List<Facet> caras;
+
+  /// De cada sombra: x mínima y máxima, z mínima y máxima.
+  final Float64List cajas;
+  final List<List<(double, double)>?> _contornos;
+
+  bool get isNotEmpty => caras.isNotEmpty;
+
+  List<(double, double)> contorno(int i) =>
+      _contornos[i] ??= convexHull([for (final v in caras[i].v) (v.x, v.z)]);
 }
 
 /// Un edificio y lo que pide para pintarse: cuánta pantalla ocupa, cuántas
@@ -233,6 +280,7 @@ class TownPainter extends CustomPainter {
     _lampOwner.clear();
     _litWindows.clear();
     _lastFaceOf.clear();
+    _lastNow = null;
     _canvasW = size.width;
     _canvasH = size.height;
 
@@ -328,17 +376,22 @@ class TownPainter extends CustomPainter {
         final e = scene.towns[i];
         final take = math.min(e.placed, e.layout.pieces.length);
         if (take <= 0 && !e.founded) continue;
-        _gentePintada[i] = _folkRiders(
-          p,
-          e,
-          _folkNow[i] ?? const <_Walker>[],
-          i,
+        // En puñados, para repartirlos por el árbol de una vez y no cara a
+        // cara: ver [grouped].
+        _gentePintada[i] = grouped(
+          _folkRiders(p, e, _folkNow[i] ?? const <_Walker>[], i),
         );
-        _aguaPintada[i] = _plazaRiders(p, e, scene.palette, shadows: false);
-        _sombraMovil[i] = [
-          ..._casterDe(_gentePintada[i]!),
-          ..._sombraAgua(e.layout, scene.palette, _aguaPintada[i]!),
-        ];
+        _aguaPintada[i] = grouped(
+          _plazaRiders(p, e, scene.palette, shadows: false),
+        );
+        // Sólo si se van a pintar sombras: fuera de la calidad máxima nadie
+        // las pide, y armarlas es de lo más caro de lo que se mueve.
+        _sombraMovil[i] = !scene.cinematic
+            ? const []
+            : [
+                ..._casterDe(_gentePintada[i]!),
+                ..._sombraAgua(e.layout, scene.palette, _aguaPintada[i]!),
+              ];
       }
     }
     // Los caminos de tierra, lo primero sobre la hierba: las sombras caen
@@ -540,62 +593,135 @@ class TownPainter extends CustomPainter {
     // Sin contorno: la orilla más oscura lo recortaba del prado como una
     // pegatina, y un camino de tierra se funde con la hierba.
     final relleno = Paint()..color = tierra;
-    for (final ruta in rutas) {
+    final orillas = _orillas[town] ??= [
+      for (final ruta in rutas) _orillaDe(ruta, ancho),
+    ];
+    final eye = p.eye, right = p.right, up = p.up, forward = p.forward;
+    final ex = eye.x, ey = eye.y, ez = eye.z;
+    final fuera = _fuera;
+    for (var r = 0; r < rutas.length; r++) {
+      final ruta = rutas[r];
       // De lejos no: una cinta de medio píxel es ruido.
       final c = p.project(V3(ruta.first.$1, 0, ruta.first.$2));
       if (c == null || p.focal / c.depth * ancho * 2 < 0.7) continue;
-      final izq = <Offset>[], der = <Offset>[];
+      final orilla = orillas[r];
+      final n = orilla.length ~/ 4;
+      if (n < 2) continue;
+      // Las dos orillas a la pantalla: la izquierda de ida y la derecha de
+      // vuelta, que es el contorno de la cinta. Las mismas cuentas que
+      // [Projector.project], punto por punto.
+      final cinta = Float64List(n * 4);
       var roto = false;
-      // **Con los bordes comidos.** Una cinta de ancho fijo es una línea
-      // dibujada con regla, y un camino de tierra no lo dibuja nadie: lo
-      // pisa la gente, y se ensancha donde se paran, se angosta donde el
-      // pasto le gana, y cada orilla tiene sus mordidas. Tres cosas, todas
-      // sacadas de la posición de cada punto, así que el camino es siempre
-      // el mismo y no titila:
-      //  - el ancho respira despacio a lo largo del camino;
-      //  - cada orilla tiene su propio diente, punto a punto;
-      //  - y el medio serpentea un poco de lado a lado.
-      final semilla = hash32(
-        (ruta.first.$1 * 97).round(),
-        (ruta.first.$2 * 97).round(),
-        0xCA41,
-      );
-      final fase = hash01(semilla, 1) * 6.28;
-      for (var i = 0; i < ruta.length; i++) {
-        final a = ruta[i == 0 ? 0 : i - 1],
-            b = ruta[i == ruta.length - 1 ? i : i + 1];
-        var nx = -(b.$2 - a.$2), nz = b.$1 - a.$1;
-        final l = math.sqrt(nx * nx + nz * nz);
-        if (l < 1e-9) continue;
-        nx /= l;
-        nz /= l;
-        // Más ancho donde arranca, que es la puerta, y apenas más fino al
-        // llegar: afinado del todo, la punta asomaba en el bordillo de la
-        // plaza como un lápiz.
-        final w =
-            ancho *
-            (1.15 - 0.12 * i / (ruta.length - 1)) *
-            (1 + 0.22 * math.sin(i * 0.55 + fase));
-        final (x0, z0) = ruta[i];
-        final punta = i == 0 || i == ruta.length - 1;
-        final lado = punta ? 0.0 : ancho * 0.35 * math.sin(i * 0.37 + fase * 2);
-        final x = x0 + nx * lado, z = z0 + nz * lado;
-        final h = hash32((x0 * 211).round(), (z0 * 211).round(), semilla);
-        final wi = w * (punta ? 1 : hashRange(0.72, 1.18, h, 1));
-        final wd = w * (punta ? 1 : hashRange(0.72, 1.18, h, 2));
-        final pi = p.project(V3(x + nx * wi, 0.004, z + nz * wi));
-        final pd = p.project(V3(x - nx * wd, 0.004, z - nz * wd));
-        if (pi == null || pd == null) {
+      var x0 = double.infinity, x1 = -double.infinity;
+      var y0 = double.infinity, y1 = -double.infinity;
+      for (var i = 0; i < n * 2; i++) {
+        // Los `n` primeros son la orilla izquierda; los demás, la derecha.
+        final k = i < n ? i * 4 : (i - n) * 4 + 2;
+        final dx = orilla[k] - ex, dy = 0.004 - ey, dz = orilla[k + 1] - ez;
+        final z = dx * forward.x + dy * forward.y + dz * forward.z;
+        if (z < p.near) {
           roto = true;
           break;
         }
-        izq.add(Offset(pi.x, pi.y));
-        der.add(Offset(pd.x, pd.y));
+        final x = p.screenX(dx * right.x + dy * right.y + dz * right.z, z);
+        final y = p.screenY(dx * up.x + dy * up.y + dz * up.z, z);
+        // La derecha se anota al revés, desde el final.
+        final j = i < n ? i : n * 3 - 1 - i;
+        cinta[j * 2] = x;
+        cinta[j * 2 + 1] = y;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
       }
-      if (roto || izq.length < 2) continue;
-      final cinta = Path()..addPolygon([...izq, ...der.reversed], true);
-      canvas.drawPath(cinta, relleno);
+      if (roto) continue;
+      // Lo que cae entero fuera del lienzo no se manda: no pinta nada, y
+      // con la cámara cerca son casi todos.
+      if (x1 < -fuera ||
+          y1 < -fuera ||
+          x0 > _canvasW + fuera ||
+          y0 > _canvasH + fuera) {
+        continue;
+      }
+      canvas.drawPath(
+        Path()..addPolygon([
+          for (var i = 0; i < n * 2; i++)
+            Offset(cinta[i * 2], cinta[i * 2 + 1]),
+        ], true),
+        relleno,
+      );
     }
+  }
+
+  /// Cuánto puede salirse algo del lienzo y todavía contar. Un par de
+  /// píxeles, por el borde suavizado; en calidad máxima, lo que alcanza el
+  /// resplandor más ancho de la cámara —tres veces su desenfoque—, que
+  /// recoge luz de lo que quedó justo fuera de cuadro.
+  double get _fuera => scene.cinematic ? 128 : 2;
+
+  /// Si un círculo de radio [r] en ([x], [y]) queda entero fuera del lienzo.
+  bool _lejosDelLienzo(double x, double y, double r) {
+    final fuera = _fuera + r;
+    return x < -fuera ||
+        y < -fuera ||
+        x > _canvasW + fuera ||
+        y > _canvasH + fuera;
+  }
+
+  /// Las orillas de cada camino de un pueblo, en el suelo. Un pueblo no
+  /// mueve sus caminos, así que se sacan una vez: lo que cambia de un
+  /// fotograma a otro es desde dónde se miran.
+  static final Expando<List<Float64List>> _orillas = Expando('orillas');
+
+  /// Las dos orillas de [ruta]: por cada punto, `x, z` de la izquierda y
+  /// `x, z` de la derecha.
+  ///
+  /// **Con los bordes comidos.** Una cinta de ancho fijo es una línea
+  /// dibujada con regla, y un camino de tierra no lo dibuja nadie: lo pisa
+  /// la gente, y se ensancha donde se paran, se angosta donde el pasto le
+  /// gana, y cada orilla tiene sus mordidas. Tres cosas, todas sacadas de la
+  /// posición de cada punto, así que el camino es siempre el mismo y no
+  /// titila:
+  ///  - el ancho respira despacio a lo largo del camino;
+  ///  - cada orilla tiene su propio diente, punto a punto;
+  ///  - y el medio serpentea un poco de lado a lado.
+  static Float64List _orillaDe(List<(double, double)> ruta, double ancho) {
+    final out = <double>[];
+    final semilla = hash32(
+      (ruta.first.$1 * 97).round(),
+      (ruta.first.$2 * 97).round(),
+      0xCA41,
+    );
+    final fase = hash01(semilla, 1) * 6.28;
+    for (var i = 0; i < ruta.length; i++) {
+      final a = ruta[i == 0 ? 0 : i - 1],
+          b = ruta[i == ruta.length - 1 ? i : i + 1];
+      var nx = -(b.$2 - a.$2), nz = b.$1 - a.$1;
+      final l = math.sqrt(nx * nx + nz * nz);
+      if (l < 1e-9) continue;
+      nx /= l;
+      nz /= l;
+      // Más ancho donde arranca, que es la puerta, y apenas más fino al
+      // llegar: afinado del todo, la punta asomaba en el bordillo de la
+      // plaza como un lápiz.
+      final w =
+          ancho *
+          (1.15 - 0.12 * i / (ruta.length - 1)) *
+          (1 + 0.22 * math.sin(i * 0.55 + fase));
+      final (x0, z0) = ruta[i];
+      final punta = i == 0 || i == ruta.length - 1;
+      final lado = punta ? 0.0 : ancho * 0.35 * math.sin(i * 0.37 + fase * 2);
+      final x = x0 + nx * lado, z = z0 + nz * lado;
+      final h = hash32((x0 * 211).round(), (z0 * 211).round(), semilla);
+      final wi = w * (punta ? 1 : hashRange(0.72, 1.18, h, 1));
+      final wd = w * (punta ? 1 : hashRange(0.72, 1.18, h, 2));
+      out
+        ..add(x + nx * wi)
+        ..add(z + nz * wi)
+        ..add(x - nx * wd)
+        ..add(z - nz * wd);
+    }
+    return Float64List.fromList(out);
   }
 
   void _drawTownGround(
@@ -631,6 +757,9 @@ class TownPainter extends CustomPainter {
       if (at == null) continue;
       final r = p.focal / at.depth * (1.3 + h * 0.18);
       if (r < 2) continue;
+      // Y la que cae entera fuera del lienzo tampoco: con la cámara cerca
+      // son casi todas, y cada una es un degradado hecho para nada.
+      if (_lejosDelLienzo(at.x, at.y, r)) continue;
       canvas.drawCircle(
         Offset(at.x, at.y),
         r,
@@ -661,6 +790,7 @@ class TownPainter extends CustomPainter {
           if (at == null) continue;
           final r = p.focal / at.depth * 0.32 * tam;
           if (r < 1.1) continue;
+          if (_lejosDelLienzo(at.x, at.y, r)) continue;
           canvas.drawCircle(
             Offset(at.x, at.y),
             r,
@@ -678,6 +808,7 @@ class TownPainter extends CustomPainter {
       if (at == null) continue;
       final r = p.focal / at.depth * v.size * 0.42;
       if (r < 1.1) continue;
+      if (_lejosDelLienzo(at.x, at.y, r)) continue;
       canvas.drawCircle(
         Offset(at.x, at.y),
         r,
@@ -1468,11 +1599,13 @@ class TownPainter extends CustomPainter {
       // cada trozo del suelo de la plaza se pinta con sus sombras encima en el
       // mismo momento, como si fueran parte de él, y todo lo que está parado
       // en la plaza queda por encima de ellas siempre.
-      final sombras = _plazaShadowFacets(
-        e,
-        pal,
-        _sombraMovil[w] ??
-            [..._casterDe(gente), ..._sombraAgua(e.layout, pal, agua)],
+      final sombras = _Sombras(
+        _plazaShadowFacets(
+          e,
+          pal,
+          _sombraMovil[w] ??
+              [..._casterDe(gente), ..._sombraAgua(e.layout, pal, agua)],
+        ),
       );
       final animales = [
         ..._abejas(p, e, take, night),
@@ -1545,11 +1678,22 @@ class TownPainter extends CustomPainter {
         // Y dentro de su propia hoja, cada cara cae **por el árbol del
         // edificio**: los planos de sus propias paredes, el mismo criterio
         // con el que se ordenan entre sí las caras del edificio.
+        //
+        // Lo de la plaza —quitar lo que queda bajo el césped, pintar las
+        // sombras sobre el bordillo— sólo se le pregunta a lo que la toca.
+        // Se le preguntaba a cada cara del pueblo, cada fotograma, y a casi
+        // todas para contestar que no: una de cada diez partes del tiempo
+        // de pintar se iba en eso.
+        final enPlaza = !e.layout.solo && _tocaPlaza(c, e.layout);
         c.tree.paintRiders(p.eye, aqui, (f) {
           // `f.piece >= 0` matters: the town's own furniture is filed under
           // no achievement at all, and "no achievement" must not collide
           // with "the achievement that is in the air right now".
           if (w == scene.active && f.piece >= 0 && f.piece == _fallingPiece) {
+            return;
+          }
+          if (!enPlaza) {
+            _paint(p, e, f, pal, light, night, size);
             return;
           }
           // El césped de la plaza ya se pintó, antes que todo; y lo que
@@ -2176,41 +2320,27 @@ class TownPainter extends CustomPainter {
     Projector p,
     TownEntry e,
     Facet f,
-    List<Facet> sombras,
+    _Sombras sombras,
     Palette pal,
     V3 light,
   ) {
     if (!_isPlazaFloor(e.layout, f)) return;
     final y = f.v.first.y;
-    final trozo = convexHull([for (final v in f.v) (v.x, v.z)]);
+    final (trozo, x0, x1, z0, z1) = _trozos[f] ??= _trozoDe(f);
     if (trozo.length < 3) return;
     final arriba = y + Plaza.shadowLift;
-    var x0 = double.infinity, x1 = -double.infinity;
-    var z0 = double.infinity, z1 = -double.infinity;
-    for (final (x, z) in trozo) {
-      if (x < x0) x0 = x;
-      if (x > x1) x1 = x;
-      if (z < z0) z0 = z;
-      if (z > z1) z1 = z;
-    }
-    for (final s in sombras) {
+    final caras = sombras.caras, cajas = sombras.cajas;
+    for (var i = 0; i < caras.length; i++) {
+      final s = caras[i];
       if ((s.v.first.y - arriba).abs() > 1e-5) continue;
       // Lo que no llega a la caja de este trozo, fuera sin recortar nada.
-      var fuera = true;
-      var a0 = double.infinity, a1 = -double.infinity;
-      var b0 = double.infinity, b1 = -double.infinity;
-      for (final v in s.v) {
-        if (v.x < a0) a0 = v.x;
-        if (v.x > a1) a1 = v.x;
-        if (v.z < b0) b0 = v.z;
-        if (v.z > b1) b1 = v.z;
+      if (cajas[i * 4 + 1] < x0 ||
+          cajas[i * 4] > x1 ||
+          cajas[i * 4 + 3] < z0 ||
+          cajas[i * 4 + 2] > z1) {
+        continue;
       }
-      fuera = a1 < x0 || a0 > x1 || b1 < z0 || b0 > z1;
-      if (fuera) continue;
-      final c = clipConvex(
-        convexHull([for (final v in s.v) (v.x, v.z)]),
-        trozo,
-      );
+      final c = clipConvex(sombras.contorno(i), trozo);
       if (c.length < 3) continue;
       _plain(
         p,
@@ -2228,6 +2358,27 @@ class TownPainter extends CustomPainter {
       );
     }
   }
+
+  /// El contorno de un trozo de suelo visto desde arriba, y su caja. Sale
+  /// de la cara y de nada más, así que se le saca una vez: las caras del
+  /// pueblo no cambian después de archivadas.
+  static (List<(double, double)>, double, double, double, double) _trozoDe(
+    Facet f,
+  ) {
+    final trozo = convexHull([for (final v in f.v) (v.x, v.z)]);
+    var x0 = double.infinity, x1 = -double.infinity;
+    var z0 = double.infinity, z1 = -double.infinity;
+    for (final (x, z) in trozo) {
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (z < z0) z0 = z;
+      if (z > z1) z1 = z;
+    }
+    return (trozo, x0, x1, z0, z1);
+  }
+
+  static final Expando<(List<(double, double)>, double, double, double, double)>
+  _trozos = Expando('contorno del suelo');
 
   /// Si [f] es un trozo de la cara de arriba de uno de los tres suelos de la
   /// plaza de [l]: el césped, el bordillo o su canto.
@@ -2308,6 +2459,31 @@ class TownPainter extends CustomPainter {
 
   static final Expando<List<Facet>> _suelos = Expando();
   static final Expando<List<(double, double)>> _lawnOctagon = Expando();
+  static final Expando<bool> _enPlaza = Expando('toca la plaza');
+
+  /// Si algo de [c] puede caer sobre la plaza de [l]: si la caja de sus
+  /// caras toca el cuadrado que la envuelve. Lo que no la toca no tiene ni
+  /// un vértice dentro —las caras del árbol son recortes de éstas, y un
+  /// recorte no se sale de la caja de lo recortado—, así que ni es suelo de
+  /// la plaza ni queda debajo del césped: [_aboveLawn] se la devolvería
+  /// entera y [_shadowsOn] no le pintaría nada. Una vez por grupo, que no
+  /// se mueve.
+  static bool _tocaPlaza(BuiltCluster c, TownLayout l) => _enPlaza[c] ??= () {
+    var x0 = double.infinity, x1 = -double.infinity;
+    var z0 = double.infinity, z1 = -double.infinity;
+    for (final f in c.source) {
+      for (final v in f.v) {
+        if (v.x < x0) x0 = v.x;
+        if (v.x > x1) x1 = v.x;
+        if (v.z < z0) z0 = v.z;
+        if (v.z > z1) z1 = v.z;
+      }
+    }
+    // El radio más ancho de los dos que se preguntan —el del suelo de la
+    // plaza, que pasa del césped— y un dedo de holgura.
+    const r = TownLayout.plazaReach * 1.02 + 0.01;
+    return x1 >= l.cx - r && x0 <= l.cx + r && z1 >= l.cz - r && z0 <= l.cz + r;
+  }();
 
   /// Las alturas de los tres suelos de la plaza. Ver `plazaShadows`.
   static const List<double> _plazaFloors = [
@@ -2674,7 +2850,14 @@ class TownPainter extends CustomPainter {
     }
     if (f.piece >= e.layout.pieces.length) return;
     final piece = e.layout.pieces[f.piece];
-    _buildingNow = (e.layout, piece.building);
+    // Sólo cuando cambia de edificio: las caras de uno llegan seguidas, y
+    // apuntar «de quién es» de nuevo por cada una era hacer la misma ficha
+    // miles de veces por fotograma.
+    final ya = _buildingNow;
+    if (ya == null || ya.$2 != piece.building || !identical(ya.$1, e.layout)) {
+      _buildingNow = (e.layout, piece.building);
+      _lastNow = null;
+    }
     final tone = _toneOf(e, piece, pal);
     final colour = _colourOf(p, f, piece, tone, pal, light, night);
     if (colour == null) return;
@@ -2733,6 +2916,7 @@ class TownPainter extends CustomPainter {
         // La ventana del taller: oscura de día y encendida de noche, que
         // es cuando el maestro está dentro.
         _buildingNow = null;
+        _lastNow = null;
         final c = _window(
           p,
           g,
@@ -2768,18 +2952,24 @@ class TownPainter extends CustomPainter {
       _lampHeld = false;
       return;
     }
+    // Lo mismo que [Projector.cameraOf], cuenta por cuenta, pero escrito
+    // aquí: por aquí pasa cada vértice de cada cara de cada fotograma, y
+    // dos vectores nuevos por vértice sólo para leerles tres números y
+    // tirarlos se notan.
+    final eye = p.eye, right = p.right, up = p.up, forward = p.forward;
+    final ex = eye.x, ey = eye.y, ez = eye.z;
     for (var i = 0; i < m; i++) {
       final q = v[i];
-      final cp = p.cameraOf(q);
-      _clipA[i * 3] = cp.x;
-      _clipA[i * 3 + 1] = cp.y;
-      _clipA[i * 3 + 2] = cp.z;
+      final dx = q.x - ex, dy = q.y - ey, dz = q.z - ez;
+      _clipA[i * 3] = dx * right.x + dy * right.y + dz * right.z;
+      _clipA[i * 3 + 1] = dx * up.x + dy * up.y + dz * up.z;
+      _clipA[i * 3 + 2] = dx * forward.x + dy * forward.y + dz * forward.z;
     }
     final before = _faceCount;
     _emit(p, _clipA, m, colour);
     if (piece == null || size == null) return;
     if (_faceCount > before) {
-      _lastFaceOf[_buildingNow] = before;
+      (_lastNow ??= _lastFaceOf[_buildingNow] ??= _Ultima()).cara = before;
       _facePool[before].owner = _picking ? piece.index : TouchMap.building;
     }
   }
@@ -2938,7 +3128,7 @@ class TownPainter extends CustomPainter {
   List<_Bulto> _simpleOf(BuiltCluster c, TownLayout l) =>
       _simple[c] ??= _buildSimple(c.members, l);
 
-  int _simpleCost(BuiltCluster c, TownLayout l) {
+  int _simpleCost(BuiltCluster c, TownLayout l) => _simpleCosts[c] ??= () {
     var n = 0;
     for (final b in _simpleOf(c, l)) {
       for (final f in b.faces) {
@@ -2946,7 +3136,11 @@ class TownPainter extends CustomPainter {
       }
     }
     return n;
-  }
+  }();
+
+  /// Lo que cuesta la versión simple de cada grupo, contado una vez: se
+  /// pregunta por cada edificio a la vista en cada fotograma.
+  static final Expando<int> _simpleCosts = Expando('coste simple');
 
   /// Los bultos de la versión simple, de lejos a cerca, por el mismo camino
   /// que las caras de verdad: así salen con los colores de su casa, la bruma
@@ -3308,8 +3502,15 @@ class TownPainter extends CustomPainter {
 
   /// De qué edificio es la cara que se está pintando, y la última cara que
   /// pintó cada edificio. Para [_lampsAfterBuildings].
+  ///
+  /// La última cara va en una ficha por edificio y no suelta en el mapa: la
+  /// ficha del edificio que se está pintando se tiene a mano ([_lastNow]) y
+  /// apuntar una cara más es escribirle un número. Buscarla en el mapa por
+  /// cada cara —con su llave de dos partes— era, en la web, una de cada
+  /// treinta partes de armar el fotograma.
   (TownLayout, int)? _buildingNow;
-  final Map<(TownLayout, int)?, int> _lastFaceOf = {};
+  _Ultima? _lastNow;
+  final Map<(TownLayout, int)?, _Ultima> _lastFaceOf = {};
 
   /// Las ventanas que ya tienen su luz en este fotograma: una por ventana
   /// entera, aunque llegue cortada en pedazos. Por identidad.
@@ -3335,7 +3536,7 @@ class TownPainter extends CustomPainter {
     _shareLight(n);
     var cambio = false;
     for (var i = 0; i < n; i++) {
-      final ultima = _lastFaceOf[_lampOwner[i]];
+      final ultima = _lastFaceOf[_lampOwner[i]]?.cara;
       if (ultima != null && ultima > _lamps[i * _lampStride + 4]) {
         _lamps[i * _lampStride + 4] = ultima.toDouble();
         cambio = true;

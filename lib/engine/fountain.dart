@@ -830,68 +830,22 @@ List<Facet> plazaShadows(
   // Lo que cae entero bajo la fuente no se ve: la tapa el pilón.
   final pilon = Plaza.basinOf(reach) * 1.02;
 
-  // Los suelos: el césped entero, y el anillo de piedra en ocho trozos, que
-  // un anillo no es convexo y cada trozo sí.
-  List<List<(double, double)>> anillo(double r0, double r1) {
-    final a = Plaza.ring(cx, cz, r0), b = Plaza.ring(cx, cz, r1);
-    return [
-      for (var k = 0; k < a.length; k++)
-        convexHull([a[k], a[(k + 1) % a.length], b[(k + 1) % b.length], b[k]]),
-    ];
-  }
-
-  // Del color de cada suelo, oscurecido lo mismo que oscurece la sombra del
-  // prado —que es [fuerza] de tinta encima—, para que la de una casa que
-  // empieza en el prado y acaba en la plaza se lea como una sola. `ao` escala
-  // la luz entera, y la tinta es casi negra: con eso basta. Lo que se
-  // transparenta oscurece menos (ver [ShadowCaster.k]).
-  final suelos = [
-    (
-      Plaza.lawnTop,
-      [convexHull(Plaza.ring(cx, cz, reach * Plaza.lawnOut))],
-      Surface.leaf,
-      l.character.lawn.toARGB32(),
-      1.02,
-    ),
-    (
-      Plaza.kerbTop,
-      anillo(reach * Plaza.lawnOut, reach * 0.975),
-      Surface.stone,
-      Plaza.kerbTint,
-      1.0,
-    ),
-    (
-      Plaza.kerbTop + 0.02,
-      anillo(reach * 0.975, reach),
-      Surface.stone,
-      Plaza.edgeTint,
-      0.94,
-    ),
-  ];
-
-  // La caja de cada trozo de suelo, y hasta dónde llega el césped sin tocar
-  // el bordillo.
-  final cajas = <List<(double, double)>, (double, double, double, double)>{
-    for (final (_, trozos, _, _, _) in suelos)
-      for (final t in trozos)
-        t: (
-          t.map((q) => q.$1).reduce(math.min),
-          t.map((q) => q.$1).reduce(math.max),
-          t.map((q) => q.$2).reduce(math.min),
-          t.map((q) => q.$2).reduce(math.max),
-        ),
-  };
-  final dentro = reach * Plaza.lawnOut * math.cos(math.pi / 8) - 0.01;
+  final suelos = _suelosDe(l);
 
   final out = <Facet>[];
-  for (final (alto, trozos, surface, tint, ao) in suelos) {
+  for (final (alto, trozos, cajas, surface, tint, ao) in suelos) {
     final y = alto + Plaza.shadowLift;
     for (final (pts, k) in echan) {
+      if (pts.length < 3) continue;
       // Llevado al suelo, y de paso su caja y cuánto se aleja del centro:
       // con eso se descarta lo que no toca este suelo antes de hacer nada
       // caro. Son cientos de cosas por fotograma —cada cara de cada vecino,
       // cada tramo de agua— y casi ninguna llega a cada suelo.
-      final suelo = <(double, double)>[];
+      //
+      // **Primero sólo las cuentas, sin guardar nada.** Se armaba la lista
+      // de puntos y se le sacaba la envolvente a todo lo que pasaba de la
+      // fuente, para descartarlo después contra la caja de cada trozo; ahora
+      // la lista y la envolvente se hacen recién cuando un trozo la toca.
       var x0 = double.infinity, x1 = -double.infinity;
       var z0 = double.infinity, z1 = -double.infinity;
       var r2 = 0.0;
@@ -902,7 +856,6 @@ List<Facet> plazaShadows(
         // un cuadradito suelto lejos de la pata.
         final h = math.max(0.0, v.y - alto);
         final x = v.x + ox * h, z = v.z + oz * h;
-        suelo.add((x, z));
         if (x < x0) x0 = x;
         if (x > x1) x1 = x;
         if (z < z0) z0 = z;
@@ -910,19 +863,25 @@ List<Facet> plazaShadows(
         final d = (x - cx) * (x - cx) + (z - cz) * (z - cz);
         if (d > r2) r2 = d;
       }
-      if (suelo.length < 3) continue;
       // Entera bajo la fuente: la tapa el pilón.
       if (alto == Plaza.lawnTop && r2 < pilon * pilon) continue;
       // Entera dentro del césped: no llega al bordillo.
-      if (alto != Plaza.lawnTop && r2 < dentro * dentro) continue;
-      final sombra = convexHull(suelo);
+      if (alto != Plaza.lawnTop && r2 < _dentro * _dentro) continue;
+      List<(double, double)>? sombra;
       final cuanto = 1 - fuerza * 0.92 * k;
-      for (final trozo in trozos) {
-        final caja = cajas[trozo]!;
+      for (var t = 0; t < trozos.length; t++) {
+        final caja = cajas[t];
         if (x1 < caja.$1 || x0 > caja.$2 || z1 < caja.$3 || z0 > caja.$4) {
           continue;
         }
-        final c = clipConvex(sombra, trozo);
+        sombra ??= convexHull([
+          for (final v in pts)
+            (
+              v.x + ox * math.max(0.0, v.y - alto),
+              v.z + oz * math.max(0.0, v.y - alto),
+            ),
+        ]);
+        final c = clipConvex(sombra, trozos[t]);
         if (c.length < 3) continue;
         out.add(
           Facet(
@@ -940,3 +899,85 @@ List<Facet> plazaShadows(
   }
   return out;
 }
+
+/// Hasta dónde llega el césped sin tocar el bordillo. Ver [plazaShadows].
+final double _dentro =
+    TownLayout.plazaReach * Plaza.lawnOut * math.cos(math.pi / 8) - 0.01;
+
+/// Un suelo de la plaza para las sombras: su altura, sus trozos —cada uno
+/// convexo— con la caja de cada uno, y de qué se pinta.
+typedef _Suelo = (
+  double alto,
+  List<List<(double, double)>> trozos,
+  List<(double, double, double, double)> cajas,
+  Surface surface,
+  int tint,
+  double ao,
+);
+
+final Expando<List<_Suelo>> _suelos = Expando('suelos de la plaza');
+
+/// Los tres suelos de la plaza de [l]: el césped entero, y el anillo de
+/// piedra en ocho trozos, que un anillo no es convexo y cada trozo sí.
+///
+/// Una vez por pueblo. La plaza no se mueve ni cambia de forma, y esto se
+/// rehacía cada vez que se pedían sombras —dos o tres veces por pueblo y por
+/// fotograma—: diecisiete envolventes y sus cajas para llegar a lo mismo.
+List<_Suelo> _suelosDe(TownLayout l) => _suelos[l] ??= () {
+  final reach = TownLayout.plazaReach;
+  final cx = l.cx, cz = l.cz;
+  List<List<(double, double)>> anillo(double r0, double r1) {
+    final a = Plaza.ring(cx, cz, r0), b = Plaza.ring(cx, cz, r1);
+    return [
+      for (var k = 0; k < a.length; k++)
+        convexHull([a[k], a[(k + 1) % a.length], b[(k + 1) % b.length], b[k]]),
+    ];
+  }
+
+  List<(double, double, double, double)> cajasDe(
+    List<List<(double, double)>> trozos,
+  ) => [
+    for (final t in trozos)
+      (
+        t.map((q) => q.$1).reduce(math.min),
+        t.map((q) => q.$1).reduce(math.max),
+        t.map((q) => q.$2).reduce(math.min),
+        t.map((q) => q.$2).reduce(math.max),
+      ),
+  ];
+
+  // Del color de cada suelo, oscurecido lo mismo que oscurece la sombra del
+  // prado —que es `fuerza` de tinta encima—, para que la de una casa que
+  // empieza en el prado y acaba en la plaza se lea como una sola. `ao` escala
+  // la luz entera, y la tinta es casi negra: con eso basta. Lo que se
+  // transparenta oscurece menos (ver [ShadowCaster.k]).
+  final cesped = [convexHull(Plaza.ring(cx, cz, reach * Plaza.lawnOut))];
+  final bordillo = anillo(reach * Plaza.lawnOut, reach * 0.975);
+  final canto = anillo(reach * 0.975, reach);
+  return [
+    (
+      Plaza.lawnTop,
+      cesped,
+      cajasDe(cesped),
+      Surface.leaf,
+      l.character.lawn.toARGB32(),
+      1.02,
+    ),
+    (
+      Plaza.kerbTop,
+      bordillo,
+      cajasDe(bordillo),
+      Surface.stone,
+      Plaza.kerbTint,
+      1.0,
+    ),
+    (
+      Plaza.kerbTop + 0.02,
+      canto,
+      cajasDe(canto),
+      Surface.stone,
+      Plaza.edgeTint,
+      0.94,
+    ),
+  ];
+}();
