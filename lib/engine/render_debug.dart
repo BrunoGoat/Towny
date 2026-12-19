@@ -15,6 +15,10 @@ class RenderDebug extends ChangeNotifier {
   /// Las partes del modo de calidad máxima, cada una por separado.
   bool shadows = true, grade = true, bloom = true, rays = true;
 
+  /// **A prueba:** el resplandor sacado de lo que ya está en pantalla, en
+  /// vez de pintar el pueblo dos veces más. Ver `Cinema.lightGlow`.
+  bool lightGlow = false;
+
   /// Y lo que anda por el pueblo.
   bool folk = true, water = true;
 
