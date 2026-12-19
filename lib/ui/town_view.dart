@@ -15,6 +15,7 @@ import '../engine/clear_view.dart';
 import '../engine/folk.dart';
 import '../engine/folk_body.dart';
 import '../engine/palette.dart';
+import '../engine/render_debug.dart';
 import '../engine/renderer.dart';
 import '../engine/scene.dart';
 import '../engine/shooting_star.dart';
@@ -34,6 +35,7 @@ import '../model/perf_guard.dart';
 import '../model/piece.dart';
 import '../model/store.dart';
 import 'style.dart' show paced, phoneFps;
+import 'town_canvas.dart';
 import 'unlock_sheet.dart' show townOrdinal;
 
 /// Handle the surrounding UI uses to drive the wall.
@@ -2330,12 +2332,16 @@ class _TownViewState extends State<TownView>
           _cam.pitchTarget = _cam.pitchTarget > 0.9 ? 0.28 : 1.42;
           Sensory.instance.tick();
         },
-        child: CustomPaint(
-          painter: TownPainter(scene, _hits),
-          size: Size.infinite,
-          isComplex: true,
-          willChange: true,
-        ),
+        // Con el resplandor liviano encendido, por el lienzo que sabe
+        // ponerlo en medio; si no, como siempre.
+        child: RenderDebug.instance.lightGlow
+            ? TownCanvas(painter: TownPainter(scene, _hits))
+            : CustomPaint(
+                painter: TownPainter(scene, _hits),
+                size: Size.infinite,
+                isComplex: true,
+                willChange: true,
+              ),
       ),
     );
   }

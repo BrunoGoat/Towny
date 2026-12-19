@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../core/math3.dart';
 import 'solid.dart';
 
@@ -95,6 +97,13 @@ class BspTree {
     void Function(Facet) emit,
     void Function(List<Rider>) drop,
   ) {
+    // Sin nadie que repartir, es el recorrido de siempre: mismo orden y
+    // nada que soltar. Casi todas las ramas de casi todos los edificios
+    // llegan así, porque la gente cabe en dos o tres.
+    if (riders.isEmpty) {
+      _walk(node, eye, emit);
+      return;
+    }
     final nearIsFront = node.n.dot(eye) - node.d >= 0;
     final (front, back) = sortRiders(riders, node.n, node.d, nearIsFront);
     final near = nearIsFront ? node.front : node.back;
@@ -122,10 +131,101 @@ class BspTree {
 /// pintaría sola, que es el que manda entre caras que acaban en el mismo
 /// sitio; [tag] dice de quién es, para el dedo.
 class Rider {
-  const Rider(this.f, this.seq, this.tag);
+  Rider(this.f, this.seq, this.tag, [this.group]);
   final Facet f;
   final int seq;
   final int tag;
+
+  /// El puñado de caras vecinas con el que anda, si se le buscó uno: ver
+  /// [grouped]. Sólo sirve para repartir más rápido; no cambia a qué lado va.
+  RiderGroup? group;
+}
+
+/// Una bola que envuelve un puñado de caras vecinas de lo que se mueve.
+///
+/// Un vecino son doscientas caras en un palmo, y el agua de la fuente
+/// trescientas en un metro. Cada plano del pueblo que encontraban por el
+/// camino se lo preguntaba a cada una por separado —¿delante o detrás?—,
+/// vértice a vértice, cuando casi siempre el vecino entero está a un lado.
+/// Con la bola se pregunta una vez por puñado: si el plano no la toca, todas
+/// sus caras quedan del mismo lado y van juntas; si la toca, se pregunta
+/// cara a cara como siempre. Sale el mismo reparto, con una fracción de las
+/// cuentas.
+class RiderGroup {
+  const RiderGroup(this.x, this.y, this.z, this.r);
+
+  /// El centro, y el radio: nada del puñado queda más lejos del centro.
+  final double x, y, z, r;
+}
+
+/// Les busca puñado a [riders], en el sitio: caras seguidas del mismo
+/// dueño que caben juntas en [span]. Devuelve la misma lista.
+///
+/// Seguidas porque así vienen —caja a caja de un cuerpo, tramo a tramo de
+/// un chorro— y porque el reparto las conserva en orden, que es lo que deja
+/// contestar por todo el puñado al llegar a su primera cara.
+List<Rider> grouped(List<Rider> riders, {double span = 0.6, int most = 24}) {
+  if (riders.length < 3) return riders;
+  var desde = 0, tag = 0;
+  var x0 = 0.0, x1 = 0.0, y0 = 0.0, y1 = 0.0, z0 = 0.0, z1 = 0.0;
+  void cierra(int hasta) {
+    // De a una o de a dos no compensa: la bola cuesta lo que ahorra.
+    if (hasta - desde < 3) return;
+    final dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+    final g = RiderGroup(
+      (x0 + x1) / 2,
+      (y0 + y1) / 2,
+      (z0 + z1) / 2,
+      // Media diagonal de la caja, con un pelo de más por el redondeo.
+      math.sqrt(dx * dx + dy * dy + dz * dz) * 0.5 * 1.0001,
+    );
+    for (var i = desde; i < hasta; i++) {
+      riders[i].group = g;
+    }
+  }
+
+  for (var i = 0; i < riders.length; i++) {
+    final r = riders[i];
+    var a0 = double.infinity, a1 = -double.infinity;
+    var b0 = double.infinity, b1 = -double.infinity;
+    var c0 = double.infinity, c1 = -double.infinity;
+    for (final v in r.f.v) {
+      if (v.x < a0) a0 = v.x;
+      if (v.x > a1) a1 = v.x;
+      if (v.y < b0) b0 = v.y;
+      if (v.y > b1) b1 = v.y;
+      if (v.z < c0) c0 = v.z;
+      if (v.z > c1) c1 = v.z;
+    }
+    if (i > desde) {
+      final nx0 = a0 < x0 ? a0 : x0, nx1 = a1 > x1 ? a1 : x1;
+      final ny0 = b0 < y0 ? b0 : y0, ny1 = b1 > y1 ? b1 : y1;
+      final nz0 = c0 < z0 ? c0 : z0, nz1 = c1 > z1 ? c1 : z1;
+      final dx = nx1 - nx0, dy = ny1 - ny0, dz = nz1 - nz0;
+      if (r.tag == tag &&
+          i - desde < most &&
+          dx * dx + dy * dy + dz * dz <= span * span) {
+        x0 = nx0;
+        x1 = nx1;
+        y0 = ny0;
+        y1 = ny1;
+        z0 = nz0;
+        z1 = nz1;
+        continue;
+      }
+      cierra(i);
+    }
+    desde = i;
+    tag = r.tag;
+    x0 = a0;
+    x1 = a1;
+    y0 = b0;
+    y1 = b1;
+    z0 = c0;
+    z1 = c1;
+  }
+  cierra(riders.length);
+  return riders;
 }
 
 /// Reparte [riders] a los dos lados de un plano: (delante, detrás). La que lo
@@ -140,7 +240,32 @@ class Rider {
 ) {
   if (riders.isEmpty) return (const [], const []);
   final front = <Rider>[], back = <Rider>[];
+  // Lo que mide la normal, por si alguna no es de largo uno: la distancia
+  // del centro de un puñado al plano se compara con su radio en la misma
+  // vara. Y un margen de sobra sobre el grosor del plano ([_eps]), para que
+  // «la bola entera a un lado» quiera decir «todos sus vértices a ese lado,
+  // y no sobre el plano» sin que un redondeo pueda decir otra cosa.
+  final largo = math.sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+  RiderGroup? visto;
+  var lado = 0;
   for (final r in riders) {
+    final g = r.group;
+    if (g != null) {
+      if (!identical(g, visto)) {
+        visto = g;
+        final s = n.x * g.x + n.y * g.y + n.z * g.z - d;
+        final m = g.r * largo + _eps * 3;
+        lado = s > m ? 1 : (s < -m ? -1 : 0);
+      }
+      if (lado > 0) {
+        front.add(r);
+        continue;
+      }
+      if (lado < 0) {
+        back.add(r);
+        continue;
+      }
+    }
     switch (_classify(r.f, n, d)) {
       case _Side.front:
         front.add(r);
@@ -152,8 +277,10 @@ class Rider {
         // Con lo que lleva pintado encima, partido con ella: la puerta y
         // las ventanas del taller se perdían en cuanto un plano lo cortaba.
         final (a, b) = _cut(r.f, n, d, withDecals: true);
-        if (a != null) front.add(Rider(a, r.seq, r.tag));
-        if (b != null) back.add(Rider(b, r.seq, r.tag));
+        // Cada mitad sigue en su puñado: un trozo no se sale de la bola de
+        // la cara entera.
+        if (a != null) front.add(Rider(a, r.seq, r.tag, g));
+        if (b != null) back.add(Rider(b, r.seq, r.tag, g));
     }
   }
   return (front, back);
@@ -239,10 +366,16 @@ Facet _choose(List<Facet> faces, int depth) {
   Facet? best;
   var bestScore = double.infinity;
   for (var i = 0; i < faces.length; i += step) {
+    // Con un plano que no corta nada, parte por la mitad y va con los ejes
+    // no hay mejor: ninguno puede sacar menos de cero.
+    if (bestScore <= 0) break;
     final c = faces[i];
     final n = c.n;
     final d = c.planeD;
+    final axis = (n.x.abs() > 0.999 || n.y.abs() > 0.999 || n.z.abs() > 0.999);
+    final skew = axis ? 0.0 : 1.5;
     var splits = 0, f = 0, b = 0, on = 0;
+    var lost = false;
     for (final o in faces) {
       switch (_classify(o, n, d)) {
         case _Side.on:
@@ -253,14 +386,22 @@ Facet _choose(List<Facet> faces, int depth) {
           b++;
         case _Side.spanning:
           splits++;
+          // **En cuanto ya no puede ganar, se deja de contar.** Lo que
+          // falta por sumar —más cortes, el desequilibrio— sólo sube la
+          // nota, así que un plano que con lo cortado hasta aquí ya empata
+          // o pierde contra el mejor va a perder igual. Sale el mismo plano
+          // que contándolos todos, con una fracción de las cuentas: armar
+          // el árbol de un nudo era casi todo esto.
+          lost = splits * 9.0 + skew >= bestScore;
       }
+      if (lost) break;
     }
+    if (lost) continue;
     if (f == 0 && b == 0 && splits == 0 && on == faces.length && depth > 0) {
       // Everything is on this plane; it separates nothing.
       continue;
     }
-    final axis = (n.x.abs() > 0.999 || n.y.abs() > 0.999 || n.z.abs() > 0.999);
-    final score = splits * 9.0 + (f - b).abs() * 0.5 + (axis ? 0.0 : 1.5);
+    final score = splits * 9.0 + (f - b).abs() * 0.5 + skew;
     if (score < bestScore) {
       bestScore = score;
       best = c;

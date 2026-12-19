@@ -131,16 +131,47 @@ class WorldPin {
     )) {
       return null;
     }
-    final tp = TextPainter(
-      text: TextSpan(text: text, style: style),
-      textDirection: TextDirection.ltr,
-    )..layout();
+    final tp = _laidOut(text, style);
     final w = before + tp.width + after;
     final top = hung ? y : y - tp.height / 2;
     final box = Rect.fromLTWH(x - w / 2, top, w, tp.height);
     if (!_on._seen(box)) return null;
     return WorldText._(this, text, box, Offset(box.left + before, box.top), tp);
   }
+}
+
+/// Lo ya maquetado, por si se vuelve a pedir igual.
+///
+/// Un nombre se maqueta con sus letras y su estilo y con nada más: dónde
+/// cae en la pantalla no entra. Así que mientras no cambie de color —y no
+/// cambia salvo cuando se desvanece con la distancia o cambia la luz, una
+/// vez por minuto— es el mismo de un fotograma al siguiente, y maquetarlo
+/// de nuevo cada vez era, con una docena de hitos a la vista, una de cada
+/// veinte partes de armar el fotograma.
+///
+/// **En dos tandas, la de ahora y la de antes.** Un nombre desvaneciéndose
+/// pide un estilo distinto por fotograma, y esos no vuelven: llenan la tanda
+/// de ahora, que entonces pasa a ser la de antes y se empieza otra. Lo que
+/// se sigue pidiendo se rescata de la de antes a la de ahora; lo que no,
+/// se va con ella. Así los nombres firmes no se pierden nunca por culpa de
+/// los que se están yendo.
+Map<(String, TextStyle), TextPainter> _laid = {}, _laidBefore = {};
+
+TextPainter _laidOut(String text, TextStyle style) {
+  final key = (text, style);
+  var tp = _laid[key];
+  if (tp != null) return tp;
+  tp =
+      _laidBefore[key] ??
+      (TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: TextDirection.ltr,
+      )..layout());
+  if (_laid.length >= 160) {
+    _laidBefore = _laid;
+    _laid = {};
+  }
+  return _laid[key] = tp;
 }
 
 /// Un texto ya maquetado y puesto en su sitio, a falta de pintarlo.
