@@ -5126,7 +5126,9 @@ List<Solid> _caseta(
   // piedra, un poco metido para adentro. Sin postes de esquina.
   const tabla = 0xFF9A7650, piedra = 0xFFAFA38A, tapa = 0xFF7A5A3A;
   final w = x1 - x0, h = y1 - y0, d = z1 - z0;
-  final piso = y0 + h * 0.17;
+  const v = int.fromEnvironment('CASETA');
+  final patas = v == 1, baja = h < 0.7;
+  final piso = baja ? y0 : y0 + h * (patas ? 0.3 : 0.17);
   final caja = boxFaces(
     x0,
     piso,
@@ -5165,7 +5167,7 @@ List<Solid> _caseta(
 
   // La boca de las gallinas: baja, a ras del piso, oscura como la de un
   // horno; a la izquierda del frente, y la ventana a la derecha.
-  final bx = x0 + w * 0.28, ba = w * 0.1, bh = alto * 0.3;
+  final bx = x0 + w * 0.28, ba = w * 0.1, bh = alto * (baja ? 0.7 : 0.3);
   for (var k = 0; k < caja.length; k++) {
     final f = caja[k];
     if (f.n.y.abs() > 0.01) continue;
@@ -5182,8 +5184,10 @@ List<Solid> _caseta(
           f.n,
           Surface.hollow,
         ),
-        ...ventana(f, x0 + w * 0.68, true, z1, 0),
+        if (!baja) ...ventana(f, x0 + w * 0.68, true, z1, 0),
       ];
+    } else if (baja) {
+      continue;
     } else if (f.n.z < -0.5) {
       decals = ventana(f, (x0 + x1) / 2, true, z0, 1);
     } else if (f.n.x < -0.5) {
@@ -5203,42 +5207,84 @@ List<Solid> _caseta(
   final pw = w * 0.22;
   const mete = 0.07;
   return [
-    _caja(
-      i,
-      x0 + mete,
-      y0,
-      z0 + mete,
-      x1 - mete,
-      piso,
-      z1 - mete,
-      piedra,
-      ao: 0.94,
-    ),
+    if (patas)
+      for (final (x, z) in [
+        (x0 + 0.12, z0 + 0.12),
+        (x1 - 0.12, z0 + 0.12),
+        (x0 + 0.12, z1 - 0.12),
+        (x1 - 0.12, z1 - 0.12),
+      ]) ...[
+        Solid(
+          i,
+          prismFaces(
+            Plaza.ring(x, z, 0.11),
+            y0,
+            y0 + 0.07,
+            Surface.own,
+            ao: 0.94,
+            tint: piedra,
+          ),
+        ),
+        _caja(
+          i,
+          x - 0.06,
+          y0 + 0.07,
+          z - 0.06,
+          x + 0.06,
+          piso,
+          z + 0.06,
+          _maderaPozo,
+          ao: 0.92,
+        ),
+      ]
+    else if (!baja)
+      _caja(
+        i,
+        x0 + mete,
+        y0,
+        z0 + mete,
+        x1 - mete,
+        piso,
+        z1 - mete,
+        piedra,
+        ao: 0.94,
+      ),
     Solid(i, caja),
     // La rampa, de la boca al suelo.
-    ..._rampa(i, bx - ba, y0, z1, bx + ba, piso + 0.02, z1 + (piso - y0) * 2.4),
+    if (!baja)
+      ..._rampa(
+        i,
+        bx - ba,
+        y0,
+        z1,
+        bx + ba,
+        piso + 0.02,
+        z1 + (piso - y0) * 2.4,
+      ),
     // El ponedero y su tapa, que vuela un poco.
-    _caja(
-      i,
-      x1,
-      piso + 0.03,
-      z0 + d * 0.18,
-      x1 + pw,
-      piso + alto * 0.36,
-      z1 - d * 0.18,
-      tabla,
-    ),
-    _caja(
-      i,
-      x1,
-      piso + alto * 0.36,
-      z0 + d * 0.13,
-      x1 + pw + 0.05,
-      piso + alto * 0.42,
-      z1 - d * 0.13,
-      tapa,
-      ao: 1.0,
-    ),
+    if (!baja)
+      _caja(
+        i,
+        x1,
+        piso + 0.03,
+        z0 + d * 0.18,
+        x1 + pw,
+        piso + alto * 0.36,
+        z1 - d * 0.18,
+        tabla,
+      ),
+    if (!baja)
+      _caja(
+        i,
+        x1,
+        piso + alto * 0.36,
+        z0 + d * 0.13,
+        x1 + pw + 0.05,
+        piso + alto * 0.42,
+        z1 - d * 0.13,
+        tapa,
+        ao: 1.0,
+      ),
   ];
 }
 

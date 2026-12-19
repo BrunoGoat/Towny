@@ -553,8 +553,52 @@ final List<Landmark> landmarks = [
           m.box(k, w, d, ht, dx: dx, dz: dz, at: at, ridge: true, fixed: true);
       const x0 = -1.6, x1 = 1.3, z0 = -1.05, z1 = 1.45;
       const cx = -0.8, cz = -0.4, cw = 1.35, cd = 1.0, alto = 1.2;
-      pieza(PieceKind.coop, cw, cd, alto, dx: cx, dz: cz);
-      pieza(PieceKind.roof, cw + 0.4, cd + 0.4, 0.6, dx: cx, dz: cz, at: alto);
+      const v = int.fromEnvironment('CASETA');
+      if (v == 1) {
+        pieza(PieceKind.coop, cw, cd, 1.25, dx: cx, dz: cz);
+        pieza(
+          PieceKind.leanto,
+          cw + 0.3,
+          cd + 0.4,
+          0.45,
+          dx: cx,
+          dz: cz + 0.05,
+          at: 1.2,
+        );
+      } else if (v == 2) {
+        pieza(PieceKind.coop, cw, cd, alto, dx: cx, dz: cz);
+        pieza(
+          PieceKind.strawroof,
+          cw + 0.4,
+          cd + 0.4,
+          0.8,
+          dx: cx,
+          dz: cz,
+          at: alto,
+        );
+      } else if (v == 3) {
+        pieza(PieceKind.coop, cw, cd, 0.5, dx: cx, dz: cz);
+        pieza(
+          PieceKind.roof,
+          cw + 0.25,
+          cd + 0.3,
+          1.0,
+          dx: cx,
+          dz: cz,
+          at: 0.5,
+        );
+      } else {
+        pieza(PieceKind.coop, cw, cd, alto, dx: cx, dz: cz);
+        pieza(
+          PieceKind.roof,
+          cw + 0.4,
+          cd + 0.4,
+          0.6,
+          dx: cx,
+          dz: cz,
+          at: alto,
+        );
+      }
       for (final z in const [z0, z1]) {
         pieza(
           PieceKind.railfence,
