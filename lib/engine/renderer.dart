@@ -3976,55 +3976,60 @@ class TownPainter extends CustomPainter {
     final cloth = pick < 0.34
         ? const Color(0xFFC0392B)
         : (pick < 0.67 ? const Color(0xFFE0A32E) : const Color(0xFF2E6FA8));
+    // El paño vuela siempre para el lado del viento, mire de donde mire la
+    // cámara: antes saltaba de un eje al otro al girarla, y eso se veía como
+    // un fallo. Es una tira de cinco tramos cosida al asta; la recorre una
+    // onda que crece hacia la punta suelta, y cada tramo toma la luz según
+    // para dónde quedó mirando, que es lo que hace leer los pliegues.
+    final fase = piece.seed * 0.0007;
+    final gust = _gust(piece.cx, piece.cz, fase);
+    final fuerza = _windForce;
+    final rumbo = 0.57 + 0.22 * gust;
+    final dx = math.cos(rumbo), dz = math.sin(rumbo);
+    final largo = ht * 0.5;
+    final top = y1 - ht * 0.05, alto = ht * 0.32;
+    final onda = ht * 0.05 * (0.45 + 0.55 * fuerza);
+    final caida = ht * 0.1 * (1 - fuerza);
+    const tramos = 5;
+    final t = scene.time;
+    V3 punto(int k, double y) {
+      final u = k / tramos;
+      final lado = onda * u * math.sin(u * 5.2 - t * 4.2 + fase);
+      return V3(
+        piece.cx + dx * (0.045 + largo * u) - dz * lado,
+        y - caida * u * u,
+        piece.cz + dz * (0.045 + largo * u) + dx * lado,
+      );
+    }
+
     final e = p.eye;
-    final gust = _gust(piece.cx, piece.cz, piece.seed * 0.0007);
-    final fly = ht * (0.30 + 0.18 * _windForce * (0.5 + 0.5 * gust));
-    final top = y1 - ht * 0.08, bot = top - ht * 0.34;
-    // The free corner lifts and falls; the hoist stays on the pole.
-    final wave = ht * 0.11 * gust * _windForce;
-    final c = hazeAt(cloth, p, piece.cx, piece.cz, pal).toARGB32();
-    final shade = hazeAt(
-      Color.lerp(cloth, Colors.black, 0.22)!,
-      p,
-      piece.cx,
-      piece.cz,
-      pal,
-    ).toARGB32();
-    if ((e.x - piece.cx).abs() > (e.z - piece.cz).abs()) {
-      final z0 = piece.cz + 0.04, z1 = piece.cz + 0.04 + fly;
+    final orden = [for (var k = 0; k < tramos; k++) k];
+    double lejos(int k) {
+      final m = punto(k, top), n = punto(k + 1, top);
+      final mx = (m.x + n.x) / 2 - e.x, mz = (m.z + n.z) / 2 - e.z;
+      return mx * mx + mz * mz;
+    }
+
+    orden.sort((a, b) => lejos(b).compareTo(lejos(a)));
+    for (final k in orden) {
+      final a = punto(k, top - alto), b = punto(k + 1, top - alto);
+      final c = punto(k + 1, top), d = punto(k, top);
+      // Cuánto se tuerce este tramo respecto del rumbo: de ahí su sombra.
+      final giro = ((b.x - a.x) * -dz + (b.z - a.z) * dx) / (largo / tramos);
+      final sombra = clampD(0.1 + giro * 0.45, 0, 0.24);
       _quad(
         p,
-        V3(piece.cx, bot, z0),
-        V3(piece.cx, bot + wave, z1),
-        V3(piece.cx, top + wave, z1),
-        V3(piece.cx, top, z0),
+        a,
+        b,
         c,
-      );
-      _quad(
-        p,
-        V3(piece.cx, bot, z0),
-        V3(piece.cx, bot + wave, z1),
-        V3(piece.cx, bot + wave - ht * 0.06, z1),
-        V3(piece.cx, bot - ht * 0.02, z0),
-        shade,
-      );
-    } else {
-      final x0 = piece.cx + 0.04, x1 = piece.cx + 0.04 + fly;
-      _quad(
-        p,
-        V3(x0, bot, piece.cz),
-        V3(x1, bot + wave, piece.cz),
-        V3(x1, top + wave, piece.cz),
-        V3(x0, top, piece.cz),
-        c,
-      );
-      _quad(
-        p,
-        V3(x0, bot, piece.cz),
-        V3(x1, bot + wave, piece.cz),
-        V3(x1, bot + wave - ht * 0.06, piece.cz),
-        V3(x0, bot - ht * 0.02, piece.cz),
-        shade,
+        d,
+        hazeAt(
+          Color.lerp(cloth, Colors.black, sombra)!,
+          p,
+          piece.cx,
+          piece.cz,
+          pal,
+        ).toARGB32(),
       );
     }
   }
