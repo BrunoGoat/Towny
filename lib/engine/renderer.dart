@@ -273,66 +273,6 @@ class TownPainter extends CustomPainter {
     _drawTownSigns(canvas, _texts!);
   }
 
-  /// **El fotograma en dos mitades**, para quien puede poner algo en medio:
-  /// ésta es la de abajo —el mundo— y [paintOver] la de arriba —la lente y
-  /// los rótulos—.
-  ///
-  /// Lo que va en medio es el resplandor liviano, y lo que devuelve esto son
-  /// sus dos filtros; null si no hay resplandor que poner. Ver
-  /// [Cinema.lightGlow] para la idea y `TownCanvas` para quien lo arma. Lo
-  /// que se ve es lo mismo que con [paint] salvo el resplandor, que sale de
-  /// lo que ya hay pintado en vez de pintar el pueblo dos veces más.
-  ///
-  /// **El mundo va sin corregir de color**: la corrección es [colour], y la
-  /// pone quien arma las capas, alrededor de esto y del resplandor.
-  ({ui.ImageFilter cerca, ui.ImageFilter lejos})? paintUnder(
-    Canvas canvas,
-    Size size,
-  ) {
-    _reloj
-      ..reset()
-      ..start();
-    _camara = null;
-    if (!scene.cinematic || size.isEmpty) {
-      _paintWorld(canvas, size, overlays: true);
-      _reloj.stop();
-      return null;
-    }
-    // Sin grabarlo: el mundo se pintaba en una grabación porque el
-    // resplandor la volvía a pasar dos veces. Si nadie la repite, va
-    // derecho al lienzo.
-    final p = _paintWorld(canvas, size, overlays: false);
-    final cine = _camara = Cinema(scene.palette, p, size);
-    _reloj.stop();
-    return RenderDebug.instance.bloom ? cine.lightGlow() : null;
-  }
-
-  /// La corrección de color de este fotograma, si la lleva: para quien lo
-  /// pinta en dos mitades. Ver [paintUnder].
-  List<double>? get colour => scene.cinematic && RenderDebug.instance.grade
-      ? Cinema.grade(scene.palette)
-      : null;
-
-  /// La mitad de arriba de [paintUnder]: lo que va encima del resplandor.
-  void paintOver(Canvas canvas, Size size) {
-    final cine = _camara;
-    if (cine != null) {
-      _reloj.start();
-      cine.over(canvas);
-      final town = scene.town;
-      _drawTownGhost(canvas, cine.p, size, town);
-      _drawTownLabels(canvas, _texts!, town);
-      _drawTownSigns(canvas, _texts!);
-      _reloj.stop();
-    }
-    RenderDebug.instance.painted(_reloj.elapsedMicroseconds, _faceCount);
-  }
-
-  /// La cámara del fotograma que se está pintando en dos mitades, y lo que
-  /// lleva costando.
-  Cinema? _camara;
-  final Stopwatch _reloj = Stopwatch();
-
   Projector _paintWorld(Canvas canvas, Size size, {required bool overlays}) {
     hits.clear();
     _faceCount = 0;

@@ -208,20 +208,6 @@ class _SettingsSheetState extends State<SettingsSheet> {
                   (d, v) => d.bloom = v,
                 ),
                 efecto(
-                  'Resplandor liviano (a prueba)',
-                  'Light glow (trial)',
-                  'El resplandor sale de lo que ya está en pantalla, en vez de '
-                      'pintar el pueblo dos veces más. Tiene que verse casi '
-                      'igual y andar más suelto: prendelo y apagalo mirando el '
-                      'contador.',
-                  'The glow comes from what is already on screen instead of '
-                      'painting the town twice more. It should look almost the '
-                      'same and run smoother: flip it while watching the '
-                      'counter.',
-                  dbg.lightGlow,
-                  (d, v) => d.lightGlow = v,
-                ),
-                efecto(
                   'Rayos de sol',
                   'Sun rays',
                   'La luz entre los montes y los tejados.',
