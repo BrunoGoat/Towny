@@ -149,20 +149,29 @@ class WorldPin {
 /// de nuevo cada vez era, con una docena de hitos a la vista, una de cada
 /// veinte partes de armar el fotograma.
 ///
-/// Con tope: un nombre desvaneciéndose pide un estilo distinto por
-/// fotograma, y esos no vuelven. Al llenarse se vacía entero y se empieza
-/// de nuevo, que cuesta un fotograma de maquetar lo que haya a la vista.
-final Map<(String, TextStyle), TextPainter> _laid = {};
+/// **En dos tandas, la de ahora y la de antes.** Un nombre desvaneciéndose
+/// pide un estilo distinto por fotograma, y esos no vuelven: llenan la tanda
+/// de ahora, que entonces pasa a ser la de antes y se empieza otra. Lo que
+/// se sigue pidiendo se rescata de la de antes a la de ahora; lo que no,
+/// se va con ella. Así los nombres firmes no se pierden nunca por culpa de
+/// los que se están yendo.
+Map<(String, TextStyle), TextPainter> _laid = {}, _laidBefore = {};
 
 TextPainter _laidOut(String text, TextStyle style) {
   final key = (text, style);
-  final had = _laid[key];
-  if (had != null) return had;
-  if (_laid.length >= 200) _laid.clear();
-  return _laid[key] = TextPainter(
-    text: TextSpan(text: text, style: style),
-    textDirection: TextDirection.ltr,
-  )..layout();
+  var tp = _laid[key];
+  if (tp != null) return tp;
+  tp =
+      _laidBefore[key] ??
+      (TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: TextDirection.ltr,
+      )..layout());
+  if (_laid.length >= 160) {
+    _laidBefore = _laid;
+    _laid = {};
+  }
+  return _laid[key] = tp;
 }
 
 /// Un texto ya maquetado y puesto en su sitio, a falta de pintarlo.

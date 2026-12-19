@@ -254,7 +254,7 @@ Color winterHaze(Palette pal) {
 
 // ------------------------------------------------------------------ town
 
-// La última bruma calculada: ver [hazeAt].
+// La última bruma calculada: ver [_hazeOf].
 Projector? _hazeP;
 double _hazeX = 0, _hazeZ = 0, _hazeT = 0;
 
@@ -264,28 +264,61 @@ double _hazeX = 0, _hazeZ = 0, _hazeT = 0;
 /// close enough. A town spreads in both directions, and fading it by x alone
 /// leaves the north end of a street crisp and the west end of it lost.
 Color hazeAt(Color c, Projector p, double x, double z, Palette pal) {
-  // Cuánta bruma hay en un sitio sale del sitio y del ojo, y las caras de
-  // una misma pieza preguntan todas por el mismo: la cuenta se guarda de una
-  // a la siguiente.
-  final double t;
-  if (identical(p, _hazeP) && x == _hazeX && z == _hazeZ) {
-    t = _hazeT;
-  } else {
-    final dx = x - p.eye.x, dz = z - p.eye.z;
-    final dist = math.sqrt(dx * dx + dz * dz);
-    // The town is meant to be looked at, not squinted through: it keeps most
-    // of its colour all the way to the far side of the valley.
-    // Capped: from across the valley a town must still be a town and not a
-    // smudge the colour of the grass. Distance says "further away", never
-    // "gone".
-    t = 1 - math.exp(-dist * 0.0040);
-    _hazeP = p;
-    _hazeX = x;
-    _hazeZ = z;
-    _hazeT = t;
-  }
+  final t = _hazeOf(p, x, z);
   if (t < 0.004) return c;
   return Color.lerp(c, pal.haze, math.min(t * 0.5, 0.30))!;
+}
+
+/// Lo mismo que `hazeAt(…).toARGB32()`, número por número, sin hacer el
+/// color por el camino.
+///
+/// Por aquí pasa cada cara de cada fotograma, y la mezcla de colores de la
+/// biblioteca es cómoda pero no barata: en la web, una de cada veinte
+/// partes de armar el fotograma se iba en mezclar un color con la bruma
+/// para leerle cuatro números y tirarlo. Estas son las mismas cuentas
+/// —la mezcla, el tope entre cero y uno, el redondeo a ocho bits— hechas
+/// sobre los cuatro canales directamente. Que dan lo mismo lo vigila
+/// `test/haze_test.dart`: si la biblioteca cambia su manera de mezclar,
+/// se entera ahí y no en la pantalla.
+int hazeArgb(Color c, Projector p, double x, double z, Palette pal) {
+  final t = _hazeOf(p, x, z);
+  if (t < 0.004) return c.toARGB32();
+  final k = math.min(t * 0.5, 0.30), u = 1.0 - k;
+  final h = pal.haze;
+  return _to8(c.a * u + h.a * k) << 24 |
+      _to8(c.r * u + h.r * k) << 16 |
+      _to8(c.g * u + h.g * k) << 8 |
+      _to8(c.b * u + h.b * k);
+}
+
+int _to8(double v) {
+  if (v < 0) {
+    v = 0;
+  } else if (v > 1) {
+    v = 1;
+  }
+  return (v * 255.0).round() & 0xff;
+}
+
+/// Cuánta bruma hay entre el ojo y un sitio del suelo, de cero a uno.
+///
+/// Sale del sitio y del ojo, y las caras de una misma pieza preguntan todas
+/// por el mismo: la cuenta se guarda de una a la siguiente.
+double _hazeOf(Projector p, double x, double z) {
+  if (identical(p, _hazeP) && x == _hazeX && z == _hazeZ) return _hazeT;
+  final dx = x - p.eye.x, dz = z - p.eye.z;
+  final dist = math.sqrt(dx * dx + dz * dz);
+  // The town is meant to be looked at, not squinted through: it keeps most
+  // of its colour all the way to the far side of the valley.
+  // Capped: from across the valley a town must still be a town and not a
+  // smudge the colour of the grass. Distance says "further away", never
+  // "gone".
+  final t = 1 - math.exp(-dist * 0.0040);
+  _hazeP = p;
+  _hazeX = x;
+  _hazeZ = z;
+  _hazeT = t;
+  return t;
 }
 
 /// De qué color está una hoja en esta época del año.
