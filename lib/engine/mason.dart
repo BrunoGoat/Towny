@@ -48,6 +48,13 @@ enum PieceKind {
   /// Un cesto de mimbre lleno de aceitunas recién cogidas.
   olivebasket,
 
+  /// Pilares de piedra alrededor de un rectángulo, atados arriba por una
+  /// viga corrida: un galpón sin paredes.
+  pillars,
+
+  /// Un puesto de mercado: mesa de madera con tres cajones de fruta y verdura.
+  stall,
+
   /// A run of stakes: a stockade, a pen, a vine trellis.
   palisade,
 
@@ -396,6 +403,7 @@ class Mason {
     PieceKind.tree,
     PieceKind.olive,
     PieceKind.olivebasket,
+    PieceKind.stall,
   };
 
   /// Objetos que van de punta a punta de una fachada: de ancho, el de ella.
@@ -688,6 +696,10 @@ class Mason {
   /// A pole with a banner on it.
   void banner(double ht, {double dx = 0, double dz = 0, double? at}) =>
       _add(PieceKind.banner, dx, dz, 0.5, 0.5, at ?? 0, (at ?? 0) + ht);
+
+  /// Pilares sueltos alrededor de [w]×[d], con la viga arriba. Sube la hilada.
+  void pillars(double w, double d, double ht, {double dx = 0, double dz = 0}) =>
+      box(PieceKind.pillars, w, d, ht, dx: dx, dz: dz);
 
   /// A run of arches carrying whatever is above them.
   void arcade(

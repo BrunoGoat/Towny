@@ -351,6 +351,12 @@ List<Solid> solidsOf(
     case PieceKind.olivebasket:
       return _cestoAceitunas(i, x0, y0, z0, x1, y1, z1);
 
+    case PieceKind.pillars:
+      return _pilares(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.stall:
+      return _puesto(i, x0, y0, z0, x1, y1, z1, piece.alongX);
+
     case PieceKind.tree:
       final ht = y1 - y0;
       final trunk = piece.w * 0.16;
@@ -3307,6 +3313,112 @@ List<Solid> _cestoAceitunas(
       aceituna,
     ),
   ];
+}
+
+/// Pilares cuadrados de piedra en el borde de un rectángulo, uno cada metro
+/// más o menos, y arriba la viga corrida que los ata y sostiene el tejado.
+List<Solid> _pilares(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const g = 0.3, viga = 0.32;
+  final cabeza = y1 - viga;
+  final out = <Solid>[
+    // La viga: cuatro tramos que no se pisan.
+    Solid(i, boxFaces(x0, cabeza, z0, x1, y1, z0 + g, Surface.stone)),
+    Solid(i, boxFaces(x0, cabeza, z1 - g, x1, y1, z1, Surface.stone)),
+    Solid(i, boxFaces(x0, cabeza, z0 + g, x0 + g, y1, z1 - g, Surface.stone)),
+    Solid(i, boxFaces(x1 - g, cabeza, z0 + g, x1, y1, z1 - g, Surface.stone)),
+  ];
+  void pilar(double cx, double cz) => out.add(
+    Solid(
+      i,
+      boxFaces(
+        cx - g / 2,
+        y0,
+        cz - g / 2,
+        cx + g / 2,
+        cabeza,
+        cz + g / 2,
+        Surface.stone,
+        ao: 0.92,
+      ),
+    ),
+  );
+  final nx = math.max(1, ((x1 - x0) / 1.25).round());
+  final nz = math.max(1, ((z1 - z0) / 1.25).round());
+  for (var k = 0; k <= nx; k++) {
+    final x = x0 + g / 2 + (x1 - x0 - g) * k / nx;
+    pilar(x, z0 + g / 2);
+    pilar(x, z1 - g / 2);
+  }
+  for (var k = 1; k < nz; k++) {
+    final z = z0 + g / 2 + (z1 - z0 - g) * k / nz;
+    pilar(x0 + g / 2, z);
+    pilar(x1 - g / 2, z);
+  }
+  return out;
+}
+
+/// Un puesto: mesa de madera sobre cuatro patas y, encima, tres cajones
+/// llenos —manzanas, naranjas y coles— a lo largo de la mesa.
+List<Solid> _puesto(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+  bool alongX,
+) {
+  const mesa = 0xFF8A6440, cajon = 0xFFA8875A;
+  const frutas = [0xFFB8402F, 0xFFE0902E, 0xFF6E9A3E];
+  final h = y1 - y0;
+  final tapa = y0 + h * 0.62, tablero = tapa - 0.06;
+  const pata = 0.07;
+  final out = <Solid>[
+    _caja(i, x0, tablero, z0, x1, tapa, z1, mesa),
+    for (final (px, pz) in [
+      (x0, z0),
+      (x1 - pata, z0),
+      (x0, z1 - pata),
+      (x1 - pata, z1 - pata),
+    ])
+      _caja(i, px, y0, pz, px + pata, tablero, pz + pata, mesa, ao: 0.85),
+  ];
+  final largo = alongX ? x1 - x0 : z1 - z0;
+  final ancho = alongX ? z1 - z0 : x1 - x0;
+  final paso = largo / 3;
+  final borde = tapa + (y1 - tapa) * 0.6;
+  for (var k = 0; k < 3; k++) {
+    final a = (alongX ? x0 : z0) + paso * k + 0.04;
+    final b = a + paso - 0.08;
+    final c0 = (alongX ? z0 : x0) + ancho * 0.12;
+    final c1 = (alongX ? z0 : x0) + ancho * 0.88;
+    final (ax0, az0, ax1, az1) = alongX ? (a, c0, b, c1) : (c0, a, c1, b);
+    out.add(_caja(i, ax0, tapa, az0, ax1, borde, az1, cajon));
+    const m = 0.035;
+    out.add(
+      _caja(
+        i,
+        ax0 + m,
+        borde,
+        az0 + m,
+        ax1 - m,
+        y1,
+        az1 - m,
+        frutas[k],
+        ao: 1.0,
+      ),
+    );
+  }
+  return out;
 }
 
 /// Un disco de canto, de ocho lados, en el plano XY y de [ancho] en z.

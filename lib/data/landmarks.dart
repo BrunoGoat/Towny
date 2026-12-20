@@ -1166,28 +1166,55 @@ final List<Landmark> landmarks = [
   Landmark(
     'mercado',
     'Mercado cubierto',
-    13,
+    const String.fromEnvironment('MERC', defaultValue: 'A') == 'A' ? 7 : 9,
     1,
     'Bajo un mismo techo se encuentran el campo, los oficios y la '
         'gente. Un corazón que late cada semana.',
     (m) {
-      // Lo que lo distingue de las otras veinte casas con tejado del catálogo
-      // es que **no tiene paredes**: se entra por cualquier lado. Toda la
-      // planta baja es arcada.
-      m.plinth(3.9, 3.1, 0.3);
-      m.arcade(3.7, 1.75, 2.9, rise: true);
-      m.parapet(3.95, 3.15, 0.3);
-      final cornisa = m.y;
-      m.roof(4.15, 3.35, 1.1);
-      m.dormer(0.8, 0.65, dz: 1.0);
-      m.dormer(0.8, 0.65, dz: -1.0);
-      m.banner(1.3, dx: -1.75, dz: 1.5, at: cornisa);
-      m.banner(1.3, dx: 1.75, dz: 1.5, at: cornisa);
-      m.stair(1.8, 0.3, 0.8, dz: 1.95);
-      m.water(1.05, 1.05, dx: -2.8, dz: 1.5);
-      m.tree(1.15, 2.1, dx: 2.8, dz: -1.6);
-      m.tree(0.95, 1.7, dx: -2.8, dz: -1.6);
-      m.box(PieceKind.parapet, 1.4, 0.42, 0.34, dx: -2.75, dz: -0.3, at: 0);
+      // Un galpón sin paredes: pilares de piedra, el tejado encima y, debajo,
+      // los puestos con la fruta y la verdura. Se ve de lejos que es un
+      // mercado porque se ve lo que se vende.
+      const v = String.fromEnvironment('MERC', defaultValue: 'A');
+      m.plinth(4.0, 3.0, 0.15);
+      final suelo = m.y;
+      m.pillars(4.0, 3.0, 1.6);
+      final cabeza = m.y;
+      m.roof(4.5, 3.5, 1.1);
+      void puesto(double dx, double dz, double at) => m.box(
+        PieceKind.stall,
+        1.2,
+        0.55,
+        0.66,
+        dx: dx,
+        dz: dz,
+        at: at,
+        along: true,
+        ridge: true,
+        fixed: true,
+      );
+      if (v == 'A') {
+        puesto(-0.85, 0.95, suelo);
+        puesto(0.85, 0.95, suelo);
+        puesto(-0.85, -0.95, suelo);
+        puesto(0.85, -0.95, suelo);
+      } else {
+        puesto(-0.85, -0.85, suelo);
+        puesto(0.85, -0.85, suelo);
+        for (final x in [-1.0, 1.0]) {
+          m.box(
+            PieceKind.awning,
+            1.5,
+            0.9,
+            0.3,
+            dx: x,
+            dz: 1.85,
+            at: cabeza - 0.55,
+            ridge: true,
+            fixed: true,
+          );
+          puesto(x, 1.95, 0);
+        }
+      }
     },
   ),
 
