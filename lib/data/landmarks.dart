@@ -1166,7 +1166,7 @@ final List<Landmark> landmarks = [
   Landmark(
     'mercado',
     'Mercado cubierto',
-    const String.fromEnvironment('MERC', defaultValue: 'A') == 'A' ? 7 : 9,
+    9,
     1,
     'Bajo un mismo techo se encuentran el campo, los oficios y la '
         'gente. Un corazón que late cada semana.',
@@ -1174,12 +1174,10 @@ final List<Landmark> landmarks = [
       // Un galpón sin paredes: pilares de piedra, el tejado encima y, debajo,
       // los puestos con la fruta y la verdura. Se ve de lejos que es un
       // mercado porque se ve lo que se vende.
-      const v = String.fromEnvironment('MERC', defaultValue: 'A');
       m.plinth(4.0, 3.0, 0.15);
       final suelo = m.y;
       m.pillars(4.0, 3.0, 1.6);
       final cabeza = m.y;
-      m.roof(4.5, 3.5, 1.1);
       void puesto(double dx, double dz, double at) => m.box(
         PieceKind.stall,
         1.2,
@@ -1192,28 +1190,22 @@ final List<Landmark> landmarks = [
         ridge: true,
         fixed: true,
       );
-      if (v == 'A') {
-        puesto(-0.85, 0.95, suelo);
-        puesto(0.85, 0.95, suelo);
-        puesto(-0.85, -0.95, suelo);
-        puesto(0.85, -0.95, suelo);
-      } else {
-        puesto(-0.85, -0.85, suelo);
-        puesto(0.85, -0.85, suelo);
-        for (final x in [-1.0, 1.0]) {
-          m.box(
-            PieceKind.awning,
-            1.5,
-            0.9,
-            0.3,
-            dx: x,
-            dz: 1.85,
-            at: cabeza - 0.55,
-            ridge: true,
-            fixed: true,
-          );
-          puesto(x, 1.95, 0);
-        }
+      puesto(-0.85, -0.85, suelo);
+      puesto(0.85, -0.85, suelo);
+      m.roof(4.5, 3.5, 1.1);
+      for (final x in [-1.0, 1.0]) {
+        m.box(
+          PieceKind.awning,
+          1.5,
+          0.9,
+          0.3,
+          dx: x,
+          dz: 1.85,
+          at: cabeza - 0.55,
+          ridge: true,
+          fixed: true,
+        );
+        puesto(x, 1.95, 0);
       }
     },
   ),
