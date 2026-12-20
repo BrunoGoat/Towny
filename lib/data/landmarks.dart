@@ -127,9 +127,6 @@ class Landmark {
 /// The order here is not the order they are built in — [LandmarkPlan] shuffles
 /// within each tier — so entries can be appended freely without moving anything
 /// that is already standing in somebody's town.
-const _merc = String.fromEnvironment('MERC', defaultValue: 'A');
-const _mercCosto = _merc == 'B' ? 10 : 9;
-
 final List<Landmark> landmarks = [
   // ------------------------------------------------------------------ tier 0
   // The small works: a day's walk apart in a real village, a week apart here.
@@ -1169,7 +1166,7 @@ final List<Landmark> landmarks = [
   Landmark(
     'mercado',
     'Mercado cubierto',
-    _mercCosto,
+    9,
     1,
     'Bajo un mismo techo se encuentran el campo, los oficios y la '
         'gente. Un corazón que late cada semana.',
@@ -1208,28 +1205,11 @@ final List<Landmark> landmarks = [
         ridge: true,
         fixed: true,
       );
-      const v = String.fromEnvironment('MERC', defaultValue: 'A');
-      void fijo(
-        PieceKind k,
-        double w,
-        double d,
-        double h,
-        double dx,
-        double dz,
-      ) => m.box(k, w, d, h, dx: dx, dz: dz, at: 0, ridge: true, fixed: true);
-      if (v == 'C') {
-        puesto(-0.85, 1.95, 0);
-        fijo(PieceKind.crates, 0.9, 0.45, 0.6, 0.9, 1.95);
-        fijo(PieceKind.cart, 1.6, 0.85, 0.85, 2.9, 0.6);
-      } else {
-        puesto(-0.85, 1.95, 0);
-        puesto(0.85, 1.95, 0);
-        if (v == 'A') fijo(PieceKind.cart, 1.6, 0.85, 0.85, 2.9, 0.6);
-        if (v == 'B') {
-          fijo(PieceKind.crates, 0.9, 0.45, 0.6, -2.0, 2.15);
-          fijo(PieceKind.crates, 0.9, 0.45, 0.6, 2.0, 2.15);
-        }
-      }
+      puesto(-0.85, 1.95, 0);
+      puesto(0.85, 1.95, 0);
+      // Al costado, dos toneles juntos: el vino o el aceite que también se
+      // vende.
+      m.barrel(0.5, 0.64, dx: 2.55, dz: 1.2, deep: 1.1);
     },
   ),
 

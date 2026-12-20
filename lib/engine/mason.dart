@@ -55,12 +55,6 @@ enum PieceKind {
   /// Un puesto de mercado: mesa de madera con tres cajones de fruta y verdura.
   stall,
 
-  /// Una carreta de dos ruedas cargada de verdura, con las varas en el suelo.
-  cart,
-
-  /// Cajones de fruta apilados en el suelo: dos abajo y uno arriba.
-  crates,
-
   /// A run of stakes: a stockade, a pen, a vine trellis.
   palisade,
 
@@ -410,8 +404,6 @@ class Mason {
     PieceKind.olive,
     PieceKind.olivebasket,
     PieceKind.stall,
-    PieceKind.cart,
-    PieceKind.crates,
   };
 
   /// Objetos que van de punta a punta de una fachada: de ancho, el de ella.

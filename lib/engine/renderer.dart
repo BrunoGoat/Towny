@@ -3323,8 +3323,6 @@ class TownPainter extends CustomPainter {
         case PieceKind.alarmbell:
         case PieceKind.olivebasket:
         case PieceKind.stall:
-        case PieceKind.cart:
-        case PieceKind.crates:
           break;
         default:
           porCasa.putIfAbsent(pc.building, () => []).add(pc);

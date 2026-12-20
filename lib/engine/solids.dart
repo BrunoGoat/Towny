@@ -357,12 +357,6 @@ List<Solid> solidsOf(
     case PieceKind.stall:
       return _puesto(i, x0, y0, z0, x1, y1, z1, piece.alongX);
 
-    case PieceKind.cart:
-      return _carreta(i, x0, y0, z0, x1, y1, z1);
-
-    case PieceKind.crates:
-      return _cajones(i, x0, y0, z0, x1, y1, z1);
-
     case PieceKind.tree:
       final ht = y1 - y0;
       final trunk = piece.w * 0.16;
@@ -3428,120 +3422,6 @@ List<Solid> _puesto(
       ),
     );
   }
-  return out;
-}
-
-/// Una carreta: la caja de tablas sobre dos ruedas, las varas hacia +x
-/// apoyadas en el suelo, y la caja llena de calabazas y coles.
-List<Solid> _carreta(
-  int i,
-  double x0,
-  double y0,
-  double z0,
-  double x1,
-  double y1,
-  double z1,
-) {
-  const tabla = 0xFF8A6440, rueda = 0xFF5E4630;
-  final h = y1 - y0, largo = x1 - x0;
-  final r = h * 0.34;
-  final caja0 = x0, caja1 = x0 + largo * 0.68;
-  final cx = (caja0 + caja1) / 2;
-  final fondo = y0 + r * 0.9, borde = fondo + h * 0.26;
-  const ancho = 0.08;
-  final out = <Solid>[
-    // La caja.
-    _caja(i, caja0, fondo, z0 + ancho, caja1, borde, z1 - ancho, tabla),
-    // Las ruedas, una a cada lado.
-    Solid(i, _discoDeCanto(cx, y0 + r, z0 + ancho / 2, r, ancho, rueda)),
-    Solid(i, _discoDeCanto(cx, y0 + r, z1 - ancho / 2, r, ancho, rueda)),
-  ];
-  // Las varas, de la caja al suelo.
-  for (final z in [z0 + ancho + 0.06, z1 - ancho - 0.06]) {
-    out.add(
-      Solid(
-        i,
-        _vara(
-          V3(caja1 - 0.05, fondo + 0.04, z),
-          V3(x1, y0 + 0.03, z),
-          0.05,
-          tabla,
-        ),
-      ),
-    );
-  }
-  // La carga: un colchón verde y, encima, unas calabazas.
-  final w = caja1 - caja0, d = z1 - z0 - ancho * 2;
-  out.add(
-    _caja(
-      i,
-      caja0 + 0.05,
-      borde,
-      z0 + ancho + 0.05,
-      caja1 - 0.05,
-      borde + h * 0.1,
-      z1 - ancho - 0.05,
-      0xFF6E9A3E,
-      ao: 1.0,
-    ),
-  );
-  final arriba = borde + h * 0.1;
-  for (final (fx, fz) in [(0.25, 0.3), (0.62, 0.62), (0.4, 0.72)]) {
-    final px = caja0 + w * fx, pz = z0 + ancho + d * fz;
-    const t = 0.11;
-    out.add(
-      _caja(
-        i,
-        px - t,
-        arriba,
-        pz - t,
-        px + t,
-        arriba + t * 1.4,
-        pz + t,
-        0xFFE0902E,
-        ao: 1.0,
-      ),
-    );
-  }
-  return out;
-}
-
-/// Cajones de fruta apilados: dos en el suelo, uno encima, cada uno lleno de
-/// lo suyo.
-List<Solid> _cajones(
-  int i,
-  double x0,
-  double y0,
-  double z0,
-  double x1,
-  double y1,
-  double z1,
-) {
-  const cajon = 0xFFA8875A;
-  final h = (y1 - y0) / 2, mx = (x0 + x1) / 2;
-  final out = <Solid>[];
-  void uno(double a, double b, double y, int fruta) {
-    final borde = y + h * 0.78;
-    out.add(_caja(i, a, y, z0, b, borde, z1, cajon));
-    out.add(
-      _caja(
-        i,
-        a + 0.04,
-        borde,
-        z0 + 0.04,
-        b - 0.04,
-        y + h,
-        z1 - 0.04,
-        fruta,
-        ao: 1.0,
-      ),
-    );
-  }
-
-  uno(x0, mx - 0.02, y0, 0xFFB8402F);
-  uno(mx + 0.02, x1, y0, 0xFF6E9A3E);
-  final q = (x1 - x0) / 4;
-  uno(x0 + q, x1 - q, y0 + h, 0xFFE0902E);
   return out;
 }
 
