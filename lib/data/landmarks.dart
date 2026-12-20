@@ -1166,7 +1166,7 @@ final List<Landmark> landmarks = [
   Landmark(
     'mercado',
     'Mercado cubierto',
-    10,
+    9,
     1,
     'Bajo un mismo techo se encuentran el campo, los oficios y la '
         'gente. Un corazón que late cada semana.',
@@ -1206,11 +1206,9 @@ final List<Landmark> landmarks = [
       );
       puesto(-0.85, 1.95, 0);
       puesto(0.85, 1.95, 0);
-      // Al costado, dos toneles juntos: el vino o el aceite que también se
-      // vende.
-      m.barrel(0.5, 0.64, dx: 2.55, dz: 1.2, deep: 1.1);
-      // Y uno abierto, delante, lleno de manzanas.
-      m.barrel(0.5, 0.64, dx: 2.15, dz: 2.15, motif: Motif.fruit);
+      // Al costado, los toneles, en una sola pieza: dos cerrados —el vino o
+      // el aceite que también se vende— y uno abierto, lleno de manzanas.
+      m.barrel(0.9, 0.64, dx: 2.35, dz: 1.525, deep: 1.75, motif: Motif.fruit);
       // Y el tejado, lo último: así se ve armar todo lo de abajo.
       m.roof(4.5, 3.5, 1.1);
     },

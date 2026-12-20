@@ -3045,7 +3045,18 @@ List<Solid> _tonel(int i, TownPiece p, double y0, double y1) {
 
   // Abierto y lleno de manzanas: la tapa no está, y la fruta asoma en
   // montoncito por encima del borde.
-  if (p.motif == Motif.fruit) {
+  List<Solid> abierto(double cx, double cz, double r) {
+    Solid caja(double rr, double ya, double yb, int tint, double ao) => Solid(
+      i,
+      prismFaces(
+        Plaza.ring(cx, cz, rr),
+        ya,
+        yb,
+        Surface.own,
+        ao: ao,
+        tint: tint,
+      ),
+    );
     final borde = y0 + h * 0.86;
     return [
       caja(r * 0.88, y0, y0 + h * 0.12, madera, 0.9),
@@ -3055,6 +3066,22 @@ List<Solid> _tonel(int i, TownPiece p, double y0, double y1) {
       caja(r * 0.9, borde, y0 + h * 0.94, 0xFFB8402F, 1.0),
       caja(r * 0.55, y0 + h * 0.94, y1, 0xFFC94A36, 1.04),
     ];
+  }
+
+  if (p.motif == Motif.fruit) {
+    // Hondo: los tres juntos. Atrás, a un lado, la pareja de cerrados; y
+    // delante, al otro, el abierto con la fruta.
+    if (p.d > p.w * 1.5) {
+      final r = p.w * 0.28, rc = r * 0.84;
+      final x0 = p.cx - p.w / 2, x1 = p.cx + p.w / 2;
+      final z0 = p.cz - p.d / 2, z1 = p.cz + p.d / 2;
+      return [
+        ...dePie(x1 - r, z0 + p.d * 0.49, r, y1),
+        ...dePie(x1 - r, z0 + rc, rc, y0 + h * 0.82),
+        ...abierto(x0 + r, z1 - r, r),
+      ];
+    }
+    return abierto(cx, cz, r);
   }
 
   // La pareja: el grande delante y el chico detrás, en lo hondo de la pieza.
