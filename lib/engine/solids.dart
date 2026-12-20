@@ -2940,7 +2940,9 @@ List<Solid> _tonel(int i, TownPiece p, double y0, double y1) {
     prismFaces(Plaza.ring(cx, cz, rr), ya, yb, Surface.own, ao: ao, tint: tint),
   );
   if (p.motif == Motif.clay || p.motif == Motif.oil) {
-    final c = p.motif == Motif.clay ? 0xFFB4643A : 0xFF8C7A4A;
+    // De barro las dos: la tinaja del aceite es de barro cocido como el
+    // cántaro, y en ocre oliva se leía como una colmena.
+    final c = p.motif == Motif.clay ? 0xFFB4643A : 0xFFA8603A;
     return [
       caja(r * 0.62, y0, y0 + h * 0.18, c, 0.86),
       caja(r, y0 + h * 0.18, y0 + h * 0.68, c, 0.96),
@@ -3227,8 +3229,10 @@ List<Solid> _muela(int i, TownPiece p, double y0, double y1) {
         tint: pila,
       ),
     ),
-    // La rueda, de canto: un ochavo de piedra visto de frente.
+    // La rueda, de canto: un ochavo de piedra visto de frente, con el
+    // agujero oscuro del eje en el centro de cada cara.
     Solid(i, _discoDeCanto(cx, yc, cz, r, ancho, piedra)),
+    Solid(i, _discoDeCanto(cx, yc, cz, r * 0.22, ancho + 0.04, palo)),
     // El eje, que sube del centro de la pila, y el palo de mover la rueda.
     Solid(
       i,

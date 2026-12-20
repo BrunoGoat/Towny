@@ -1025,7 +1025,7 @@ final List<Landmark> landmarks = [
   Landmark(
     'almazara',
     'Almazara y olivar',
-    9,
+    const [0, 9, 7][const int.fromEnvironment('ALM', defaultValue: 1)],
     1,
     'Oro líquido de olivos centenarios. Un regalo de generaciones que '
         'se sigue cosechando.',
@@ -1036,17 +1036,34 @@ final List<Landmark> landmarks = [
       //   rueda de canto, que es lo que más la cuenta;
       // - las dos tinajas del aceite y el cartel;
       // - detrás, el olivar: tres olivos en hilera, bajos, que no tapan.
-      m.plinth(2.1, 1.6, 0.26, dx: 0.6, dz: 0.4);
-      m.floor(1.85, 1.35, 1.1, dx: 0.6, dz: 0.4);
-      m.roof(2.2, 1.75, 0.7, dx: 0.6, dz: 0.4);
-      m.millstone(1.5, 1.3, dx: -1.35, dz: 0.9);
-      m.barrel(0.55, 0.75, dx: -2.35, dz: 1.5, motif: Motif.oil);
-      m.barrel(0.55, 0.75, dx: -2.45, dz: 0.75, motif: Motif.oil);
-      m.sign(Motif.oil, dx: 0.1, front: 1.075, at: 0.7);
-      // Los olivos, detrás y a los costados de la nave, para que asomen.
-      m.olive(1.25, 1.5, dx: -1.6, dz: -1.0);
-      m.olive(1.25, 1.5, dx: 0.6, dz: -1.55);
-      m.olive(1.25, 1.5, dx: 2.55, dz: -0.6);
+      const v = int.fromEnvironment('ALM', defaultValue: 1);
+      void pieza(
+        PieceKind k,
+        double w,
+        double d,
+        double ht, {
+        double dx = 0,
+        double dz = 0,
+        double at = 0,
+      }) =>
+          m.box(k, w, d, ht, dx: dx, dz: dz, at: at, ridge: true, fixed: true);
+      if (v == 1) {
+        // 1: la muela bajo un cobertizo abierto, de cuatro postes y tejado.
+        m.anchor(0, 0);
+        pieza(PieceKind.towerposts, 2.4, 2.0, 1.45, dz: 0.4);
+        pieza(PieceKind.roof, 2.8, 2.4, 0.7, dz: 0.4, at: 1.45);
+        pieza(PieceKind.millstone, 1.6, 1.12, 1.15, dz: 0.4);
+        m.unanchor();
+      } else {
+        // 2: sin nave: la muela grande, al aire.
+        m.millstone(1.9, 1.6, dz: 0.5);
+      }
+      for (final z in const [-0.35, 0.4, 1.15]) {
+        m.barrel(0.55, 0.8, dx: -1.95, dz: z, motif: Motif.oil);
+      }
+      m.olive(1.25, 1.5, dx: -1.2, dz: -1.6);
+      m.olive(1.25, 1.5, dx: 0.6, dz: -1.9);
+      m.olive(1.25, 1.5, dx: 2.2, dz: -1.0);
     },
   ),
 
