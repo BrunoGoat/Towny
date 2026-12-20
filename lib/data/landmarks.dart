@@ -980,16 +980,15 @@ final List<Landmark> landmarks = [
     'El viento convertido en harina. Mientras giran las aspas, hay pan '
         'para todos.',
     (m) {
-      const v = int.fromEnvironment('MOLINO', defaultValue: 1);
       m.field(3.4, 1.5, dz: -2.5);
       m.field(3.4, 1.5, dz: 2.5);
       m.plinth(2.4, 2.4, 0.42);
-      // El fuste, de cuatro cuerpos que se angostan: lisos, salvo uno con
-      // una fila de ventanas (el segundo, o el primero y el tercero).
+      // El fuste, de cuatro cuerpos que se angostan: con una fila de ventanas
+      // el primero y el tercero, lisos los otros dos. Con ventanas en todos
+      // parecía un edificio de pisos.
       for (var k = 0; k < 4; k++) {
         final lado = 1.9 - 0.11 * k;
-        final ventanas = v == 1 ? k == 1 : (k == 0 || k == 2);
-        if (ventanas) {
+        if (k.isEven) {
           m.floor(lado, lado, 0.8);
         } else {
           m.blindfloor(lado, lado, 0.8);
@@ -1015,6 +1014,9 @@ final List<Landmark> landmarks = [
       // pared es el eje, que sale de la torre a buscarlo. Estaba a 1,35 y sin
       // eje: el rotor entero volando medio metro por delante del molino, que
       // de frente no se nota y de costado es lo único que se ve.
+      //
+      // Y van **adelante** (+z), del lado desde el que se mira el pueblo de
+      // entrada: atrás, el molino se veía de espaldas.
       m.sails(4.0, dz: 1.15, at: coronilla - 0.5, front: true);
     },
     rigid: true,
