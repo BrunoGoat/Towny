@@ -4879,7 +4879,7 @@ class _Box {
       (0.0, 0.0, 1.0, q.z1),
     ];
     switch (q.kind) {
-      case PieceKind.floor || PieceKind.plinth:
+      case PieceKind.floor || PieceKind.blindfloor || PieceKind.plinth:
         shapes.add([...caja, (0.0, 1.0, 0.0, q.y1)]);
       case PieceKind.roof || PieceKind.thatch:
         // A dos aguas: dos planos inclinados que se cortan en la cumbrera.

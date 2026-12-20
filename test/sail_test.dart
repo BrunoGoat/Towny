@@ -98,14 +98,19 @@ void main() {
     // con contar píxeles oscuros dentro del cuerpo de la torre. Medido sobre
     // las dos versiones, en el rectángulo de abajo: con la caja inflada,
     // había aspa pintada sobre la piedra; con la caja del disco, no.
-    final img = await _frame(0.0);
-    final dentro = await _madera(img, 265, 195, 305, 218);
+    //
+    // Las aspas miran al frente (+z), así que el lado contrario es mirar
+    // desde atrás (giro π). El rectángulo es el del eje, en lo alto del
+    // fuste: de frente ahí está el cubo de las aspas, y desde atrás sólo
+    // pared.
+    final img = await _frame(3.14159);
+    final dentro = await _madera(img, 262, 240, 298, 282);
     img.dispose();
     expect(
       dentro,
       lessThan(15),
       reason:
-          'hay $dentro píxeles de aspa pintados sobre el chapitel: se están '
+          'hay $dentro píxeles de aspa pintados sobre la torre: se están '
           'viendo a través del molino',
     );
   });
@@ -113,14 +118,13 @@ void main() {
   test('y desde el otro lado sí se ven, que para eso están', () async {
     // La otra mitad: arreglar el orden no puede querer decir esconderlas. De
     // frente, las aspas pasan por delante de la torre y se tienen que ver.
-    final img = await _frame(3.14159);
-    final dentro = await _madera(img, 265, 195, 305, 218);
+    final img = await _frame(0.0);
+    final dentro = await _madera(img, 262, 240, 298, 282);
     img.dispose();
     expect(
       dentro,
       greaterThan(35),
-      reason:
-          'de frente las aspas tendrían que cruzar el chapitel, y hay $dentro',
+      reason: 'de frente las aspas tendrían que tapar el fuste, y hay $dentro',
     );
   });
 }

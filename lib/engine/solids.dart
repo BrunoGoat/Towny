@@ -33,6 +33,9 @@ List<Solid> solidsOf(
       _hangWindows(faces, y0, y1, place);
       return [Solid(i, faces)];
 
+    case PieceKind.blindfloor:
+      return [Solid(i, boxFaces(x0, y0, z0, x1, y1, z1, Surface.wall))];
+
     case PieceKind.stonewall || PieceKind.cellar:
       final piedra = boxFaces(
         x0,

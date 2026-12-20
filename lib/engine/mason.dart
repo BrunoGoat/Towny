@@ -8,6 +8,9 @@
 enum PieceKind {
   plinth,
   floor,
+
+  /// Un cuerpo de pared lisa, como un piso pero sin ventanas.
+  blindfloor,
   roof,
 
   /// The same roof, in straw. Not a colour: a thatched roof is fat at the
@@ -500,6 +503,15 @@ class Mason {
     }
     if (!ridge && at == null) y += ht;
   }
+
+  /// Un cuerpo de pared lisa, sin ventanas: el fuste ciego de una torre.
+  void blindfloor(
+    double w,
+    double d,
+    double ht, {
+    double dx = 0,
+    double dz = 0,
+  }) => box(PieceKind.blindfloor, w, d, ht, dx: dx, dz: dz);
 
   /// A storey with windows in it.
   void floor(double w, double d, double ht, {double dx = 0, double dz = 0}) =>
