@@ -1176,7 +1176,8 @@ final List<Landmark> landmarks = [
       // mercado porque se ve lo que se vende.
       m.plinth(4.0, 3.0, 0.15);
       final suelo = m.y;
-      m.pillars(4.0, 3.0, 1.6);
+      const v = String.fromEnvironment('MERC', defaultValue: 'A');
+      m.pillars(4.0, 3.0, v == 'O' ? 1.6 : 2.1);
       final cabeza = m.y;
       void puesto(double dx, double dz, double at) => m.box(
         PieceKind.stall,
@@ -1192,7 +1193,15 @@ final List<Landmark> landmarks = [
       );
       puesto(-0.85, -0.85, suelo);
       puesto(0.85, -0.85, suelo);
-      m.roof(4.5, 3.5, 1.1);
+      if (v == 'C') {
+        m.box(PieceKind.hiproof, 4.4, 3.4, 0.75, ridge: true);
+      } else {
+        m.roof(
+          v == 'B' ? 4.3 : 4.5,
+          v == 'B' ? 3.3 : 3.5,
+          v == 'B' ? 0.65 : 1.1,
+        );
+      }
       for (final x in [-1.0, 1.0]) {
         m.box(
           PieceKind.awning,
