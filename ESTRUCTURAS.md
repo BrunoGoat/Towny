@@ -107,7 +107,6 @@ con gente puesta al lado.
 
 ### Medianas
 
-- Almazara y olivar (14)
 - Mercado cubierto (13)
 - Casa de la moneda (15)
 - Gremio de tejedores (11)
@@ -158,7 +157,14 @@ con gente puesta al lado.
 
 ## En discusión
 
-(Nada en discusión.)
+- Almazara y olivar (11): todavía fea, sin aprobar. La de antes era una casa
+  con árboles: no se entendía nada fuera de los olivos. Ahora es al aire,
+  sin nave: el olivar (cuatro olivos, pieza nueva) alrededor de una era
+  empedrada, la muela en el medio (rueda de piedra de canto con el agujero
+  del eje, sobre su pila, y el mayal), tres tinajas de barro al costado y
+  dos cestos de aceitunas delante. Se descartaron: la nave con muela al
+  lado y la muela bajo un cobertizo (el techo la tapaba). Falta encontrarle
+  la vuelta.
 
 
 ---
