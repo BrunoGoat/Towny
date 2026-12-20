@@ -471,9 +471,12 @@ void main() {
       expect(holgado.unaffordableWorks, 0);
 
       final entero = await pixeles(con(60000), simple: true);
-      final sinSimple = await pixeles(con(1500), simple: false);
-      final conSimple = await pixeles(con(1500), simple: true);
-      final apretado = _frame(con(1500));
+      // Apretado: 1400. Estaba en 1500, pero el molino perdió ventanas y
+      // el pueblo pasó a caber casi entero; con menos presupuesto vuelve a
+      // haber obras que no entran y se pintan simples.
+      final sinSimple = await pixeles(con(1400), simple: false);
+      final conSimple = await pixeles(con(1400), simple: true);
+      final apretado = _frame(con(1400));
       expect(apretado.simplifiedWorks, greaterThan(20));
       final huecos = distinto(sinSimple, entero);
       final simples = distinto(conSimple, entero);

@@ -100,11 +100,11 @@ void main() {
     // había aspa pintada sobre la piedra; con la caja del disco, no.
     //
     // Las aspas miran al frente (+z), así que el lado contrario es mirar
-    // desde atrás (giro π). El rectángulo es el del eje, en lo alto del
-    // fuste: de frente ahí está el cubo de las aspas, y desde atrás sólo
-    // pared.
+    // desde atrás (giro π). El rectángulo es el del eje, en el último
+    // cuerpo del fuste, que es liso: de frente ahí está el cubo de las aspas,
+    // y desde atrás sólo pared, sin ventanas que se confundan con madera.
     final img = await _frame(3.14159);
-    final dentro = await _madera(img, 262, 240, 298, 282);
+    final dentro = await _madera(img, 266, 242, 294, 270);
     img.dispose();
     expect(
       dentro,
@@ -119,7 +119,7 @@ void main() {
     // La otra mitad: arreglar el orden no puede querer decir esconderlas. De
     // frente, las aspas pasan por delante de la torre y se tienen que ver.
     final img = await _frame(0.0);
-    final dentro = await _madera(img, 262, 240, 298, 282);
+    final dentro = await _madera(img, 266, 242, 294, 270);
     img.dispose();
     expect(
       dentro,
