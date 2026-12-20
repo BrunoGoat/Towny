@@ -4243,7 +4243,8 @@ class TownPainter extends CustomPainter {
   ) {
     final r = (y1 - y0) / 2;
     final cy = y0 + r;
-    final cx = piece.cx, cz = piece.cz - 0.16;
+    final lado = piece.alongX ? -1.0 : 1.0;
+    final cx = piece.cx, cz = piece.cz + lado * 0.16;
     const wood = Color(0xFF5A4835);
     final cloth = Color.lerp(const Color(0xFFF6EBD2), pal.stoneWarm, 0.18)!;
     final shade = Color.lerp(cloth, const Color(0xFF8A6E4A), 0.30)!;
@@ -4275,7 +4276,7 @@ class TownPainter extends CustomPainter {
         V3(cx + dx * to - nx, cy + dy * to - ny, cz),
         V3(cx + dx * from - nx, cy + dy * from - ny, cz),
         hazeAt(
-          _shade(const V3(0, 0, -1), c, light, pal, ao, 0, 0),
+          _shade(V3(0, 0, lado), c, light, pal, ao, 0, 0),
           p,
           cx,
           cz,

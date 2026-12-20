@@ -975,11 +975,70 @@ final List<Landmark> landmarks = [
   Landmark(
     'molinoViento',
     'Molino de viento',
-    10,
+    const [10, 6, 6, 8][const int.fromEnvironment('MOLINO')],
     1,
     'El viento convertido en harina. Mientras giran las aspas, hay pan '
         'para todos.',
     (m) {
+      const v = int.fromEnvironment('MOLINO');
+      void pieza(
+        PieceKind k,
+        double w,
+        double d,
+        double ht, {
+        double dx = 0,
+        double dz = 0,
+        double at = 0,
+      }) =>
+          m.box(k, w, d, ht, dx: dx, dz: dz, at: at, ridge: true, fixed: true);
+      // El eje de las aspas tiene 0,42 de largo y sale a 0,16 delante del
+      // centro de la pieza: para que toque la cara [cara], el centro va a
+      // cara + 0,365.
+      if (v == 1) {
+        // A: la torre de cal, cuadrada, de dos cuerpos que se angostan, con
+        // el tejado en punta y las aspas de frente.
+        m.plinth(2.2, 2.2, 0.3);
+        m.floor(1.8, 1.8, 1.4);
+        m.floor(1.6, 1.6, 1.2);
+        m.spire(1.9, 1.9, 1.1);
+        m.sails(5.0, dz: 0.8 + 0.365, at: 2.35, front: true);
+        m.anchor(0, 0);
+        pieza(PieceKind.sacks, 0.8, 0.5, 0.45, dx: 1.35, dz: 0.75);
+        m.unanchor();
+        return;
+      }
+      if (v == 2) {
+        // B: el molino de caballete: la caseta de tablas sobre un poste
+        // grueso, con su tejado y las aspas de frente.
+        m.anchor(0, 0);
+        pieza(PieceKind.woodpost, 0.34, 0.34, 1.6);
+        pieza(PieceKind.shed, 1.5, 1.8, 1.55, at: 1.6);
+        pieza(PieceKind.roof, 1.72, 2.0, 0.75, at: 3.15);
+        m.unanchor();
+        m.sails(4.6, dz: 0.9 + 0.365, at: 2.55, front: true);
+        m.anchor(0, 0);
+        pieza(PieceKind.sacks, 0.8, 0.5, 0.45, dx: 1.25, dz: 0.6);
+        pieza(PieceKind.ladder, 0.42, 1.0, 1.65, dz: -1.4);
+        m.unanchor();
+        return;
+      }
+      if (v == 3) {
+        // C: la torre de madera sobre un pie de piedra, con la galería que la
+        // rodea, el tejado a cuatro aguas y las aspas de frente.
+        m.anchor(0, 0);
+        pieza(PieceKind.stonewall, 2.2, 2.2, 1.0);
+        pieza(PieceKind.deck, 2.6, 2.6, 0.12, at: 1.0);
+        pieza(PieceKind.railring, 2.5, 2.5, 0.45, at: 1.12);
+        pieza(PieceKind.shed, 1.8, 1.8, 1.3, at: 1.12);
+        pieza(PieceKind.shed, 1.5, 1.5, 1.2, at: 2.42);
+        pieza(PieceKind.hiproof, 1.9, 1.9, 0.85, at: 3.62);
+        m.unanchor();
+        m.sails(4.8, dz: 0.75 + 0.365, at: 3.0, front: true);
+        m.anchor(0, 0);
+        pieza(PieceKind.sacks, 0.8, 0.5, 0.45, dx: 1.6, dz: 1.2);
+        m.unanchor();
+        return;
+      }
       m.field(3.4, 1.5, dz: -2.5);
       m.field(3.4, 1.5, dz: 2.5);
       m.plinth(2.4, 2.4, 0.42);
@@ -1004,7 +1063,7 @@ final List<Landmark> landmarks = [
       // pared es el eje, que sale de la torre a buscarlo. Estaba a 1,35 y sin
       // eje: el rotor entero volando medio metro por delante del molino, que
       // de frente no se nota y de costado es lo único que se ve.
-      m.sails(4.0, dz: -1.15, at: coronilla - 0.5);
+      m.sails(4.0, dz: -1.15, at: coronilla - 0.5, front: false);
     },
     rigid: true,
   ),

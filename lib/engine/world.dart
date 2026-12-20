@@ -701,7 +701,7 @@ BuiltTown _build(TownLayout layout, int placed, BuiltTown? before) {
         // plano que las separa — y unas aspas que giran a medio metro de la
         // torre son unas aspas volando.
         const grosor = 0.06;
-        final cz = (piece.z0 + piece.z1) / 2 - 0.16;
+        final cz = (piece.z0 + piece.z1) / 2 + (piece.alongX ? -0.16 : 0.16);
         weatherBox.add(
           Aabb(
             piece.x0,

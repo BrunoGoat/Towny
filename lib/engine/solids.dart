@@ -463,17 +463,20 @@ List<Solid> solidsOf(
       // plano libre.
       final r = (y1 - y0) / 2;
       final cy = y0 + r;
-      final disco = piece.cz - 0.16;
+      // Hacia atrás (−z) salvo que miren adelante: ver `Mason.sails`.
+      final lado = piece.alongX ? -1.0 : 1.0;
+      final disco = piece.cz + lado * 0.16;
+      final ejeA = disco - lado * 0.10, ejeB = disco - lado * 0.52;
       return [
         Solid(
           i,
           boxFaces(
             piece.cx - r * 0.14,
             cy - r * 0.14,
-            disco + 0.10,
+            math.min(ejeA, ejeB),
             piece.cx + r * 0.14,
             cy + r * 0.14,
-            disco + 0.52,
+            math.max(ejeA, ejeB),
             Surface.own,
             ao: 0.88,
             tint: 0xFF5A4835,

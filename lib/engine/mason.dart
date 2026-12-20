@@ -732,10 +732,22 @@ class Mason {
     double dx = 0,
     double dz = 0,
     required double at,
+    bool front = false,
   }) {
     // El eje, a la altura estirada de la torre; las aspas, de su tamaño.
+    // [front]: las aspas miran hacia delante (+z) en vez de hacia atrás; va
+    // guardado en `alongX`, que a unas aspas no les sirve para otra cosa.
     final y0 = at - diameter * _oh / (2 * storey);
-    _add(PieceKind.sail, dx, dz, diameter, diameter, y0, y0 + diameter);
+    _add(
+      PieceKind.sail,
+      dx,
+      dz,
+      diameter,
+      diameter,
+      y0,
+      y0 + diameter,
+      along: !front,
+    );
   }
 
   /// A single upright: the leg of a well roof, a gallows, the end of a
