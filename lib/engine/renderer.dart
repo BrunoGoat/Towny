@@ -3248,7 +3248,7 @@ class TownPainter extends CustomPainter {
       if (i < 0 || i >= l.pieces.length) continue;
       final pc = l.pieces[i];
       switch (pc.kind) {
-        case PieceKind.tree:
+        case PieceKind.tree || PieceKind.olive:
           out.add(
             _Bulto(
               pc.cx,

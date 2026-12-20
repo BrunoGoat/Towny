@@ -42,6 +42,9 @@ enum PieceKind {
   /// One tree: an orchard, a churchyard yew, a palace garden.
   tree,
 
+  /// Un olivo: tronco corto y grueso, copa baja y ancha, verde ceniza.
+  olive,
+
   /// A run of stakes: a stockade, a pen, a vine trellis.
   palisade,
 
@@ -388,6 +391,7 @@ class Mason {
     PieceKind.wheel,
     PieceKind.sail,
     PieceKind.tree,
+    PieceKind.olive,
   };
 
   /// Objetos que van de punta a punta de una fachada: de ancho, el de ella.
@@ -654,6 +658,10 @@ class Mason {
   /// One tree, or a close clump read as one.
   void tree(double spread, double ht, {double dx = 0, double dz = 0}) =>
       _add(PieceKind.tree, dx, dz, spread, spread, 0, ht);
+
+  /// Un olivo del olivar.
+  void olive(double spread, double ht, {double dx = 0, double dz = 0}) =>
+      _add(PieceKind.olive, dx, dz, spread, spread, 0, ht);
 
   /// A run of stakes along its longer side.
   void palisade(

@@ -690,6 +690,7 @@ void shadowPointsOf(
       at(pc.cx, pc.y1, pc.cz);
     case PieceKind.dome:
     case PieceKind.tree:
+    case PieceKind.olive:
       final mid = pc.y0 + (pc.y1 - pc.y0) * 0.5;
       final rx = pc.w / 2, rz = pc.d / 2;
       at(pc.cx, pc.y0, pc.cz);

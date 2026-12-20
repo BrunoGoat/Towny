@@ -345,6 +345,9 @@ List<Solid> solidsOf(
         ),
       ];
 
+    case PieceKind.olive:
+      return _olivo(i, piece, y0, y1);
+
     case PieceKind.tree:
       final ht = y1 - y0;
       final trunk = piece.w * 0.16;
@@ -3202,82 +3205,142 @@ List<Solid> _tendedero(
   return out;
 }
 
-/// La muela de la almazara: la piedra redonda de canto sobre su pila.
+/// La muela de la almazara: la pila redonda de piedra, baja y ancha, y
+/// encima la rueda de piedra de canto, que gira alrededor del eje empujada
+/// por el palo. Lo redondo vale aquí: es un objeto chico.
 List<Solid> _muela(int i, TownPiece p, double y0, double y1) {
+  final cx = p.cx, cz = p.cz, h = y1 - y0;
+  const piedra = 0xFFB4AC9C, pila = 0xFF8C8578, palo = 0xFF6B573F;
+  final rp = math.min(p.w, p.d) / 2;
+  final alto = h * 0.22;
+  final r = h * 0.36, yc = y0 + alto + r, ancho = r * 0.42;
+  return [
+    // La pila: un aro bajo de piedra.
+    Solid(
+      i,
+      prismFaces(
+        Plaza.ring(cx, cz, rp),
+        y0,
+        y0 + alto,
+        Surface.own,
+        ao: 0.9,
+        tint: pila,
+      ),
+    ),
+    // La rueda, de canto: un ochavo de piedra visto de frente.
+    Solid(i, _discoDeCanto(cx, yc, cz, r, ancho, piedra)),
+    // El eje, que sube del centro de la pila, y el palo de mover la rueda.
+    Solid(
+      i,
+      boxFaces(
+        cx - 0.04,
+        y0 + alto,
+        cz - ancho / 2 - 0.08,
+        cx + 0.04,
+        y1,
+        cz - ancho / 2 - 0.02,
+        Surface.own,
+        ao: 0.9,
+        tint: palo,
+      ),
+    ),
+    Solid(
+      i,
+      boxFaces(
+        cx - rp,
+        y1 - 0.07,
+        cz - ancho / 2 - 0.08,
+        cx + rp,
+        y1,
+        cz - ancho / 2 - 0.02,
+        Surface.own,
+        ao: 0.9,
+        tint: palo,
+      ),
+    ),
+  ];
+}
+
+/// Un disco de canto, de ocho lados, en el plano XY y de [ancho] en z.
+List<Facet> _discoDeCanto(
+  double cx,
+  double cy,
+  double cz,
+  double r,
+  double ancho,
+  int color,
+) {
+  final mid = V3(cx, cy, cz);
+  Facet cara(List<V3> v) =>
+      Facet(v, Facet.normalOf(v, away: mid), Surface.own, ao: 1.0, tint: color);
+  final z0 = cz - ancho / 2, z1 = cz + ancho / 2;
+  final pts = [
+    for (var k = 0; k < 8; k++)
+      (
+        cx + r * math.cos(math.pi / 8 + k * math.pi / 4),
+        cy + r * math.sin(math.pi / 8 + k * math.pi / 4),
+      ),
+  ];
+  return [
+    cara([for (final (x, y) in pts) V3(x, y, z1)]),
+    cara([for (final (x, y) in pts.reversed) V3(x, y, z0)]),
+    for (var k = 0; k < 8; k++)
+      cara([
+        V3(pts[k].$1, pts[k].$2, z0),
+        V3(pts[(k + 1) % 8].$1, pts[(k + 1) % 8].$2, z0),
+        V3(pts[(k + 1) % 8].$1, pts[(k + 1) % 8].$2, z1),
+        V3(pts[k].$1, pts[k].$2, z1),
+      ]),
+  ];
+}
+
+/// Un olivo: el tronco corto, grueso y oscuro, y la copa baja y más ancha
+/// que alta, de un verde ceniza, en dos cuerpos.
+List<Solid> _olivo(int i, TownPiece p, double y0, double y1) {
   final cx = p.cx, cz = p.cz, w = p.w / 2, d = p.d / 2, h = y1 - y0;
-  const piedra = 0xFF9A9488, pila = 0xFF7E786C, palo = 0xFF6B573F;
-  final r = h * 0.38, yc = y0 + h * 0.3 + r;
+  const tronco = 0xFF5C4A38, hoja = 0xFF667348, hojaClara = 0xFF768451;
+  final t = p.w * 0.11;
   return [
     Solid(
       i,
       boxFaces(
-        cx - w,
+        cx - t,
         y0,
+        cz - t,
+        cx + t,
+        y0 + h * 0.45,
+        cz + t,
+        Surface.own,
+        ao: 0.85,
+        tint: tronco,
+      ),
+    ),
+    Solid(
+      i,
+      boxFaces(
+        cx - w,
+        y0 + h * 0.4,
         cz - d,
         cx + w,
-        y0 + h * 0.3,
+        y0 + h * 0.78,
         cz + d,
         Surface.own,
-        ao: 0.88,
-        tint: pila,
-      ),
-    ),
-    // La rueda: dos cajas cruzadas dan un octógono de canto.
-    Solid(
-      i,
-      boxFaces(
-        cx - r,
-        yc - r * 0.42,
-        cz - 0.09,
-        cx + r,
-        yc + r * 0.42,
-        cz + 0.09,
-        Surface.own,
-        ao: 1.0,
-        tint: piedra,
+        ao: 0.98,
+        tint: hoja,
       ),
     ),
     Solid(
       i,
       boxFaces(
-        cx - r * 0.42,
-        yc - r,
-        cz - 0.09,
-        cx + r * 0.42,
-        yc + r,
-        cz + 0.09,
-        Surface.own,
-        ao: 1.0,
-        tint: piedra,
-      ),
-    ),
-    // El eje y el palo que la hace girar.
-    Solid(
-      i,
-      boxFaces(
-        cx - 0.03,
-        y0 + h * 0.3,
-        cz - 0.03,
-        cx + 0.03,
+        cx - w * 0.62,
+        y0 + h * 0.78,
+        cz - d * 0.62,
+        cx + w * 0.62,
         y1,
-        cz + 0.03,
+        cz + d * 0.62,
         Surface.own,
-        ao: 0.9,
-        tint: palo,
-      ),
-    ),
-    Solid(
-      i,
-      boxFaces(
-        cx - w,
-        y1 - 0.06,
-        cz - 0.03,
-        cx + w,
-        y1,
-        cz + 0.03,
-        Surface.own,
-        ao: 0.9,
-        tint: palo,
+        ao: 1.05,
+        tint: hojaClara,
       ),
     ),
   ];

@@ -1037,16 +1037,17 @@ final List<Landmark> landmarks = [
       m.floor(2.5, 1.95, 1.2, dz: 1.2);
       m.roof(2.85, 2.3, 0.8, dz: 1.2);
       m.chimney(0.32, 0.95, dx: 0.85, dz: 1.2);
-      m.millstone(1.5, 1.3, dx: -2.4, dz: 1.3);
+      m.millstone(1.4, 1.2, dx: -2.4, dz: 1.3);
       m.barrel(0.5, 0.7, dx: -2.75, dz: 2.35, motif: Motif.oil);
       m.barrel(0.5, 0.7, dx: -2.1, dz: 2.4, motif: Motif.oil);
       m.sign(Motif.oil, dx: -0.6, front: 2.175, at: 0.75);
-      m.tree(1.35, 2.0, dx: -2.2, dz: -1.7);
-      m.tree(1.35, 1.9, dx: -0.6, dz: -2.2);
-      m.tree(1.35, 2.1, dx: 1.0, dz: -1.7);
-      m.tree(1.25, 1.8, dx: 2.4, dz: -2.2);
-      m.tree(1.25, 1.9, dx: 2.6, dz: 0.2);
-      m.field(4.2, 1.1, dz: -3.1);
+      // El olivar, detrás: seis olivos en dos hileras, bajos para que la
+      // nave se siga viendo.
+      for (final z in const [-0.75, -2.15]) {
+        for (final x in const [-2.0, -0.25, 1.5]) {
+          m.olive(1.15, 1.35, dx: x + (z < -1 ? 0.45 : 0), dz: z);
+        }
+      }
     },
   ),
 
