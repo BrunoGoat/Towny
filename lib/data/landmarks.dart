@@ -1197,7 +1197,7 @@ final List<Landmark> landmarks = [
       // cada uno por su lado.
       m.box(
         PieceKind.awning,
-        3.5,
+        3.0,
         0.9,
         0.3,
         dz: 1.85,
@@ -1205,8 +1205,8 @@ final List<Landmark> landmarks = [
         ridge: true,
         fixed: true,
       );
-      puesto(-1.0, 1.95, 0);
-      puesto(1.0, 1.95, 0);
+      puesto(-0.85, 1.95, 0);
+      puesto(0.85, 1.95, 0);
     },
   ),
 

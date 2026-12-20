@@ -2619,7 +2619,9 @@ List<Solid> _toldo(
   const grueso = 0.025, fleco = 0.07;
   final bajo = y0 + fleco;
   final out = <Solid>[];
-  const rayas = 6;
+  // Las rayas miden siempre lo mismo: un toldo más largo tiene más rayas,
+  // no rayas más anchas. Uno de un metro y medio lleva seis.
+  final rayas = math.max(2, ((x1 - x0) / 0.25).round());
   for (var k = 0; k < rayas; k++) {
     final a = x0 + (x1 - x0) * k / rayas, b = x0 + (x1 - x0) * (k + 1) / rayas;
     out.add(
