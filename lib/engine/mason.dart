@@ -281,6 +281,9 @@ enum Motif {
   grapes,
   clay,
   oil,
+
+  /// Un tonel abierto, lleno de fruta hasta arriba.
+  fruit,
 }
 
 /// The hand that lays the pieces.

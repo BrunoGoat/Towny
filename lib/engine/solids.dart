@@ -2868,7 +2868,7 @@ List<Solid> _emblema(
   const azul = 0xFF3E5E8E, uva = 0xFF6A3A6E, verde = 0xFF5E7A3A;
   final rects = <(double, double, double, double, int)>[
     ...switch (m) {
-      Motif.bread || Motif.none => [
+      Motif.bread || Motif.none || Motif.fruit => [
         (-0.85, -0.35, 0.85, 0.35, pan),
         (-0.6, 0.35, 0.6, 0.6, pan),
       ],
@@ -3040,6 +3040,20 @@ List<Solid> _tonel(int i, TownPiece p, double y0, double y1) {
       caja(r * 0.88, y0 + h * 0.88, y1, madera, 1.02),
       caja(r * 1.03, y0 + h * 0.2, y0 + h * 0.27, aro, 0.85),
       caja(r * 1.03, y0 + h * 0.73, y0 + h * 0.8, aro, 0.85),
+    ];
+  }
+
+  // Abierto y lleno de manzanas: la tapa no está, y la fruta asoma en
+  // montoncito por encima del borde.
+  if (p.motif == Motif.fruit) {
+    final borde = y0 + h * 0.86;
+    return [
+      caja(r * 0.88, y0, y0 + h * 0.12, madera, 0.9),
+      caja(r, y0 + h * 0.12, borde, madera, 0.98),
+      caja(r * 1.03, y0 + h * 0.2, y0 + h * 0.27, aro, 0.85),
+      caja(r * 1.03, y0 + h * 0.66, y0 + h * 0.73, aro, 0.85),
+      caja(r * 0.9, borde, y0 + h * 0.94, 0xFFB8402F, 1.0),
+      caja(r * 0.55, y0 + h * 0.94, y1, 0xFFC94A36, 1.04),
     ];
   }
 
