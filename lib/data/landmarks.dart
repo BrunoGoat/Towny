@@ -1192,7 +1192,6 @@ final List<Landmark> landmarks = [
       );
       puesto(-0.85, -0.25, suelo);
       puesto(0.85, -0.25, suelo);
-      m.roof(4.5, 3.5, 1.1);
       // Un solo toldo a lo largo de todo el frente, y debajo los dos puestos,
       // cada uno por su lado.
       m.box(
@@ -1212,6 +1211,8 @@ final List<Landmark> landmarks = [
       m.barrel(0.5, 0.64, dx: 2.55, dz: 1.2, deep: 1.1);
       // Y uno abierto, delante, lleno de manzanas.
       m.barrel(0.5, 0.64, dx: 2.15, dz: 2.15, motif: Motif.fruit);
+      // Y el tejado, lo último: así se ve armar todo lo de abajo.
+      m.roof(4.5, 3.5, 1.1);
     },
   ),
 
