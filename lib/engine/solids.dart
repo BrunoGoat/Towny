@@ -3210,10 +3210,10 @@ List<Solid> _tendedero(
 /// por el palo. Lo redondo vale aquí: es un objeto chico.
 List<Solid> _muela(int i, TownPiece p, double y0, double y1) {
   final cx = p.cx, cz = p.cz, h = y1 - y0;
-  const piedra = 0xFFB4AC9C, pila = 0xFF8C8578, palo = 0xFF6B573F;
+  const piedra = 0xFFC9C1B1, pila = 0xFF7A7468, palo = 0xFF6B573F;
   final rp = math.min(p.w, p.d) / 2;
-  final alto = h * 0.22;
-  final r = h * 0.36, yc = y0 + alto + r, ancho = r * 0.42;
+  final alto = h * 0.16;
+  final r = h * 0.38, yc = y0 + alto + r, ancho = r * 0.32;
   return [
     // La pila: un aro bajo de piedra.
     Solid(
