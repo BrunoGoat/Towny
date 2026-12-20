@@ -1166,7 +1166,7 @@ final List<Landmark> landmarks = [
   Landmark(
     'mercado',
     'Mercado cubierto',
-    9,
+    8,
     1,
     'Bajo un mismo techo se encuentran el campo, los oficios y la '
         'gente. Un corazón que late cada semana.',
@@ -1190,23 +1190,23 @@ final List<Landmark> landmarks = [
         ridge: true,
         fixed: true,
       );
-      puesto(-0.85, -0.85, suelo);
-      puesto(0.85, -0.85, suelo);
+      puesto(-0.85, -0.25, suelo);
+      puesto(0.85, -0.25, suelo);
       m.roof(4.5, 3.5, 1.1);
-      for (final x in [-1.0, 1.0]) {
-        m.box(
-          PieceKind.awning,
-          1.5,
-          0.9,
-          0.3,
-          dx: x,
-          dz: 1.85,
-          at: cabeza - 0.55,
-          ridge: true,
-          fixed: true,
-        );
-        puesto(x, 1.95, 0);
-      }
+      // Un solo toldo a lo largo de todo el frente, y debajo los dos puestos,
+      // cada uno por su lado.
+      m.box(
+        PieceKind.awning,
+        3.5,
+        0.9,
+        0.3,
+        dz: 1.85,
+        at: cabeza - 0.55,
+        ridge: true,
+        fixed: true,
+      );
+      puesto(-1.0, 1.95, 0);
+      puesto(1.0, 1.95, 0);
     },
   ),
 

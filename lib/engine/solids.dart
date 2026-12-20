@@ -3356,11 +3356,9 @@ List<Solid> _pilares(
     final x = x0 + g / 2 + (x1 - x0 - g) * k / nx;
     pilar(x, z0 + g / 2);
   }
-  // El frente, más abierto, para ver los puestos de adentro.
-  const frente = String.fromEnvironment('FRENTE', defaultValue: 'medio');
+  // El frente, sólo con las esquinas, para ver los puestos de adentro.
   pilar(x0 + g / 2, z1 - g / 2);
   pilar(x1 - g / 2, z1 - g / 2);
-  if (frente == 'medio') pilar((x0 + x1) / 2, z1 - g / 2);
   for (var k = 1; k < nz; k++) {
     final z = z0 + g / 2 + (z1 - z0 - g) * k / nz;
     pilar(x0 + g / 2, z);
