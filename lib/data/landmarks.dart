@@ -1025,7 +1025,7 @@ final List<Landmark> landmarks = [
   Landmark(
     'almazara',
     'Almazara y olivar',
-    const [0, 9, 7][const int.fromEnvironment('ALM', defaultValue: 1)],
+    11,
     1,
     'Oro líquido de olivos centenarios. Un regalo de generaciones que '
         'se sigue cosechando.',
@@ -1036,34 +1036,51 @@ final List<Landmark> landmarks = [
       //   rueda de canto, que es lo que más la cuenta;
       // - las dos tinajas del aceite y el cartel;
       // - detrás, el olivar: tres olivos en hilera, bajos, que no tapan.
-      const v = int.fromEnvironment('ALM', defaultValue: 1);
-      void pieza(
-        PieceKind k,
-        double w,
-        double d,
-        double ht, {
-        double dx = 0,
-        double dz = 0,
-        double at = 0,
-      }) =>
-          m.box(k, w, d, ht, dx: dx, dz: dz, at: at, ridge: true, fixed: true);
-      if (v == 1) {
-        // 1: la muela bajo un cobertizo abierto, de cuatro postes y tejado.
-        m.anchor(0, 0);
-        pieza(PieceKind.towerposts, 2.4, 2.0, 1.45, dz: 0.4);
-        pieza(PieceKind.roof, 2.8, 2.4, 0.7, dz: 0.4, at: 1.45);
-        pieza(PieceKind.millstone, 1.6, 1.12, 1.15, dz: 0.4);
-        m.unanchor();
-      } else {
-        // 2: sin nave: la muela grande, al aire.
-        m.millstone(1.9, 1.6, dz: 0.5);
+      // La almazara al aire, sin nave: el olivar, la era empedrada y en el
+      // medio la muela de piedra; al costado las tinajas del aceite y,
+      // delante, los cestos con la aceituna recién cogida.
+      m.olive(1.25, 1.5, dx: -1.4, dz: -1.75);
+      m.olive(1.25, 1.5, dx: 0.45, dz: -2.05);
+      m.olive(1.25, 1.5, dx: 2.3, dz: -1.55);
+      m.olive(1.25, 1.5, dx: 2.75, dz: 0.3);
+      m.box(
+        PieceKind.plinth,
+        2.8,
+        2.5,
+        0.1,
+        dx: 0.2,
+        dz: 0.45,
+        at: 0,
+        ridge: true,
+      );
+      m.box(
+        PieceKind.millstone,
+        1.9,
+        1.35,
+        1.6,
+        dx: 0.2,
+        dz: 0.45,
+        at: 0.1,
+        ridge: true,
+      );
+      for (final z in const [-0.3, 0.45, 1.2]) {
+        m.barrel(0.55, 0.8, dx: -1.75, dz: z, motif: Motif.oil);
       }
-      for (final z in const [-0.35, 0.4, 1.15]) {
-        m.barrel(0.55, 0.8, dx: -1.95, dz: z, motif: Motif.oil);
+      m.anchor(1.3, 1.95);
+      for (final (x, z) in const [(0.95, 1.95), (1.55, 2.05)]) {
+        m.box(
+          PieceKind.olivebasket,
+          0.42,
+          0.42,
+          0.34,
+          dx: x,
+          dz: z,
+          at: 0,
+          ridge: true,
+          fixed: true,
+        );
       }
-      m.olive(1.25, 1.5, dx: -1.2, dz: -1.6);
-      m.olive(1.25, 1.5, dx: 0.6, dz: -1.9);
-      m.olive(1.25, 1.5, dx: 2.2, dz: -1.0);
+      m.unanchor();
     },
   ),
 

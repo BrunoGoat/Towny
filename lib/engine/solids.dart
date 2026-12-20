@@ -348,6 +348,9 @@ List<Solid> solidsOf(
     case PieceKind.olive:
       return _olivo(i, piece, y0, y1);
 
+    case PieceKind.olivebasket:
+      return _cestoAceitunas(i, x0, y0, z0, x1, y1, z1);
+
     case PieceKind.tree:
       final ht = y1 - y0;
       final trunk = piece.w * 0.16;
@@ -3248,19 +3251,60 @@ List<Solid> _muela(int i, TownPiece p, double y0, double y1) {
         tint: palo,
       ),
     ),
+    // El mayal: el palo largo que sale hacia un lado, de donde tira la
+    // mula para que la rueda dé vueltas.
     Solid(
       i,
       boxFaces(
-        cx - rp,
-        y1 - 0.07,
-        cz - ancho / 2 - 0.08,
-        cx + rp,
+        cx - 0.1,
+        y1 - 0.08,
+        cz - ancho / 2 - 0.09,
+        cx + rp * 1.45,
         y1,
-        cz - ancho / 2 - 0.02,
+        cz - ancho / 2 - 0.01,
         Surface.own,
         ao: 0.9,
         tint: palo,
       ),
+    ),
+  ];
+}
+
+/// El cesto de las aceitunas: la canasta de mimbre y, encima, el montón de
+/// aceitunas oscuras que asoma.
+List<Solid> _cestoAceitunas(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const mimbre = 0xFFB08A50, aceituna = 0xFF4A4A2E;
+  final h = y1 - y0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  final r = math.min(x1 - x0, z1 - z0) / 2;
+  final borde = y0 + h * 0.72;
+  return [
+    _caja(
+      i,
+      cx - r * 0.85,
+      y0,
+      cz - r * 0.85,
+      cx + r * 0.85,
+      borde,
+      cz + r * 0.85,
+      mimbre,
+    ),
+    _caja(
+      i,
+      cx - r * 0.72,
+      borde,
+      cz - r * 0.72,
+      cx + r * 0.72,
+      y1,
+      cz + r * 0.72,
+      aceituna,
     ),
   ];
 }

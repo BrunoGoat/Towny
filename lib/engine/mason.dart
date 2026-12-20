@@ -45,6 +45,9 @@ enum PieceKind {
   /// Un olivo: tronco corto y grueso, copa baja y ancha, verde ceniza.
   olive,
 
+  /// Un cesto de mimbre lleno de aceitunas recién cogidas.
+  olivebasket,
+
   /// A run of stakes: a stockade, a pen, a vine trellis.
   palisade,
 
@@ -392,6 +395,7 @@ class Mason {
     PieceKind.sail,
     PieceKind.tree,
     PieceKind.olive,
+    PieceKind.olivebasket,
   };
 
   /// Objetos que van de punta a punta de una fachada: de ancho, el de ella.
