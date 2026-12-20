@@ -107,7 +107,6 @@ con gente puesta al lado.
 
 ### Medianas
 
-- Molino de viento (10)
 - Almazara y olivar (14)
 - Mercado cubierto (13)
 - Casa de la moneda (15)
@@ -267,3 +266,9 @@ con gente puesta al lado.
   lisa, de un color, y vuela siempre para el lado del viento). Orden: los
   postes, el primer piso, el segundo, el tercero con el mirador, la
   escalera, la baranda, el tejado, la bandera.
+- Molino de viento (10): el de siempre, de cal, con el fuste de cuatro
+  cuerpos que se angostan, pero sólo el primero y el tercero con una fila de
+  ventanas (con ventanas en todos parecía un edificio de pisos); la cornisa,
+  el tejado en punta y las aspas, que ahora van adelante: antes estaban
+  atrás y el molino se veía de espaldas. Orden: los dos sembrados, el
+  zócalo, los cuatro cuerpos, la cornisa, el tejado, las aspas.
