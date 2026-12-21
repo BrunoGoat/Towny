@@ -1270,38 +1270,46 @@ final List<Landmark> landmarks = [
     'Hilos que se cruzan para hacer algo más fuerte. Un oficio que se '
         'sostiene entre todos.',
     (m) {
+      m.plinth(3.7, 2.0, 0.2);
+      m.floor(3.4, 1.7, 1.3);
+      m.roof(3.8, 2.1, 0.9);
+      m.chimney(0.32, 0.95, dx: -1.2);
+      void telar(double dx, double dz) => m.box(
+        PieceKind.loom,
+        1.5,
+        0.6,
+        1.6,
+        dx: dx,
+        dz: dz,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
+      void pila(double dx, double dz) => m.box(
+        PieceKind.bolts,
+        0.7,
+        0.5,
+        0.5,
+        dx: dx,
+        dz: dz,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
       if (_tej == 'a') {
-        m.plinth(3.0, 2.3, 0.3);
-        m.floor(2.7, 2.0, 1.3);
-        m.floor(2.65, 1.95, 1.1);
-        m.roof(3.05, 2.4, 0.9);
-        m.chimney(0.32, 0.95, dx: -0.95);
-        m.cloths(3.2, 1.5, dz: 2.6);
+        // Telar y pila de telas; sin tinas ni tendedero.
+        telar(-0.6, 1.9);
+        pila(1.0, 1.7);
       } else if (_tej == 'b') {
-        m.plinth(3.4, 2.3, 0.3);
-        m.floor(3.1, 2.0, 1.35);
-        m.box(PieceKind.plinth, 3.2, 2.1, 0.08);
-        final piso = m.y;
-        m.pillars(3.1, 2.0, 1.25);
-        m.box(
-          PieceKind.cloth,
-          2.5,
-          0.2,
-          0.98,
-          dz: 0.72,
-          at: piso * m.storey / m.objectHeight,
-          ridge: true,
-          along: true,
-        );
-        m.roof(3.5, 2.4, 0.9);
-        m.cloths(3.2, 1.5, dz: 2.6);
+        // Telar, tinas y pila de telas.
+        m.barrel(2.0, 0.6, dx: -1.5, dz: 1.6, motif: Motif.dye);
+        telar(0.6, 1.9);
+        pila(2.0, 1.7);
       } else {
-        m.plinth(3.7, 2.0, 0.2);
-        m.floor(3.4, 1.7, 1.3);
-        m.roof(3.8, 2.1, 0.9);
-        m.chimney(0.32, 0.95, dx: -1.2);
-        m.barrel(2.0, 0.6, dx: -1.1, dz: 1.6, motif: Motif.dye);
-        m.cloths(2.6, 1.5, dx: 0.9, dz: 2.5);
+        // La C de antes más el telar.
+        m.barrel(2.0, 0.6, dx: -2.0, dz: 1.5, motif: Motif.dye);
+        telar(-0.2, 1.9);
+        m.cloths(2.6, 1.5, dx: 2.2, dz: 1.9);
       }
     },
   ),
@@ -2790,4 +2798,4 @@ final List<Landmark> landmarks = [
 ];
 
 const _tej = String.fromEnvironment('TEJ', defaultValue: 'a');
-const _tejN = _tej == 'b' ? 8 : 6;
+const _tejN = _tej == 'a' ? 6 : 7;

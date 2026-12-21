@@ -397,6 +397,12 @@ List<Solid> solidsOf(
     case PieceKind.bigcoin:
       return _monedaGrande(i, x0, y0, z0, x1, y1, z1);
 
+    case PieceKind.loom:
+      return _telar(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.bolts:
+      return _telas(i, x0, y0, z0, x1, y1, z1);
+
     case PieceKind.coinbench:
       return _mesaDeAcunar(i, x0, y0, z0, x1, y1, z1);
 
@@ -6092,5 +6098,89 @@ List<Solid> _posteMadera(
         tint: _maderaPozo,
       ),
     ),
+  ];
+}
+
+const List<int> _tintes = [0xFF3E5E8E, 0xFFA8382E, 0xFFD8A83A, 0xFF7A4A8A];
+
+/// El telar de pie: dos montantes sobre sus pies, el travesaño de arriba, los
+/// hilos de la urdimbre bajando y, de la mitad para abajo, la tela ya tejida
+/// a franjas de color.
+List<Solid> _telar(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const madera = 0xFF7A5634, hilo = 0xFFEDE6D4;
+  const g = 0.1;
+  final cz = (z0 + z1) / 2, h = y1 - y0;
+  final medio = y0 + h * 0.52, bajo = y0 + h * 0.14;
+  final ax = x0 + g, bx = x1 - g;
+  const hilos = 7;
+  final paso = (bx - ax) / hilos;
+  final franja = (medio - bajo) / 4;
+  return [
+    for (final px in [x0, x1 - g]) ...[
+      _caja(i, px, y0, z0, px + g, y0 + 0.09, z1, madera, ao: 0.85),
+      _caja(i, px, y0 + 0.09, cz - g / 2, px + g, y1, cz + g / 2, madera),
+    ],
+    _caja(i, x0, y1 - g, cz - g * 0.7, x1, y1, cz + g * 0.7, madera, ao: 1.03),
+    _caja(i, ax, bajo - 0.09, cz - g * 0.6, bx, bajo, cz + g * 0.6, madera),
+    _caja(i, ax, medio, cz - g * 0.45, bx, medio + 0.06, cz + g * 0.45, madera),
+    for (var k = 0; k < hilos; k++)
+      _caja(
+        i,
+        ax + paso * (k + 0.3),
+        medio + 0.06,
+        cz - 0.012,
+        ax + paso * (k + 0.7),
+        y1 - g,
+        cz + 0.012,
+        hilo,
+      ),
+    for (var k = 0; k < 4; k++)
+      _caja(
+        i,
+        ax + 0.03,
+        bajo + franja * k,
+        cz - 0.02,
+        bx - 0.03,
+        bajo + franja * (k + 1),
+        cz + 0.02,
+        _tintes[k],
+      ),
+  ];
+}
+
+/// Una pila de telas dobladas, cada una de su color, un poco corridas.
+List<Solid> _telas(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const n = 4;
+  final alto = (y1 - y0) / n;
+  const corre = [0.0, 0.05, 0.02, 0.06];
+  return [
+    for (var k = 0; k < n; k++)
+      _caja(
+        i,
+        x0 + corre[k],
+        y0 + alto * k,
+        z0 + corre[(k + 1) % n],
+        x1 - 0.06 + corre[k],
+        y0 + alto * (k + 1),
+        z1 - 0.06 + corre[(k + 1) % n],
+        _tintes[k],
+        ao: k.isEven ? 1.0 : 0.94,
+      ),
   ];
 }

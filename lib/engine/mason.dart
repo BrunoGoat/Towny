@@ -67,6 +67,12 @@ enum PieceKind {
   /// en pilitas.
   coinbench,
 
+  /// El telar de pie: el bastidor con los hilos y la tela a medio tejer.
+  loom,
+
+  /// Una pila de telas dobladas.
+  bolts,
+
   /// A run of stakes: a stockade, a pen, a vine trellis.
   palisade,
 
@@ -425,6 +431,8 @@ class Mason {
     PieceKind.stall,
     PieceKind.bigcoin,
     PieceKind.coinbench,
+    PieceKind.loom,
+    PieceKind.bolts,
   };
 
   /// Objetos que van de punta a punta de una fachada: de ancho, el de ella.
