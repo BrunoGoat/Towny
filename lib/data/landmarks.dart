@@ -1237,7 +1237,7 @@ final List<Landmark> landmarks = [
       const alzada = 1.3, cara = frente + 0.27;
       m.box(
         PieceKind.pediment,
-        2.7,
+        w,
         cara * 2,
         cornisa - 0.3 + alzada,
         at: 0.3,
@@ -1251,9 +1251,10 @@ final List<Landmark> landmarks = [
       m.box(
         PieceKind.bigcoin,
         moneda,
-        0.1,
+        0.16,
         moneda,
-        dz: cara + 0.03,
+        // Metida en el triángulo, asomando apenas: encastrada.
+        dz: cara - 0.02,
         at: cornisa * m.storey / m.objectHeight + 0.08,
         ridge: true,
         fixed: true,

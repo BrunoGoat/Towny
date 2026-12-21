@@ -107,7 +107,6 @@ con gente puesta al lado.
 
 ### Medianas
 
-- Casa de la moneda (15)
 - Gremio de tejedores (11)
 - Hospital de peregrinos (16)
 - Botica (12)
@@ -164,6 +163,17 @@ con gente puesta al lado.
   dos cestos de aceitunas delante. Se descartaron: la nave con muela al
   lado y la muela bajo un cobertizo (el techo la tapaba). Falta encontrarle
   la vuelta.
+
+- Casa de la moneda (8): publicada pero sin aprobar; todavía no convence del
+  todo y falta agregarle algo, aún no se sabe qué. Es una casa de dos
+  plantas con un cuerpo central que termina en frontón, y la moneda de oro
+  metida en el frontón. En los pueblos angostos el cuerpo central ocupa la
+  fachada entera, para no tapar ventanas por la mitad ni quedar en punta.
+  Orden: zócalo, planta baja, planta alta, tejado, frontispicio (cuerpo
+  central y frontón, una sola pieza), dos chimeneas y la moneda al final.
+  Se descartaron: el muro alrededor, cofres abiertos con oro, arcos (se leen
+  como puerta), cosas sueltas afuera, una placa detrás de la moneda (parecía
+  un error de dibujo), balanza y columnas de monedas.
 
 
 ---

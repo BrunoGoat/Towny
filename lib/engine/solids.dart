@@ -365,7 +365,19 @@ List<Solid> solidsOf(
       final medio = y0 + h * 1.35 / 3.8, alero = y0 + h * 2.5 / 3.8;
       // El cuerpo, un poco más angosto que el frontón y pegado a su cara de
       // delante, metido apenas bajo el alero.
-      final bx0 = x0 + 0.15, bx1 = x1 - 0.15;
+      // La pieza mide lo que la fachada entera, y de ahí sale el cuerpo: sus
+      // costados caen justo entre dos ventanas de la pared de atrás (la misma
+      // cuenta que hace [_hangWindows]), para no tapar ninguna por la mitad.
+      // Deja una ventana a cada lado; donde el pueblo es angosto y así no
+      // entraría la moneda en el frontón, ocupa la fachada entera.
+      final lo = x0 + 0.2, tramo = x1 - x0 - 0.4;
+      final n = math.max(
+        1,
+        (tramo / (0.62 * (place?.windowGap ?? 1.0))).floor(),
+      );
+      final entero = n < 4 || tramo * (n - 2) / n < 1.6;
+      final bx0 = entero ? x0 : lo + tramo / n;
+      final bx1 = entero ? x1 : lo + tramo * (n - 1) / n;
       final bz1 = z1 - 0.12, bz0 = bz1 - 0.5;
       final baja = boxFaces(bx0, y0, bz0, bx1, medio, bz1, Surface.wall);
       _hangWindows(baja, y0, medio, place);
@@ -377,8 +389,8 @@ List<Solid> solidsOf(
         Solid(
           i,
           piece.motif == Motif.straw
-              ? thatchFaces(x0, alero, z0, x1, y1, z1, false)
-              : gableFaces(x0, alero, z0, x1, y1, z1, false),
+              ? thatchFaces(bx0 - 0.15, alero, z0, bx1 + 0.15, y1, z1, false)
+              : gableFaces(bx0 - 0.15, alero, z0, bx1 + 0.15, y1, z1, false),
         ),
       ];
 
