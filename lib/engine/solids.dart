@@ -6188,8 +6188,9 @@ List<Solid> _telas(
   ];
 }
 
-/// La rueca de hilar: el banco bajo, la rueda grande de canto entre sus dos
-/// montantes y, en la otra punta, la vara con el copo de lana.
+/// La rueca de hilar: el banco bajo, la rueda grande de canto —el aro
+/// hueco, con sus rayos en cruz— entre dos montantes y, en la otra punta, la
+/// vara con el copo de lana.
 List<Solid> _rueca(
   int i,
   double x0,
@@ -6199,65 +6200,108 @@ List<Solid> _rueca(
   double y1,
   double z1,
 ) {
-  const madera = 0xFF7A5634, clara = 0xFFE3D2AE, lana = 0xFFF1ECDF;
+  const madera = 0xFF7A5634, oscura = 0xFF5E4127, lana = 0xFFEDE6D4;
   final cz = (z0 + z1) / 2, h = y1 - y0;
-  final r = h * 0.43;
-  final rx = x1 - r - 0.02, ry = y1 - r;
-  final banco = y0 + h * 0.3;
-  const p = 0.07;
+  final banco = y0 + h * 0.22;
+  final r = (y1 - banco - 0.05) / 2;
+  final rx = x1 - r - 0.04, ry = banco + 0.05 + r;
+  const p = 0.07, canto = 0.08;
+  // El aro: ocho tramos, cada uno un taco entre el borde de fuera y el de
+  // dentro, para que por el medio se vea a través.
+  (double, double) punto(double rr, int k) => (
+    rx + rr * math.cos(math.pi / 8 + k * math.pi / 4),
+    ry + rr * math.sin(math.pi / 8 + k * math.pi / 4),
+  );
+  Solid tramo(int k) {
+    final a = punto(r, k), b = punto(r, k + 1);
+    final c = punto(r * 0.8, k + 1), d = punto(r * 0.8, k);
+    final za = cz - canto / 2, zb = cz + canto / 2;
+    final mid = V3((a.$1 + c.$1) / 2, (a.$2 + c.$2) / 2, cz);
+    Facet cara(List<V3> v) => Facet(
+      v,
+      Facet.normalOf(v, away: mid),
+      Surface.own,
+      ao: 0.97,
+      tint: madera,
+    );
+    final q = [a, b, c, d];
+    return Solid(i, [
+      cara([for (final (x, y) in q) V3(x, y, zb)]),
+      cara([for (final (x, y) in q.reversed) V3(x, y, za)]),
+      for (var n = 0; n < 4; n++)
+        cara([
+          V3(q[n].$1, q[n].$2, za),
+          V3(q[(n + 1) % 4].$1, q[(n + 1) % 4].$2, za),
+          V3(q[(n + 1) % 4].$1, q[(n + 1) % 4].$2, zb),
+          V3(q[n].$1, q[n].$2, zb),
+        ]),
+    ]);
+  }
+
+  final rayo = r * 0.84;
   return [
-    _caja(i, x0, banco - 0.07, z0 + 0.04, x1 - 0.1, banco, z1 - 0.04, madera),
-    for (final px in [x0 + 0.03, x1 - 0.2])
+    _caja(i, x0, banco - 0.08, z0 + 0.04, x1, banco, z1 - 0.04, madera),
+    for (final px in [x0 + 0.04, x1 - 0.04 - p])
       for (final pz in [z0 + 0.05, z1 - 0.05 - p])
-        _caja(i, px, y0, pz, px + p, banco - 0.07, pz + p, madera, ao: 0.85),
-    // Los montantes de la rueda, uno por delante y otro por detrás.
+        _caja(i, px, y0, pz, px + p, banco - 0.08, pz + p, oscura),
+    // Los montantes de la rueda, uno por delante y otro por detrás, hasta
+    // el eje.
     for (final pz in [z0 + 0.03, z1 - 0.03 - p])
-      _caja(i, rx - p / 2, banco, pz, rx + p / 2, ry + 0.05, pz + p, madera),
-    Solid(i, _discoDeCanto(rx, ry, cz, r, 0.07, madera)),
-    Solid(i, _discoDeCanto(rx, ry, cz, r * 0.78, 0.085, clara)),
-    // Los rayos, en cruz, y el cubo.
-    _caja(
-      i,
-      rx - r * 0.8,
-      ry - 0.03,
-      cz - 0.05,
-      rx + r * 0.8,
-      ry + 0.03,
-      cz + 0.05,
-      madera,
-    ),
+      _caja(i, rx - p / 2, banco, pz, rx + p / 2, ry + 0.04, pz + p, oscura),
+    // El eje, de montante a montante.
     _caja(
       i,
       rx - 0.03,
-      ry - r * 0.8,
-      cz - 0.05,
+      ry - 0.03,
+      z0 + 0.03,
       rx + 0.03,
-      ry + r * 0.8,
-      cz + 0.05,
-      madera,
+      ry + 0.03,
+      z1 - 0.03,
+      oscura,
     ),
-    Solid(i, _discoDeCanto(rx, ry, cz, r * 0.2, 0.13, madera)),
-    // La vara y el copo de lana.
+    for (var k = 0; k < 8; k++) tramo(k),
+    // Los rayos, en cruz.
     _caja(
       i,
-      x0 + 0.08,
-      banco,
+      rx - rayo,
+      ry - 0.025,
       cz - 0.03,
-      x0 + 0.14,
-      y0 + h * 0.8,
+      rx + rayo,
+      ry + 0.025,
       cz + 0.03,
       madera,
     ),
     _caja(
       i,
-      x0 + 0.01,
+      rx - 0.025,
+      ry - rayo,
+      cz - 0.03,
+      rx + 0.025,
+      ry + rayo,
+      cz + 0.03,
+      madera,
+    ),
+    // La vara y el copo de lana: más ancho abajo, más fino arriba.
+    _caja(
+      i,
+      x0 + 0.1,
+      banco,
+      cz - 0.03,
+      x0 + 0.16,
       y0 + h * 0.62,
+      cz + 0.03,
+      oscura,
+    ),
+    _caja(
+      i,
+      x0 + 0.03,
+      y0 + h * 0.56,
       cz - 0.1,
-      x0 + 0.21,
-      y0 + h * 0.9,
+      x0 + 0.23,
+      y0 + h * 0.86,
       cz + 0.1,
       lana,
-      ao: 1.05,
+      ao: 1.0,
     ),
   ];
 }
