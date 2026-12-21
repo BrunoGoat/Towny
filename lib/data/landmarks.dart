@@ -127,6 +127,10 @@ class Landmark {
 /// The order here is not the order they are built in — [LandmarkPlan] shuffles
 /// within each tier — so entries can be appended freely without moving anything
 /// that is already standing in somebody's town.
+const _cecaCosto = String.fromEnvironment('CECA', defaultValue: 'A') == 'A'
+    ? 9
+    : 10;
+
 final List<Landmark> landmarks = [
   // ------------------------------------------------------------------ tier 0
   // The small works: a day's walk apart in a real village, a week apart here.
@@ -1217,76 +1221,108 @@ final List<Landmark> landmarks = [
   Landmark(
     'ceca',
     'Casa de la moneda',
-    12,
+    _cecaCosto,
     1,
     'Monedas con el sello del pueblo, que viajan lejos y llevan su '
         'nombre con orgullo.',
     (m) {
-      // Un edificio serio y simétrico, de los que guardan plata. En medio de
-      // la fachada, un cuerpo que sale: abajo el pórtico de arcos —la entrada,
-      // sin puerta— y arriba, ciego, con la moneda de oro encastrada como un
-      // sello, bajo su frontón. Al costado, la casa de fundición, de piedra,
-      // con la chimenea del horno; y delante de ella el yunque de acuñar.
-      const frente = 0.95, sale = 0.6, ancho = 1.6;
-      m.plinth(4.3, 2.2, 0.3);
-      m.floor(4.0, 1.9, 1.35);
-      final medio = m.y;
-      m.floor(3.95, 1.85, 1.15);
-      final cornisa = m.y;
-      m.roof(4.3, 2.2, 0.8);
-      m.arcade(ancho, medio, sale, dz: frente + 0.1, at: 0, along: true);
+      // Con el mismo idioma que la panadería o la alfarería: la casa, con
+      // las ventanas parejas de punta a punta; el fuego al costado —el horno
+      // de fundir, con su tiro—; y el oficio delante, el yunque de acuñar.
+      // Lo que dice «moneda» es la moneda de oro encastrada en el frontón
+      // que nace de la cornisa, en medio de la fachada.
+      const v = String.fromEnvironment('CECA', defaultValue: 'A');
+      const frente = 0.85, cx = -0.5;
+      m.box(PieceKind.floor, 3.2, 1.7, 1.25, dx: cx, at: 0, ridge: true);
+      m.box(PieceKind.floor, 3.1, 1.6, 1.05, dx: cx, at: 1.25, ridge: true);
+      const cornisa = 2.3;
+      m.roof(3.4, 1.9, 0.75, dx: cx, at: cornisa);
+      // El frontón: un hastial que sube de la cornisa, y su tejadito.
+      const moneda = 0.8;
+      final alto = moneda * m.objectHeight / m.storey;
       m.box(
         PieceKind.blindfloor,
-        ancho,
-        sale,
-        cornisa - medio,
-        dz: frente + 0.1,
-        at: medio,
+        1.3,
+        0.5,
+        alto + 0.2,
+        dx: cx,
+        dz: frente - 0.2,
+        at: cornisa,
+        ridge: true,
       );
       m.roof(
-        ancho + 0.2,
         1.5,
-        0.75,
-        dz: frente - 0.25,
-        at: cornisa,
+        1.3,
+        0.55,
+        dx: cx,
+        dz: frente - 0.55,
+        at: cornisa + alto + 0.2,
         along: false,
       );
-      const moneda = 0.9;
-      final alto = moneda * m.objectHeight / m.storey;
       m.box(
         PieceKind.bigcoin,
         moneda,
         0.1,
         moneda,
-        dz: frente + 0.1 + sale / 2 + 0.03,
-        at: cornisa - 0.12 - alto,
+        dx: cx,
+        dz: frente + 0.08,
+        at: cornisa + 0.1,
         ridge: true,
         fixed: true,
       );
-      // La fundición.
-      m.box(PieceKind.blindfloor, 1.4, 1.5, 1.0, dx: 2.75, dz: -0.2, at: 0);
-      m.roof(1.6, 1.7, 0.5, dx: 2.75, dz: -0.2, at: 1.0);
+      // El horno de fundir, a un paso de la pared.
+      const pared = cx + 1.6;
+      m.anchor(pared, 0);
+      m.box(
+        PieceKind.kiln,
+        1.05,
+        1.05,
+        0.95,
+        dx: pared + 0.3 + 0.525,
+        dz: -0.1,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
       m.box(
         PieceKind.chimney,
-        0.42,
-        0.42,
-        1.25,
-        dx: 2.75,
-        dz: -0.6,
-        at: 1.0,
+        0.24,
+        0.24,
+        0.55,
+        dx: pared + 0.3 + 0.525,
+        dz: -0.3,
+        at: 0.95,
         ridge: true,
+        fixed: true,
       );
+      m.unanchor();
+      // Delante, el yunque de acuñar.
+      m.anchor(cx, frente);
       m.box(
         PieceKind.anvil,
         0.56,
         0.36,
         0.6,
-        dx: 2.75,
-        dz: 1.1,
+        dx: cx + (v == 'A' ? 0 : 0.9),
+        dz: frente + 0.5,
         at: 0,
         ridge: true,
         fixed: true,
       );
+      if (v == 'B') {
+        m.box(
+          PieceKind.coinbench,
+          1.1,
+          0.45,
+          0.6,
+          dx: cx - 0.5,
+          dz: frente + 0.5,
+          at: 0,
+          ridge: true,
+          fixed: true,
+        );
+      }
+      m.unanchor();
     },
   ),
 

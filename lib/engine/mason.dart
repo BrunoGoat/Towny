@@ -58,8 +58,9 @@ enum PieceKind {
   /// Una moneda de oro grande, de canto, sobre un pie: la enseña de la ceca.
   bigcoin,
 
-  /// Un cofre de madera abierto, lleno de monedas de oro.
-  coinchest,
+  /// La mesa de acuñar: un banco de madera con las monedas recién hechas
+  /// en pilitas.
+  coinbench,
 
   /// A run of stakes: a stockade, a pen, a vine trellis.
   palisade,
@@ -414,7 +415,7 @@ class Mason {
     PieceKind.olivebasket,
     PieceKind.stall,
     PieceKind.bigcoin,
-    PieceKind.coinchest,
+    PieceKind.coinbench,
   };
 
   /// Objetos que van de punta a punta de una fachada: de ancho, el de ella.
