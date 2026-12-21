@@ -1294,30 +1294,34 @@ final List<Landmark> landmarks = [
         fixed: true,
       );
       if (_tej == 'a') {
-        // La nave abierta de los telares.
-        m.plinth(4.0, 2.4, 0.15);
+        // La casa de dos plantas y, pegado, el cobertizo más bajo del telar.
+        m.plinth(4.5, 2.4, 0.15);
         final suelo = m.y;
-        m.pillars(4.0, 2.4, 2.0);
-        telar(-0.9, 0.3, suelo);
-        telar(0.9, 0.3, suelo);
-        m.roof(4.5, 2.9, 1.0);
+        m.floor(2.0, 2.1, 1.3, dx: -1.15);
+        m.floor(1.95, 2.05, 1.1, dx: -1.15);
+        m.roof(2.3, 2.4, 0.9, dx: -1.15);
+        m.box(PieceKind.pillars, 2.3, 2.1, 1.9, dx: 1.0, at: suelo);
+        telar(1.0, 0.3, suelo);
+        m.roof(2.5, 2.4, 0.7, dx: 1.05, at: suelo + 1.9);
       } else if (_tej == 'b') {
-        // Media casa, medio cobertizo: el telar a cubierto al lado.
+        // Un solo techo: la casa angosta y el taller abierto con dos telares.
+        m.plinth(4.9, 2.3, 0.15);
+        final suelo = m.y;
+        m.floor(1.7, 2.0, 2.0, dx: -1.5);
+        m.box(PieceKind.pillars, 3.0, 2.0, 2.0, dx: 0.85, at: suelo);
+        telar(0.1, 0.3, suelo);
+        telar(1.6, 0.3, suelo);
+        m.roof(5.1, 2.4, 1.0);
+      } else {
+        // Un solo techo, la casa en dos plantas y con chimenea.
         m.plinth(4.2, 2.3, 0.15);
         final suelo = m.y;
-        m.floor(2.0, 2.0, 2.0, dx: -1.0);
+        m.floor(2.0, 2.0, 1.05, dx: -1.0);
+        m.floor(2.0, 2.0, 0.95, dx: -1.0);
         m.box(PieceKind.pillars, 2.0, 2.0, 2.0, dx: 1.0, at: suelo);
         telar(1.0, 0.3, suelo);
         m.roof(4.4, 2.4, 1.0);
-      } else {
-        // La casa sobre el soportal: abajo se teje, arriba se vive.
-        m.plinth(3.6, 2.4, 0.15);
-        final suelo = m.y;
-        m.pillars(3.4, 2.2, 1.9);
-        telar(-0.75, 0.3, suelo);
-        telar(0.75, 0.3, suelo);
-        m.floor(3.4, 2.2, 1.15);
-        m.roof(3.8, 2.6, 0.9);
+        m.chimney(0.32, 0.9, dx: -1.4);
       }
     },
   ),
@@ -2806,4 +2810,4 @@ final List<Landmark> landmarks = [
 ];
 
 const _tej = String.fromEnvironment('TEJ', defaultValue: 'a');
-const _tejN = _tej == 'c' ? 6 : 5;
+const _tejN = _tej == 'b' ? 6 : 7;
