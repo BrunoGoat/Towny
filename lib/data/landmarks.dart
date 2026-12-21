@@ -1217,63 +1217,76 @@ final List<Landmark> landmarks = [
   Landmark(
     'ceca',
     'Casa de la moneda',
-    8,
+    12,
     1,
     'Monedas con el sello del pueblo, que viajan lejos y llevan su '
         'nombre con orgullo.',
     (m) {
-      // Un edificio serio y simétrico, de los que guardan plata, con un
-      // cuerpo central ciego en medio de la fachada que lleva la moneda de
-      // oro encastrada, como un sello. La chimenea es la del horno donde se
-      // funde el metal.
-      const v = String.fromEnvironment('CECA', defaultValue: 'F');
-      const frente = 0.8;
-      m.plinth(3.5, 1.9, 0.3);
-      m.floor(3.2, 1.6, 1.35);
-      m.floor(3.15, 1.55, 1.15);
+      // Un edificio serio y simétrico, de los que guardan plata. En medio de
+      // la fachada, un cuerpo que sale: abajo el pórtico de arcos —la entrada,
+      // sin puerta— y arriba, ciego, con la moneda de oro encastrada como un
+      // sello, bajo su frontón. Al costado, la casa de fundición, de piedra,
+      // con la chimenea del horno; y delante de ella el yunque de acuñar.
+      const frente = 0.95, sale = 0.6, ancho = 1.6;
+      m.plinth(4.3, 2.2, 0.3);
+      m.floor(4.0, 1.9, 1.35);
+      final medio = m.y;
+      m.floor(3.95, 1.85, 1.15);
       final cornisa = m.y;
-      m.roof(3.5, 1.9, 0.75);
-      const moneda = 1.0;
+      m.roof(4.3, 2.2, 0.8);
+      m.arcade(ancho, medio, sale, dz: frente + 0.1, at: 0, along: true);
+      m.box(
+        PieceKind.blindfloor,
+        ancho,
+        sale,
+        cornisa - medio,
+        dz: frente + 0.1,
+        at: medio,
+      );
+      m.roof(
+        ancho + 0.2,
+        1.5,
+        0.75,
+        dz: frente - 0.25,
+        at: cornisa,
+        along: false,
+      );
+      const moneda = 0.9;
       final alto = moneda * m.objectHeight / m.storey;
-      if (v == 'F') {
-        // Frontón: el cuerpo central sale un poco y remata en hastial.
-        m.box(PieceKind.blindfloor, 1.75, 0.6, cornisa, dz: frente, at: 0);
-        m.roof(1.95, 1.3, 0.75, dz: frente - 0.25, at: cornisa, along: false);
-        m.box(
-          PieceKind.bigcoin,
-          moneda,
-          0.1,
-          moneda,
-          dz: frente + 0.33,
-          at: cornisa - 0.2 - alto,
-          ridge: true,
-          fixed: true,
-        );
-      } else {
-        // Torre: el cuerpo central sube por encima del tejado.
-        final torre = cornisa + 1.7;
-        m.box(PieceKind.blindfloor, 1.75, 1.3, torre, dz: frente - 0.4, at: 0);
-        m.box(
-          PieceKind.hiproof,
-          2.05,
-          1.6,
-          0.75,
-          dz: frente - 0.4,
-          ridge: true,
-          at: torre,
-        );
-        m.box(
-          PieceKind.bigcoin,
-          moneda,
-          0.1,
-          moneda,
-          dz: frente + 0.28,
-          at: torre - 0.2 - alto,
-          ridge: true,
-          fixed: true,
-        );
-      }
-      m.chimney(0.4, 1.1, dx: -1.2, dz: -0.3);
+      m.box(
+        PieceKind.bigcoin,
+        moneda,
+        0.1,
+        moneda,
+        dz: frente + 0.1 + sale / 2 + 0.03,
+        at: cornisa - 0.12 - alto,
+        ridge: true,
+        fixed: true,
+      );
+      // La fundición.
+      m.box(PieceKind.blindfloor, 1.4, 1.5, 1.0, dx: 2.75, dz: -0.2, at: 0);
+      m.roof(1.6, 1.7, 0.5, dx: 2.75, dz: -0.2, at: 1.0);
+      m.box(
+        PieceKind.chimney,
+        0.42,
+        0.42,
+        1.25,
+        dx: 2.75,
+        dz: -0.6,
+        at: 1.0,
+        ridge: true,
+      );
+      m.box(
+        PieceKind.anvil,
+        0.56,
+        0.36,
+        0.6,
+        dx: 2.75,
+        dz: 1.1,
+        at: 0,
+        ridge: true,
+        fixed: true,
+      );
     },
   ),
 
