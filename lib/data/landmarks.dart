@@ -127,8 +127,8 @@ class Landmark {
 /// The order here is not the order they are built in — [LandmarkPlan] shuffles
 /// within each tier — so entries can be appended freely without moving anything
 /// that is already standing in somebody's town.
-const _cecaCosto = String.fromEnvironment('CECA', defaultValue: 'A') == 'A'
-    ? 9
+const _cecaCosto = String.fromEnvironment('CECA', defaultValue: 'V1') == 'V3'
+    ? 12
     : 10;
 
 final List<Landmark> landmarks = [
@@ -1226,103 +1226,111 @@ final List<Landmark> landmarks = [
     'Monedas con el sello del pueblo, que viajan lejos y llevan su '
         'nombre con orgullo.',
     (m) {
-      // Con el mismo idioma que la panadería o la alfarería: la casa, con
-      // las ventanas parejas de punta a punta; el fuego al costado —el horno
-      // de fundir, con su tiro—; y el oficio delante, el yunque de acuñar.
-      // Lo que dice «moneda» es la moneda de oro encastrada en el frontón
-      // que nace de la cornisa, en medio de la fachada.
-      const v = String.fromEnvironment('CECA', defaultValue: 'A');
-      const frente = 0.85, cx = -0.5;
-      m.box(PieceKind.floor, 3.2, 1.7, 1.25, dx: cx, at: 0, ridge: true);
-      m.box(PieceKind.floor, 3.1, 1.6, 1.05, dx: cx, at: 1.25, ridge: true);
-      const cornisa = 2.3;
-      m.roof(3.4, 1.9, 0.75, dx: cx, at: cornisa);
-      // El frontón: un hastial que sube de la cornisa, y su tejadito.
-      const moneda = 0.8;
+      // Un edificio serio y simétrico. En medio de la fachada, un cuerpo que
+      // sale: abajo con ventanas como el resto —un paño liso hasta el suelo
+      // pedía una puerta— y arriba ciego, con la moneda de oro encastrada
+      // como un sello.
+      const v = String.fromEnvironment('CECA', defaultValue: 'V1');
+      const sale = 0.6, ancho = 1.6, moneda = 0.9;
+      // Sale lo justo para quedar al filo del zócalo.
+      const centro = 1.9 / 2 + 0.15 - sale / 2;
       final alto = moneda * m.objectHeight / m.storey;
+      final w = v == 'V3' ? 2.6 : 4.0;
+      const d = 1.9, frente = d / 2;
+      m.plinth(v == 'V3' ? 5.6 : w + 0.3, d + 0.3, 0.3);
+      m.floor(w, d, 1.35);
+      final medio = m.y;
+      m.floor(w - 0.05, d - 0.05, 1.15);
+      final cornisa = m.y;
+      m.roof(w + 0.3, d + 0.3, 0.8);
+      if (v == 'V3') {
+        // Dos alas bajas, una a cada lado.
+        for (final x in [-1.95, 1.95]) {
+          m.box(
+            PieceKind.floor,
+            1.3,
+            d - 0.3,
+            medio - 0.3,
+            dx: x,
+            at: 0.3,
+            ridge: true,
+          );
+          m.roof(1.5, d, 0.6, dx: x, at: medio, along: false);
+        }
+      }
+      // El cuerpo central: abajo con ventanas, arriba ciego.
       m.box(
-        PieceKind.blindfloor,
-        1.3,
-        0.5,
-        alto + 0.2,
-        dx: cx,
-        dz: frente - 0.2,
-        at: cornisa,
+        PieceKind.floor,
+        ancho,
+        sale,
+        medio - 0.3,
+        dz: centro,
+        at: 0.3,
         ridge: true,
       );
-      m.roof(
-        1.5,
-        1.3,
-        0.55,
-        dx: cx,
-        dz: frente - 0.55,
-        at: cornisa + alto + 0.2,
-        along: false,
-      );
-      m.box(
-        PieceKind.bigcoin,
-        moneda,
-        0.1,
-        moneda,
-        dx: cx,
-        dz: frente + 0.08,
-        at: cornisa + 0.1,
-        ridge: true,
-        fixed: true,
-      );
-      // El horno de fundir, a un paso de la pared.
-      const pared = cx + 1.6;
-      m.anchor(pared, 0);
-      m.box(
-        PieceKind.kiln,
-        1.05,
-        1.05,
-        0.95,
-        dx: pared + 0.3 + 0.525,
-        dz: -0.1,
-        at: 0,
-        ridge: true,
-        fixed: true,
-      );
-      m.box(
-        PieceKind.chimney,
-        0.24,
-        0.24,
-        0.55,
-        dx: pared + 0.3 + 0.525,
-        dz: -0.3,
-        at: 0.95,
-        ridge: true,
-        fixed: true,
-      );
-      m.unanchor();
-      // Delante, el yunque de acuñar.
-      m.anchor(cx, frente);
-      m.box(
-        PieceKind.anvil,
-        0.56,
-        0.36,
-        0.6,
-        dx: cx + (v == 'A' ? 0 : 0.9),
-        dz: frente + 0.5,
-        at: 0,
-        ridge: true,
-        fixed: true,
-      );
-      if (v == 'B') {
+      if (v == 'V2') {
+        final torre = cornisa + 1.5;
         m.box(
-          PieceKind.coinbench,
-          1.1,
-          0.45,
-          0.6,
-          dx: cx - 0.5,
-          dz: frente + 0.5,
-          at: 0,
+          PieceKind.blindfloor,
+          ancho,
+          1.3,
+          torre - medio,
+          dz: centro + sale / 2 - 0.65,
+          at: medio,
+          ridge: true,
+        );
+        m.box(
+          PieceKind.hiproof,
+          ancho + 0.3,
+          1.6,
+          0.75,
+          dz: centro + sale / 2 - 0.65,
+          ridge: true,
+          at: torre,
+        );
+        m.box(
+          PieceKind.bigcoin,
+          moneda,
+          0.1,
+          moneda,
+          dz: centro + sale / 2 + 0.03,
+          at: torre - 0.2 - alto,
+          ridge: true,
+          fixed: true,
+        );
+      } else {
+        m.box(
+          PieceKind.blindfloor,
+          ancho,
+          sale,
+          cornisa - medio,
+          dz: centro,
+          at: medio,
+          ridge: true,
+        );
+        m.roof(
+          ancho + 0.2,
+          1.5,
+          0.75,
+          dz: frente - 0.5,
+          at: cornisa,
+          along: false,
+        );
+        m.box(
+          PieceKind.bigcoin,
+          moneda,
+          0.1,
+          moneda,
+          dz: centro + sale / 2 + 0.03,
+          at: cornisa - 0.12 - alto,
           ridge: true,
           fixed: true,
         );
       }
-      m.unanchor();
+      if (v != 'V3') {
+        m.chimney(0.36, 1.0, dx: -1.5, dz: -0.3);
+        m.chimney(0.36, 1.0, dx: 1.5, dz: -0.3);
+      }
     },
   ),
 
