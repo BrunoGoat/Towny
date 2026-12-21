@@ -1270,44 +1270,47 @@ final List<Landmark> landmarks = [
     'Hilos que se cruzan para hacer algo más fuerte. Un oficio que se '
         'sostiene entre todos.',
     (m) {
-      void telar(double dx, double dz, double at) => m.box(
-        PieceKind.loom,
-        1.3,
-        0.6,
-        1.5,
-        dx: dx,
-        dz: dz,
-        at: at,
-        ridge: true,
-        fixed: true,
-      );
       // La casa del gremio: la planta baja abierta, con sus pilares, donde
       // se hila en la rueca, y arriba la planta cerrada. Pegado, el
       // cobertizo más bajo del telar. Nada queda fuera.
-      m.plinth(4.5, 2.4, 0.15);
+      //
+      // El telar y la rueca miden lo mismo en todos los pueblos, así que los
+      // dos huecos son anchos de sobra: tienen que entrar entre los pilares
+      // también donde las casas son angostas.
+      m.plinth(5.2, 2.4, 0.15);
       final suelo = m.y;
       const alto = 1.9;
-      m.box(PieceKind.pillars, 2.0, 2.1, alto, dx: -1.15, at: suelo);
+      m.box(PieceKind.pillars, 2.4, 2.1, alto, dx: -1.25, at: suelo);
       m.box(
         PieceKind.spinwheel,
-        1.3,
+        1.15,
         0.45,
         1.3,
-        dx: -1.15,
+        dx: -1.25,
         dz: 0.5,
         at: suelo,
         ridge: true,
         fixed: true,
       );
       m.y = suelo + alto;
-      m.floor(2.0, 2.1, 1.1, dx: -1.15);
-      m.roof(2.3, 2.4, 0.9, dx: -1.15);
-      m.chimney(0.36, 1.35, dx: -1.75);
-      m.box(PieceKind.pillars, 2.3, 2.1, alto, dx: 1.0, at: suelo);
-      telar(1.0, 0.3, suelo);
+      m.floor(2.4, 2.1, 1.1, dx: -1.25);
+      m.roof(2.7, 2.4, 0.9, dx: -1.25);
+      m.chimney(0.36, 1.35, dx: -1.95);
+      m.box(PieceKind.pillars, 2.5, 2.1, alto, dx: 1.2, at: suelo);
+      m.box(
+        PieceKind.loom,
+        1.2,
+        0.6,
+        1.5,
+        dx: 1.2,
+        dz: 0.3,
+        at: suelo,
+        ridge: true,
+        fixed: true,
+      );
       // El tejado del cobertizo arranca justo donde termina la pared de la
       // casa, sin meterse en ella.
-      m.roof(2.48, 2.4, 0.7, dx: 1.1, at: suelo + alto);
+      m.roof(2.68, 2.4, 0.7, dx: 1.3, at: suelo + alto);
     },
   ),
 
