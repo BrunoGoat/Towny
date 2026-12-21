@@ -1265,7 +1265,7 @@ final List<Landmark> landmarks = [
   Landmark(
     'tejedores',
     'Gremio de tejedores',
-    10,
+    9,
     1,
     'Hilos que se cruzan para hacer algo más fuerte. Un oficio que se '
         'sostiene entre todos.',
