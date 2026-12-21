@@ -1265,7 +1265,7 @@ final List<Landmark> landmarks = [
   Landmark(
     'tejedores',
     'Gremio de tejedores',
-    9,
+    10,
     1,
     'Hilos que se cruzan para hacer algo más fuerte. Un oficio que se '
         'sostiene entre todos.',
@@ -1281,56 +1281,33 @@ final List<Landmark> landmarks = [
         ridge: true,
         fixed: true,
       );
-      void rueca(double dx, double dz, double at, [double w = 1.45]) => m.box(
+      // La casa del gremio: la planta baja abierta, con sus pilares, donde
+      // se hila en la rueca, y arriba la planta cerrada. Pegado, el
+      // cobertizo más bajo del telar. Nada queda fuera.
+      m.plinth(4.5, 2.4, 0.15);
+      final suelo = m.y;
+      const alto = 1.9;
+      m.box(PieceKind.pillars, 2.0, 2.1, alto, dx: -1.15, at: suelo);
+      m.box(
         PieceKind.spinwheel,
-        w,
+        1.3,
         0.45,
         1.3,
-        dx: dx,
-        dz: dz,
-        at: at,
+        dx: -1.15,
+        dz: 0.5,
+        at: suelo,
         ridge: true,
         fixed: true,
       );
-      if (_tej == 'a') {
-        // Todo a cubierto: el cobertizo más ancho, con el telar y la rueca.
-        m.plinth(5.7, 2.4, 0.15);
-        final suelo = m.y;
-        m.floor(2.0, 2.1, 1.3, dx: -1.75);
-        m.floor(1.95, 2.05, 1.1, dx: -1.75);
-        m.roof(2.3, 2.4, 0.9, dx: -1.75);
-        m.chimney(0.32, 0.95, dx: -2.35);
-        m.box(PieceKind.pillars, 3.4, 2.1, 1.9, dx: 0.95, at: suelo);
-        telar(0.2, 0.3, suelo);
-        rueca(1.8, 0.35, suelo, 1.25);
-        m.roof(3.6, 2.4, 0.7, dx: 1.0, at: suelo + 1.9);
-      } else if (_tej == 'b') {
-        // La rueca delante, pero sobre el mismo suelo de piedra, que sale
-        // hacia el frente como una vereda.
-        m.box(PieceKind.plinth, 4.5, 3.3, 0.15, dz: 0.45);
-        final suelo = m.y;
-        m.floor(2.0, 2.1, 1.3, dx: -1.15);
-        m.floor(1.95, 2.05, 1.1, dx: -1.15);
-        m.roof(2.3, 2.4, 0.9, dx: -1.15);
-        m.chimney(0.32, 0.95, dx: -1.75);
-        m.box(PieceKind.pillars, 2.3, 2.1, 1.9, dx: 1.0, at: suelo);
-        telar(1.0, 0.3, suelo);
-        m.roof(2.5, 2.4, 0.7, dx: 1.05, at: suelo + 1.9);
-        rueca(-1.15, 1.6, suelo);
-      } else {
-        // La planta baja de la casa, abierta: ahí se hila; arriba se vive.
-        m.plinth(4.5, 2.4, 0.15);
-        final suelo = m.y;
-        m.box(PieceKind.pillars, 2.0, 2.1, 1.75, dx: -1.15, at: suelo);
-        rueca(-1.15, 0.35, suelo, 1.3);
-        m.y = suelo + 1.75;
-        m.floor(2.0, 2.1, 1.1, dx: -1.15);
-        m.roof(2.3, 2.4, 0.9, dx: -1.15);
-        m.chimney(0.32, 0.95, dx: -1.75);
-        m.box(PieceKind.pillars, 2.3, 2.1, 1.9, dx: 1.0, at: suelo);
-        telar(1.0, 0.3, suelo);
-        m.roof(2.5, 2.4, 0.7, dx: 1.05, at: suelo + 1.9);
-      }
+      m.y = suelo + alto;
+      m.floor(2.0, 2.1, 1.1, dx: -1.15);
+      m.roof(2.3, 2.4, 0.9, dx: -1.15);
+      m.chimney(0.36, 1.35, dx: -1.75);
+      m.box(PieceKind.pillars, 2.3, 2.1, alto, dx: 1.0, at: suelo);
+      telar(1.0, 0.3, suelo);
+      // El tejado del cobertizo arranca justo donde termina la pared de la
+      // casa, sin meterse en ella.
+      m.roof(2.48, 2.4, 0.7, dx: 1.1, at: suelo + alto);
     },
   ),
 
@@ -2816,5 +2793,3 @@ final List<Landmark> landmarks = [
     rigid: true,
   ),
 ];
-
-const _tej = String.fromEnvironment('TEJ', defaultValue: 'a');
