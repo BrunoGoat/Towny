@@ -127,10 +127,6 @@ class Landmark {
 /// The order here is not the order they are built in — [LandmarkPlan] shuffles
 /// within each tier — so entries can be appended freely without moving anything
 /// that is already standing in somebody's town.
-const _cecaCosto = String.fromEnvironment('CECA', defaultValue: 'V1') == 'V3'
-    ? 12
-    : 10;
-
 final List<Landmark> landmarks = [
   // ------------------------------------------------------------------ tier 0
   // The small works: a day's walk apart in a real village, a week apart here.
@@ -1221,44 +1217,26 @@ final List<Landmark> landmarks = [
   Landmark(
     'ceca',
     'Casa de la moneda',
-    _cecaCosto,
+    10,
     1,
     'Monedas con el sello del pueblo, que viajan lejos y llevan su '
         'nombre con orgullo.',
     (m) {
       // Un edificio serio y simétrico. En medio de la fachada, un cuerpo que
-      // sale: abajo con ventanas como el resto —un paño liso hasta el suelo
-      // pedía una puerta— y arriba ciego, con la moneda de oro encastrada
-      // como un sello.
-      const v = String.fromEnvironment('CECA', defaultValue: 'V1');
-      const sale = 0.6, ancho = 1.6, moneda = 0.9;
-      // Sale lo justo para quedar al filo del zócalo.
-      const centro = 1.9 / 2 + 0.15 - sale / 2;
-      final alto = moneda * m.objectHeight / m.storey;
-      final w = v == 'V3' ? 2.6 : 4.0;
-      const d = 1.9, frente = d / 2;
-      m.plinth(v == 'V3' ? 5.6 : w + 0.3, d + 0.3, 0.3);
+      // sale apenas, con ventanas en las dos plantas como el resto, y encima
+      // un frontón grande: en su triángulo va la moneda de oro, que es para
+      // lo que sirve un frontón. Una moneda sobre la pared lisa parecía
+      // pegada.
+      const w = 4.0, d = 1.9, frente = d / 2;
+      const ancho = 2.4, sale = 0.5;
+      // El cuerpo central llega justo al filo del zócalo.
+      const centro = frente + 0.15 - sale / 2;
+      m.plinth(w + 0.3, d + 0.3, 0.3);
       m.floor(w, d, 1.35);
       final medio = m.y;
       m.floor(w - 0.05, d - 0.05, 1.15);
       final cornisa = m.y;
       m.roof(w + 0.3, d + 0.3, 0.8);
-      if (v == 'V3') {
-        // Dos alas bajas, una a cada lado.
-        for (final x in [-1.95, 1.95]) {
-          m.box(
-            PieceKind.floor,
-            1.3,
-            d - 0.3,
-            medio - 0.3,
-            dx: x,
-            at: 0.3,
-            ridge: true,
-          );
-          m.roof(1.5, d, 0.6, dx: x, at: medio, along: false);
-        }
-      }
-      // El cuerpo central: abajo con ventanas, arriba ciego.
       m.box(
         PieceKind.floor,
         ancho,
@@ -1268,69 +1246,39 @@ final List<Landmark> landmarks = [
         at: 0.3,
         ridge: true,
       );
-      if (v == 'V2') {
-        final torre = cornisa + 1.5;
-        m.box(
-          PieceKind.blindfloor,
-          ancho,
-          1.3,
-          torre - medio,
-          dz: centro + sale / 2 - 0.65,
-          at: medio,
-          ridge: true,
-        );
-        m.box(
-          PieceKind.hiproof,
-          ancho + 0.3,
-          1.6,
-          0.75,
-          dz: centro + sale / 2 - 0.65,
-          ridge: true,
-          at: torre,
-        );
-        m.box(
-          PieceKind.bigcoin,
-          moneda,
-          0.1,
-          moneda,
-          dz: centro + sale / 2 + 0.03,
-          at: torre - 0.2 - alto,
-          ridge: true,
-          fixed: true,
-        );
-      } else {
-        m.box(
-          PieceKind.blindfloor,
-          ancho,
-          sale,
-          cornisa - medio,
-          dz: centro,
-          at: medio,
-          ridge: true,
-        );
-        m.roof(
-          ancho + 0.2,
-          1.5,
-          0.75,
-          dz: frente - 0.5,
-          at: cornisa,
-          along: false,
-        );
-        m.box(
-          PieceKind.bigcoin,
-          moneda,
-          0.1,
-          moneda,
-          dz: centro + sale / 2 + 0.03,
-          at: cornisa - 0.12 - alto,
-          ridge: true,
-          fixed: true,
-        );
-      }
-      if (v != 'V3') {
-        m.chimney(0.36, 1.0, dx: -1.5, dz: -0.3);
-        m.chimney(0.36, 1.0, dx: 1.5, dz: -0.3);
-      }
+      m.box(
+        PieceKind.floor,
+        ancho,
+        sale,
+        cornisa - medio,
+        dz: centro,
+        at: medio,
+        ridge: true,
+      );
+      // El frontón: más alto que el tejado, para que mande.
+      const alzada = 1.3, vuelo = 0.12;
+      final cara = centro + sale / 2 + vuelo;
+      m.roof(
+        ancho + 0.3,
+        // De lado a lado: atrás hace el mismo hastial, sin moneda.
+        cara * 2,
+        alzada,
+        at: cornisa,
+        along: false,
+      );
+      const moneda = 0.7;
+      m.box(
+        PieceKind.bigcoin,
+        moneda,
+        0.1,
+        moneda,
+        dz: cara + 0.03,
+        at: cornisa + 0.08,
+        ridge: true,
+        fixed: true,
+      );
+      m.chimney(0.36, 1.0, dx: -1.6, dz: -0.3);
+      m.chimney(0.36, 1.0, dx: 1.6, dz: -0.3);
     },
   ),
 

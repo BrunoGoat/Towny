@@ -3502,23 +3502,6 @@ List<Solid> _monedaGrande(
         cz + 0.05,
         _hierro,
       ),
-    // Encastrada: detrás, una placa de piedra cuadrada que le hace de marco,
-    // para que no parezca pegada en la pared.
-    if (cy - r * 0.9 <= y0 + 0.05) ...[
-      Solid(
-        i,
-        boxFaces(
-          cx - r * 1.28,
-          cy - r * 1.28,
-          cz - ancho * 1.1,
-          cx + r * 1.28,
-          cy + r * 1.28,
-          cz - ancho * 0.25,
-          Surface.stone,
-          ao: 0.84,
-        ),
-      ),
-    ],
     Solid(i, _discoDeCanto(cx, cy, cz, r, ancho, _oro)),
     Solid(i, _discoDeCanto(cx, cy, cz, r * 0.62, ancho * 1.2, _oroOscuro)),
   ];
