@@ -1265,7 +1265,7 @@ final List<Landmark> landmarks = [
   Landmark(
     'tejedores',
     'Gremio de tejedores',
-    _tejN,
+    9,
     1,
     'Hilos que se cruzan para hacer algo más fuerte. Un oficio que se '
         'sostiene entre todos.',
@@ -1281,48 +1281,28 @@ final List<Landmark> landmarks = [
         ridge: true,
         fixed: true,
       );
-      // ignore: unused_element
-      void pila(double dx, double dz, double at) => m.box(
-        PieceKind.bolts,
-        0.7,
-        0.5,
-        0.5,
-        dx: dx,
-        dz: dz,
-        at: at,
+      // La casa del gremio, de dos plantas, y pegado el cobertizo más bajo
+      // donde está el telar. Delante de la casa, la rueca.
+      m.plinth(4.5, 2.4, 0.15);
+      final suelo = m.y;
+      m.floor(2.0, 2.1, 1.3, dx: -1.15);
+      m.floor(1.95, 2.05, 1.1, dx: -1.15);
+      m.roof(2.3, 2.4, 0.9, dx: -1.15);
+      m.chimney(0.32, 0.95, dx: -1.75);
+      m.box(PieceKind.pillars, 2.3, 2.1, 1.9, dx: 1.0, at: suelo);
+      telar(1.0, 0.3, suelo);
+      m.roof(2.5, 2.4, 0.7, dx: 1.05, at: suelo + 1.9);
+      m.box(
+        PieceKind.spinwheel,
+        1.45,
+        0.45,
+        1.3,
+        dx: -1.15,
+        dz: 1.75,
+        at: 0,
         ridge: true,
         fixed: true,
       );
-      if (_tej == 'a') {
-        // La casa de dos plantas y, pegado, el cobertizo más bajo del telar.
-        m.plinth(4.5, 2.4, 0.15);
-        final suelo = m.y;
-        m.floor(2.0, 2.1, 1.3, dx: -1.15);
-        m.floor(1.95, 2.05, 1.1, dx: -1.15);
-        m.roof(2.3, 2.4, 0.9, dx: -1.15);
-        m.box(PieceKind.pillars, 2.3, 2.1, 1.9, dx: 1.0, at: suelo);
-        telar(1.0, 0.3, suelo);
-        m.roof(2.5, 2.4, 0.7, dx: 1.05, at: suelo + 1.9);
-      } else if (_tej == 'b') {
-        // Un solo techo: la casa angosta y el taller abierto con dos telares.
-        m.plinth(4.9, 2.3, 0.15);
-        final suelo = m.y;
-        m.floor(1.7, 2.0, 2.0, dx: -1.5);
-        m.box(PieceKind.pillars, 3.0, 2.0, 2.0, dx: 0.85, at: suelo);
-        telar(0.1, 0.3, suelo);
-        telar(1.6, 0.3, suelo);
-        m.roof(5.1, 2.4, 1.0);
-      } else {
-        // Un solo techo, la casa en dos plantas y con chimenea.
-        m.plinth(4.2, 2.3, 0.15);
-        final suelo = m.y;
-        m.floor(2.0, 2.0, 1.05, dx: -1.0);
-        m.floor(2.0, 2.0, 0.95, dx: -1.0);
-        m.box(PieceKind.pillars, 2.0, 2.0, 2.0, dx: 1.0, at: suelo);
-        telar(1.0, 0.3, suelo);
-        m.roof(4.4, 2.4, 1.0);
-        m.chimney(0.32, 0.9, dx: -1.4);
-      }
     },
   ),
 
@@ -2808,6 +2788,3 @@ final List<Landmark> landmarks = [
     rigid: true,
   ),
 ];
-
-const _tej = String.fromEnvironment('TEJ', defaultValue: 'a');
-const _tejN = _tej == 'b' ? 6 : 7;

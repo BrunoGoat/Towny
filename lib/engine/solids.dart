@@ -403,6 +403,9 @@ List<Solid> solidsOf(
     case PieceKind.bolts:
       return _telas(i, x0, y0, z0, x1, y1, z1);
 
+    case PieceKind.spinwheel:
+      return _rueca(i, x0, y0, z0, x1, y1, z1);
+
     case PieceKind.coinbench:
       return _mesaDeAcunar(i, x0, y0, z0, x1, y1, z1);
 
@@ -6182,5 +6185,79 @@ List<Solid> _telas(
         _tintes[k],
         ao: k.isEven ? 1.0 : 0.94,
       ),
+  ];
+}
+
+/// La rueca de hilar: el banco bajo, la rueda grande de canto entre sus dos
+/// montantes y, en la otra punta, la vara con el copo de lana.
+List<Solid> _rueca(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const madera = 0xFF7A5634, clara = 0xFFE3D2AE, lana = 0xFFF1ECDF;
+  final cz = (z0 + z1) / 2, h = y1 - y0;
+  final r = h * 0.43;
+  final rx = x1 - r - 0.02, ry = y1 - r;
+  final banco = y0 + h * 0.3;
+  const p = 0.07;
+  return [
+    _caja(i, x0, banco - 0.07, z0 + 0.04, x1 - 0.1, banco, z1 - 0.04, madera),
+    for (final px in [x0 + 0.03, x1 - 0.2])
+      for (final pz in [z0 + 0.05, z1 - 0.05 - p])
+        _caja(i, px, y0, pz, px + p, banco - 0.07, pz + p, madera, ao: 0.85),
+    // Los montantes de la rueda, uno por delante y otro por detrás.
+    for (final pz in [z0 + 0.03, z1 - 0.03 - p])
+      _caja(i, rx - p / 2, banco, pz, rx + p / 2, ry + 0.05, pz + p, madera),
+    Solid(i, _discoDeCanto(rx, ry, cz, r, 0.07, madera)),
+    Solid(i, _discoDeCanto(rx, ry, cz, r * 0.78, 0.085, clara)),
+    // Los rayos, en cruz, y el cubo.
+    _caja(
+      i,
+      rx - r * 0.8,
+      ry - 0.03,
+      cz - 0.05,
+      rx + r * 0.8,
+      ry + 0.03,
+      cz + 0.05,
+      madera,
+    ),
+    _caja(
+      i,
+      rx - 0.03,
+      ry - r * 0.8,
+      cz - 0.05,
+      rx + 0.03,
+      ry + r * 0.8,
+      cz + 0.05,
+      madera,
+    ),
+    Solid(i, _discoDeCanto(rx, ry, cz, r * 0.2, 0.13, madera)),
+    // La vara y el copo de lana.
+    _caja(
+      i,
+      x0 + 0.08,
+      banco,
+      cz - 0.03,
+      x0 + 0.14,
+      y0 + h * 0.8,
+      cz + 0.03,
+      madera,
+    ),
+    _caja(
+      i,
+      x0 + 0.01,
+      y0 + h * 0.62,
+      cz - 0.1,
+      x0 + 0.21,
+      y0 + h * 0.9,
+      cz + 0.1,
+      lana,
+      ao: 1.05,
+    ),
   ];
 }

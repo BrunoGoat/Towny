@@ -73,6 +73,9 @@ enum PieceKind {
   /// Una pila de telas dobladas.
   bolts,
 
+  /// La rueca: el banco, la rueda grande y el copo de lana.
+  spinwheel,
+
   /// A run of stakes: a stockade, a pen, a vine trellis.
   palisade,
 
@@ -433,6 +436,7 @@ class Mason {
     PieceKind.coinbench,
     PieceKind.loom,
     PieceKind.bolts,
+    PieceKind.spinwheel,
   };
 
   /// Objetos que van de punta a punta de una fachada: de ancho, el de ella.
