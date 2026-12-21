@@ -281,6 +281,7 @@ class Spec {
 /// El dibujo de un cartel de oficio, o el material de lo que lo tiene.
 enum Motif {
   none,
+  dye,
   bread,
   horseshoe,
   coin,

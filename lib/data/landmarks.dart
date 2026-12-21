@@ -1265,25 +1265,44 @@ final List<Landmark> landmarks = [
   Landmark(
     'tejedores',
     'Gremio de tejedores',
-    11,
+    _tejN,
     1,
     'Hilos que se cruzan para hacer algo más fuerte. Un oficio que se '
         'sostiene entre todos.',
     (m) {
-      // El gremio: la casa grande con el soportal donde se vende, y delante
-      // los tendederos con las telas teñidas de colores, que es lo que se ve
-      // desde lejos. El cartel con las telas, en la esquina.
-      m.plinth(2.9, 2.3, 0.34);
-      m.floor(2.6, 2.0, 1.25);
-      m.floor(2.55, 1.95, 1.1);
-      m.arcade(2.5, 1.0, 1.9, rise: true);
-      m.roof(2.95, 2.4, 0.9);
-      m.dormer(0.7, 0.6, dz: 0.95);
-      m.chimney(0.32, 0.95, dx: -0.95);
-      m.sign(Motif.cloth, dx: 1.0, front: 1.0, at: 1.4);
-      m.cloths(2.2, 1.5, dx: -1.2, dz: 2.1);
-      m.cloths(2.2, 1.35, dx: 1.25, dz: 2.25);
-      m.field(2.8, 1.0, dz: -2.3);
+      if (_tej == 'a') {
+        m.plinth(3.0, 2.3, 0.3);
+        m.floor(2.7, 2.0, 1.3);
+        m.floor(2.65, 1.95, 1.1);
+        m.roof(3.05, 2.4, 0.9);
+        m.chimney(0.32, 0.95, dx: -0.95);
+        m.cloths(3.2, 1.5, dz: 2.6);
+      } else if (_tej == 'b') {
+        m.plinth(3.4, 2.3, 0.3);
+        m.floor(3.1, 2.0, 1.35);
+        m.box(PieceKind.plinth, 3.2, 2.1, 0.08);
+        final piso = m.y;
+        m.pillars(3.1, 2.0, 1.25);
+        m.box(
+          PieceKind.cloth,
+          2.5,
+          0.2,
+          0.98,
+          dz: 0.72,
+          at: piso * m.storey / m.objectHeight,
+          ridge: true,
+          along: true,
+        );
+        m.roof(3.5, 2.4, 0.9);
+        m.cloths(3.2, 1.5, dz: 2.6);
+      } else {
+        m.plinth(3.7, 2.0, 0.2);
+        m.floor(3.4, 1.7, 1.3);
+        m.roof(3.8, 2.1, 0.9);
+        m.chimney(0.32, 0.95, dx: -1.2);
+        m.barrel(2.0, 0.6, dx: -1.1, dz: 1.6, motif: Motif.dye);
+        m.cloths(2.6, 1.5, dx: 0.9, dz: 2.5);
+      }
     },
   ),
 
@@ -2769,3 +2788,6 @@ final List<Landmark> landmarks = [
     rigid: true,
   ),
 ];
+
+const _tej = String.fromEnvironment('TEJ', defaultValue: 'a');
+const _tejN = _tej == 'b' ? 8 : 6;

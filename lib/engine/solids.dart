@@ -2911,7 +2911,7 @@ List<Solid> _emblema(
   const azul = 0xFF3E5E8E, uva = 0xFF6A3A6E, verde = 0xFF5E7A3A;
   final rects = <(double, double, double, double, int)>[
     ...switch (m) {
-      Motif.bread || Motif.none || Motif.fruit || Motif.straw => [
+      Motif.bread || Motif.none || Motif.fruit || Motif.straw || Motif.dye => [
         (-0.85, -0.35, 0.85, 0.35, pan),
         (-0.6, 0.35, 0.6, 0.6, pan),
       ],
@@ -3111,6 +3111,59 @@ List<Solid> _tonel(int i, TownPiece p, double y0, double y1) {
     ];
   }
 
+  // Las tinas de teñir: tres abiertas en fila, cada una con su tinte.
+  if (p.motif == Motif.dye) {
+    const tintes = [0xFF3E5E8E, 0xFFA8382E, 0xFFD8A83A];
+    final r = p.w / 6.6;
+    Solid caja(
+      double ccx,
+      double rr,
+      double ya,
+      double yb,
+      int tint,
+      double ao,
+    ) => Solid(
+      i,
+      prismFaces(
+        Plaza.ring(ccx, cz, rr),
+        ya,
+        yb,
+        Surface.own,
+        ao: ao,
+        tint: tint,
+      ),
+    );
+    return [
+      for (var k = 0; k < 3; k++) ...[
+        caja(cx + (k - 1) * r * 2.2, r * 0.9, y0, y0 + h * 0.12, madera, 0.9),
+        caja(
+          cx + (k - 1) * r * 2.2,
+          r,
+          y0 + h * 0.12,
+          y0 + h * 0.9,
+          madera,
+          0.98,
+        ),
+        caja(
+          cx + (k - 1) * r * 2.2,
+          r * 1.03,
+          y0 + h * 0.55,
+          y0 + h * 0.65,
+          aro,
+          0.85,
+        ),
+        caja(
+          cx + (k - 1) * r * 2.2,
+          r * 0.82,
+          y0 + h * 0.9,
+          y1,
+          tintes[k],
+          1.05,
+        ),
+      ],
+    ];
+  }
+
   if (p.motif == Motif.fruit) {
     // Hondo: los tres juntos. Atrás, a un lado, la pareja de cerrados; y
     // delante, al otro, el abierto con la fruta.
@@ -3241,7 +3294,7 @@ List<Solid> _tendedero(
   bool along,
 ) {
   const palo = 0xFF6B573F;
-  const colores = [0xFF3E5E8E, 0xFFA8382E, 0xFFD8A83A, 0xFF5E7A3A];
+  const colores = [0xFF3E5E8E, 0xFFA8382E, 0xFFD8A83A, 0xFF7A4A8A];
   final out = <Solid>[];
   final largo = along ? x1 - x0 : z1 - z0;
   final cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
