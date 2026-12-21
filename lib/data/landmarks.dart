@@ -127,6 +127,9 @@ class Landmark {
 /// The order here is not the order they are built in — [LandmarkPlan] shuffles
 /// within each tier — so entries can be appended freely without moving anything
 /// that is already standing in somebody's town.
+const _ceca = String.fromEnvironment('CECA', defaultValue: 'A');
+const _cecaCosto = _ceca == 'A' ? 12 : 10;
+
 final List<Landmark> landmarks = [
   // ------------------------------------------------------------------ tier 0
   // The small works: a day's walk apart in a real village, a week apart here.
@@ -1217,25 +1220,37 @@ final List<Landmark> landmarks = [
   Landmark(
     'ceca',
     'Casa de la moneda',
-    15,
+    _cecaCosto,
     1,
     'Monedas con el sello del pueblo, que viajan lejos y llevan su '
         'nombre con orgullo.',
     (m) {
-      // Una ceca es un sitio cerrado: tapia alta alrededor, un bloque ciego
-      // dentro y la torre del arca en una esquina. Nada de esto se parece a
-      // una casa grande, que es lo que era antes.
-      m.box(PieceKind.parapet, 5.2, 0.32, 1.15, dz: -2.6, at: 0);
-      m.box(PieceKind.parapet, 5.2, 0.32, 1.15, dz: 2.6, at: 0);
-      m.box(PieceKind.parapet, 0.32, 5.5, 1.15, dx: -2.6, at: 0);
-      m.box(PieceKind.parapet, 0.32, 5.5, 1.15, dx: 2.6, at: 0);
-      m.plinth(2.7, 2.1, 0.4);
+      // Una ceca es un sitio cerrado: tapia alrededor, la casa donde se
+      // funde y se acuña —con su chimenea— y la torre del arca en una
+      // esquina. Lo que dice «monedas» es el oro: la moneda grande en lo alto
+      // de la torre y un cofre abierto en el patio.
+      const v = String.fromEnvironment('CECA', defaultValue: 'A');
+      void fijo(
+        PieceKind k,
+        double w,
+        double d,
+        double h, {
+        double dx = 0,
+        double dz = 0,
+        double at = 0,
+      }) => m.box(k, w, d, h, dx: dx, dz: dz, at: at, ridge: true, fixed: true);
+      if (v == 'A') {
+        m.box(PieceKind.parapet, 5.2, 0.32, 0.75, dz: -2.6, at: 0);
+        m.box(PieceKind.parapet, 5.2, 0.32, 0.75, dz: 2.6, at: 0);
+        m.box(PieceKind.parapet, 0.32, 5.5, 0.75, dx: -2.6, at: 0);
+        m.box(PieceKind.parapet, 0.32, 5.5, 0.75, dx: 2.6, at: 0);
+      }
+      m.plinth(2.7, 2.1, 0.3);
       m.floor(2.4, 1.8, 1.35);
-      m.floor(2.35, 1.75, 1.15);
+      if (v == 'B') m.floor(2.35, 1.75, 1.15);
       m.roof(2.7, 2.1, 0.75);
-      m.chimney(0.34, 1.0, dx: -0.85);
-      m.chimney(0.3, 0.9, dx: 0.85);
-      m.box(PieceKind.floor, 1.15, 1.15, 3.1, dx: 1.6, dz: -1.5, at: 0);
+      m.chimney(0.4, 1.1, dx: -0.8);
+      m.box(PieceKind.blindfloor, 1.15, 1.15, 3.1, dx: 1.6, dz: -1.5, at: 0);
       m.box(
         PieceKind.parapet,
         1.35,
@@ -1246,9 +1261,9 @@ final List<Landmark> landmarks = [
         ridge: true,
         at: 3.1,
       );
-      m.banner(1.05, dx: 1.6, dz: -1.5, at: 3.42);
-      m.sign(Motif.coin, dx: 0.7, front: 0.9, at: 1.75);
-      m.stair(1.3, 0.4, 0.75, dz: 1.5);
+      fijo(PieceKind.bigcoin, 0.95, 0.16, 1.15, dx: 1.6, dz: -1.5, at: 3.42);
+      fijo(PieceKind.coinchest, 0.7, 0.5, 0.5, dx: -1.2, dz: 1.75);
+      if (v == 'B') fijo(PieceKind.coinchest, 0.7, 0.5, 0.5, dx: 0.0, dz: 1.75);
     },
   ),
 

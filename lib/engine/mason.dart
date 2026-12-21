@@ -55,6 +55,12 @@ enum PieceKind {
   /// Un puesto de mercado: mesa de madera con tres cajones de fruta y verdura.
   stall,
 
+  /// Una moneda de oro grande, de canto, sobre un pie: la enseña de la ceca.
+  bigcoin,
+
+  /// Un cofre de madera abierto, lleno de monedas de oro.
+  coinchest,
+
   /// A run of stakes: a stockade, a pen, a vine trellis.
   palisade,
 
@@ -407,6 +413,8 @@ class Mason {
     PieceKind.olive,
     PieceKind.olivebasket,
     PieceKind.stall,
+    PieceKind.bigcoin,
+    PieceKind.coinchest,
   };
 
   /// Objetos que van de punta a punta de una fachada: de ancho, el de ella.

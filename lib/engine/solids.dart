@@ -357,6 +357,12 @@ List<Solid> solidsOf(
     case PieceKind.stall:
       return _puesto(i, x0, y0, z0, x1, y1, z1, piece.alongX);
 
+    case PieceKind.bigcoin:
+      return _monedaGrande(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.coinchest:
+      return _cofre(i, x0, y0, z0, x1, y1, z1);
+
     case PieceKind.tree:
       final ht = y1 - y0;
       final trunk = piece.w * 0.16;
@@ -3464,6 +3470,96 @@ List<Solid> _puesto(
     );
   }
   return out;
+}
+
+const int _oro = 0xFFE2B33C, _oroOscuro = 0xFFB88A24;
+
+/// La moneda grande: un disco de oro de canto, mirando al frente, con el
+/// sello hundido en el centro, sobre un pie corto de hierro.
+List<Solid> _monedaGrande(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  final cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  final r = math.min(x1 - x0, y1 - y0) / 2;
+  final cy = y1 - r;
+  final ancho = math.min(z1 - z0, r * 0.3);
+  return [
+    _caja(
+      i,
+      cx - 0.05,
+      y0,
+      cz - 0.05,
+      cx + 0.05,
+      cy - r * 0.9,
+      cz + 0.05,
+      _hierro,
+    ),
+    Solid(i, _discoDeCanto(cx, cy, cz, r, ancho, _oro)),
+    Solid(i, _discoDeCanto(cx, cy, cz, r * 0.62, ancho * 1.2, _oroOscuro)),
+  ];
+}
+
+/// El cofre: caja de madera con flejes de hierro, abierto, la tapa echada
+/// para atrás y las monedas de oro amontonadas por encima del borde.
+List<Solid> _cofre(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  final h = y1 - y0, d = z1 - z0;
+  final borde = y0 + h * 0.62;
+  const madera = 0xFF6E4A2C;
+  final w = x1 - x0;
+  return [
+    _caja(i, x0, y0, z0 + d * 0.22, x1, borde, z1, madera),
+    for (final f in [0.18, 0.82])
+      _caja(
+        i,
+        x0 + w * f - 0.03,
+        y0,
+        z0 + d * 0.22 - 0.01,
+        x0 + w * f + 0.03,
+        borde + 0.01,
+        z1 + 0.01,
+        _hierro,
+        ao: 0.85,
+      ),
+    // La tapa, de pie detrás, abierta.
+    _caja(i, x0, borde - h * 0.05, z0, x1, y1, z0 + d * 0.16, madera, ao: 0.9),
+    // El oro: un colchón y un montoncito encima.
+    _caja(
+      i,
+      x0 + 0.04,
+      borde,
+      z0 + d * 0.26,
+      x1 - 0.04,
+      borde + h * 0.12,
+      z1 - 0.04,
+      _oro,
+      ao: 1.04,
+    ),
+    _caja(
+      i,
+      x0 + w * 0.28,
+      borde + h * 0.12,
+      z0 + d * 0.4,
+      x1 - w * 0.28,
+      borde + h * 0.24,
+      z1 - d * 0.18,
+      _oro,
+      ao: 1.08,
+    ),
+  ];
 }
 
 /// Un disco de canto, de ocho lados, en el plano XY y de [ancho] en z.
