@@ -127,8 +127,12 @@ class Landmark {
 /// The order here is not the order they are built in — [LandmarkPlan] shuffles
 /// within each tier — so entries can be appended freely without moving anything
 /// that is already standing in somebody's town.
-const _ceca = String.fromEnvironment('CECA', defaultValue: 'B1');
-const _cecaCosto = _ceca == 'B1' ? 10 : 9;
+const _ceca = String.fromEnvironment('CECA', defaultValue: 'I1');
+const _cecaCosto = _ceca == 'B2' || _ceca == 'B3'
+    ? 9
+    : _ceca == 'I2'
+    ? 11
+    : 10;
 
 final List<Landmark> landmarks = [
   // ------------------------------------------------------------------ tier 0
@@ -1229,7 +1233,7 @@ final List<Landmark> landmarks = [
       // funde y se acuña —con su chimenea— y la torre del arca en una
       // esquina. Lo que dice «monedas» es el oro: la moneda grande en lo alto
       // de la torre y un cofre abierto en el patio.
-      const v = String.fromEnvironment('CECA', defaultValue: 'B1');
+      const v = String.fromEnvironment('CECA', defaultValue: 'I1');
       void fijo(
         PieceKind k,
         double w,
@@ -1239,7 +1243,72 @@ final List<Landmark> landmarks = [
         double dz = 0,
         double at = 0,
       }) => m.box(k, w, d, h, dx: dx, dz: dz, at: at, ridge: true, fixed: true);
-      if (v == 'B1') {
+      if (v == 'I1' || v == 'I2' || v == 'I3') {
+        const torre = 4.4;
+        m.box(
+          PieceKind.blindfloor,
+          1.2,
+          1.2,
+          v == 'I2' ? 3.4 : torre,
+          dz: -1.2,
+          at: 0,
+        );
+        if (v == 'I1') {
+          // Como el reloj de una torre: en la cara de delante, arriba.
+          fijo(PieceKind.bigcoin, 0.9, 0.1, 0.9, dz: -0.56, at: torre - 1.05);
+          m.box(
+            PieceKind.hiproof,
+            1.5,
+            1.5,
+            0.75,
+            dz: -1.2,
+            ridge: true,
+            at: torre,
+          );
+        } else if (v == 'I2') {
+          // En un campanario abierto, donde iría la campana.
+          m.box(
+            PieceKind.pillars,
+            1.2,
+            1.2,
+            1.3,
+            dz: -1.2,
+            ridge: true,
+            at: 3.4,
+          );
+          fijo(PieceKind.bigcoin, 0.85, 0.14, 0.85, dz: -1.2, at: 3.5);
+          m.box(
+            PieceKind.hiproof,
+            1.5,
+            1.5,
+            0.75,
+            dz: -1.2,
+            ridge: true,
+            at: 4.7,
+          );
+        } else {
+          m.box(
+            PieceKind.hiproof,
+            1.5,
+            1.5,
+            0.75,
+            dz: -1.2,
+            ridge: true,
+            at: torre,
+          );
+        }
+        m.plinth(2.9, 1.9, 0.3, dz: 0.5);
+        m.floor(2.6, 1.6, 1.35, dz: 0.5);
+        m.floor(2.55, 1.55, 1.15, dz: 0.5);
+        m.roof(2.9, 1.9, 0.75, dz: 0.5);
+        m.chimney(0.4, 1.1, dx: -0.95, dz: 0.5);
+        if (v == 'I3') {
+          // Un medallón en la fachada, entre los dos pisos.
+          fijo(PieceKind.bigcoin, 0.8, 0.1, 0.8, dz: 1.33, at: 1.2);
+        }
+        fijo(PieceKind.coinchest, 0.7, 0.5, 0.5, dx: -0.6, dz: 1.85);
+        fijo(PieceKind.coinchest, 0.7, 0.5, 0.5, dx: 0.6, dz: 1.85);
+      } else if (v == 'B1') {
         // La torre del arca en el medio, detrás, más alta que el tejado.
         m.box(PieceKind.blindfloor, 1.2, 1.2, 4.1, dz: -1.2, at: 0);
         m.box(

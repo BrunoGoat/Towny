@@ -3490,16 +3490,18 @@ List<Solid> _monedaGrande(
   final cy = y1 - r;
   final ancho = math.min(z1 - z0, r * 0.3);
   return [
-    _caja(
-      i,
-      cx - 0.05,
-      y0,
-      cz - 0.05,
-      cx + 0.05,
-      cy - r * 0.9,
-      cz + 0.05,
-      _hierro,
-    ),
+    // El pie, sólo si queda lugar debajo: encastrada en una pared no lleva.
+    if (cy - r * 0.9 > y0 + 0.05)
+      _caja(
+        i,
+        cx - 0.05,
+        y0,
+        cz - 0.05,
+        cx + 0.05,
+        cy - r * 0.9,
+        cz + 0.05,
+        _hierro,
+      ),
     Solid(i, _discoDeCanto(cx, cy, cz, r, ancho, _oro)),
     Solid(i, _discoDeCanto(cx, cy, cz, r * 0.62, ancho * 1.2, _oroOscuro)),
   ];
