@@ -1270,46 +1270,54 @@ final List<Landmark> landmarks = [
     'Hilos que se cruzan para hacer algo más fuerte. Un oficio que se '
         'sostiene entre todos.',
     (m) {
-      m.plinth(3.7, 2.0, 0.2);
-      m.floor(3.4, 1.7, 1.3);
-      m.roof(3.8, 2.1, 0.9);
-      m.chimney(0.32, 0.95, dx: -1.2);
-      void telar(double dx, double dz) => m.box(
+      void telar(double dx, double dz, double at) => m.box(
         PieceKind.loom,
-        1.5,
+        1.3,
         0.6,
-        1.6,
+        1.5,
         dx: dx,
         dz: dz,
-        at: 0,
+        at: at,
         ridge: true,
         fixed: true,
       );
-      void pila(double dx, double dz) => m.box(
+      // ignore: unused_element
+      void pila(double dx, double dz, double at) => m.box(
         PieceKind.bolts,
         0.7,
         0.5,
         0.5,
         dx: dx,
         dz: dz,
-        at: 0,
+        at: at,
         ridge: true,
         fixed: true,
       );
       if (_tej == 'a') {
-        // Telar y pila de telas; sin tinas ni tendedero.
-        telar(-0.6, 1.9);
-        pila(1.0, 1.7);
+        // La nave abierta de los telares.
+        m.plinth(4.0, 2.4, 0.15);
+        final suelo = m.y;
+        m.pillars(4.0, 2.4, 2.0);
+        telar(-0.9, 0.3, suelo);
+        telar(0.9, 0.3, suelo);
+        m.roof(4.5, 2.9, 1.0);
       } else if (_tej == 'b') {
-        // Telar, tinas y pila de telas.
-        m.barrel(2.0, 0.6, dx: -1.5, dz: 1.6, motif: Motif.dye);
-        telar(0.6, 1.9);
-        pila(2.0, 1.7);
+        // Media casa, medio cobertizo: el telar a cubierto al lado.
+        m.plinth(4.2, 2.3, 0.15);
+        final suelo = m.y;
+        m.floor(2.0, 2.0, 2.0, dx: -1.0);
+        m.box(PieceKind.pillars, 2.0, 2.0, 2.0, dx: 1.0, at: suelo);
+        telar(1.0, 0.3, suelo);
+        m.roof(4.4, 2.4, 1.0);
       } else {
-        // La C de antes más el telar.
-        m.barrel(2.0, 0.6, dx: -2.0, dz: 1.5, motif: Motif.dye);
-        telar(-0.2, 1.9);
-        m.cloths(2.6, 1.5, dx: 2.2, dz: 1.9);
+        // La casa sobre el soportal: abajo se teje, arriba se vive.
+        m.plinth(3.6, 2.4, 0.15);
+        final suelo = m.y;
+        m.pillars(3.4, 2.2, 1.9);
+        telar(-0.75, 0.3, suelo);
+        telar(0.75, 0.3, suelo);
+        m.floor(3.4, 2.2, 1.15);
+        m.roof(3.8, 2.6, 0.9);
       }
     },
   ),
@@ -2798,4 +2806,4 @@ final List<Landmark> landmarks = [
 ];
 
 const _tej = String.fromEnvironment('TEJ', defaultValue: 'a');
-const _tejN = _tej == 'a' ? 6 : 7;
+const _tejN = _tej == 'c' ? 6 : 5;
