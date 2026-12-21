@@ -127,8 +127,8 @@ class Landmark {
 /// The order here is not the order they are built in — [LandmarkPlan] shuffles
 /// within each tier — so entries can be appended freely without moving anything
 /// that is already standing in somebody's town.
-const _ceca = String.fromEnvironment('CECA', defaultValue: 'A');
-const _cecaCosto = _ceca == 'A' ? 12 : 10;
+const _ceca = String.fromEnvironment('CECA', defaultValue: 'B1');
+const _cecaCosto = _ceca == 'B1' ? 10 : 9;
 
 final List<Landmark> landmarks = [
   // ------------------------------------------------------------------ tier 0
@@ -1229,7 +1229,7 @@ final List<Landmark> landmarks = [
       // funde y se acuña —con su chimenea— y la torre del arca en una
       // esquina. Lo que dice «monedas» es el oro: la moneda grande en lo alto
       // de la torre y un cofre abierto en el patio.
-      const v = String.fromEnvironment('CECA', defaultValue: 'A');
+      const v = String.fromEnvironment('CECA', defaultValue: 'B1');
       void fijo(
         PieceKind k,
         double w,
@@ -1239,31 +1239,59 @@ final List<Landmark> landmarks = [
         double dz = 0,
         double at = 0,
       }) => m.box(k, w, d, h, dx: dx, dz: dz, at: at, ridge: true, fixed: true);
-      if (v == 'A') {
-        m.box(PieceKind.parapet, 5.2, 0.32, 0.75, dz: -2.6, at: 0);
-        m.box(PieceKind.parapet, 5.2, 0.32, 0.75, dz: 2.6, at: 0);
-        m.box(PieceKind.parapet, 0.32, 5.5, 0.75, dx: -2.6, at: 0);
-        m.box(PieceKind.parapet, 0.32, 5.5, 0.75, dx: 2.6, at: 0);
+      if (v == 'B1') {
+        // La torre del arca en el medio, detrás, más alta que el tejado.
+        m.box(PieceKind.blindfloor, 1.2, 1.2, 4.1, dz: -1.2, at: 0);
+        m.box(
+          PieceKind.parapet,
+          1.4,
+          1.4,
+          0.32,
+          dz: -1.2,
+          ridge: true,
+          at: 4.1,
+        );
+        fijo(PieceKind.bigcoin, 0.95, 0.16, 1.15, dz: -1.2, at: 4.42);
+        m.plinth(2.9, 1.9, 0.3, dz: 0.5);
+        m.floor(2.6, 1.6, 1.35, dz: 0.5);
+        m.floor(2.55, 1.55, 1.15, dz: 0.5);
+        m.roof(2.9, 1.9, 0.75, dz: 0.5);
+        m.chimney(0.4, 1.1, dx: -0.95, dz: 0.5);
+        fijo(PieceKind.coinchest, 0.7, 0.5, 0.5, dx: -0.6, dz: 1.85);
+        fijo(PieceKind.coinchest, 0.7, 0.5, 0.5, dx: 0.6, dz: 1.85);
+      } else if (v == 'B2') {
+        // Sin torre: la moneda grande, sobre su pedestal, delante de la casa.
+        m.plinth(2.7, 2.1, 0.3);
+        m.floor(2.4, 1.8, 1.35);
+        m.floor(2.35, 1.75, 1.15);
+        m.roof(2.7, 2.1, 0.75);
+        m.chimney(0.4, 1.1, dx: -0.8);
+        m.box(PieceKind.plinth, 0.7, 0.5, 0.45, dz: 1.75, at: 0, ridge: true);
+        fijo(PieceKind.bigcoin, 1.1, 0.18, 1.35, dz: 1.75, at: 0.45);
+        fijo(PieceKind.coinchest, 0.7, 0.5, 0.5, dx: -1.0, dz: 1.75);
+        fijo(PieceKind.coinchest, 0.7, 0.5, 0.5, dx: 1.0, dz: 1.75);
+      } else {
+        // Casa fuerte: abajo ciega, arriba con ventanas, a cuatro aguas; y la
+        // torre corta pegada en la esquina.
+        m.plinth(2.7, 2.1, 0.3);
+        m.blindfloor(2.4, 1.8, 1.35);
+        m.floor(2.4, 1.8, 1.15);
+        m.box(PieceKind.hiproof, 2.8, 2.2, 0.8, ridge: true);
+        m.box(PieceKind.blindfloor, 1.15, 1.15, 3.4, dx: 1.35, dz: -1.0, at: 0);
+        m.box(
+          PieceKind.parapet,
+          1.35,
+          1.35,
+          0.32,
+          dx: 1.35,
+          dz: -1.0,
+          ridge: true,
+          at: 3.4,
+        );
+        fijo(PieceKind.bigcoin, 0.95, 0.16, 1.15, dx: 1.35, dz: -1.0, at: 3.72);
+        fijo(PieceKind.coinchest, 0.7, 0.5, 0.5, dx: -0.6, dz: 1.5);
+        fijo(PieceKind.coinchest, 0.7, 0.5, 0.5, dx: 0.6, dz: 1.5);
       }
-      m.plinth(2.7, 2.1, 0.3);
-      m.floor(2.4, 1.8, 1.35);
-      if (v == 'B') m.floor(2.35, 1.75, 1.15);
-      m.roof(2.7, 2.1, 0.75);
-      m.chimney(0.4, 1.1, dx: -0.8);
-      m.box(PieceKind.blindfloor, 1.15, 1.15, 3.1, dx: 1.6, dz: -1.5, at: 0);
-      m.box(
-        PieceKind.parapet,
-        1.35,
-        1.35,
-        0.32,
-        dx: 1.6,
-        dz: -1.5,
-        ridge: true,
-        at: 3.1,
-      );
-      fijo(PieceKind.bigcoin, 0.95, 0.16, 1.15, dx: 1.6, dz: -1.5, at: 3.42);
-      fijo(PieceKind.coinchest, 0.7, 0.5, 0.5, dx: -1.2, dz: 1.75);
-      if (v == 'B') fijo(PieceKind.coinchest, 0.7, 0.5, 0.5, dx: 0.0, dz: 1.75);
     },
   ),
 
