@@ -1217,55 +1217,28 @@ final List<Landmark> landmarks = [
   Landmark(
     'ceca',
     'Casa de la moneda',
-    10,
+    8,
     1,
     'Monedas con el sello del pueblo, que viajan lejos y llevan su '
         'nombre con orgullo.',
     (m) {
-      // Un edificio serio y simétrico. En medio de la fachada, un cuerpo que
-      // sale apenas, con ventanas en las dos plantas como el resto, y encima
-      // un frontón grande: en su triángulo va la moneda de oro, que es para
-      // lo que sirve un frontón. Una moneda sobre la pared lisa parecía
-      // pegada.
+      // Un edificio serio y simétrico, con las ventanas parejas de punta a
+      // punta. En medio de la fachada, un frontón grande, más alto que el
+      // tejado: en su triángulo va la moneda de oro, que es para lo que
+      // sirve un frontón. Una moneda sobre la pared lisa parecía pegada.
       const w = 4.0, d = 1.9, frente = d / 2;
-      const ancho = 2.4, sale = 0.5;
-      // El cuerpo central llega justo al filo del zócalo.
-      const centro = frente + 0.15 - sale / 2;
       m.plinth(w + 0.3, d + 0.3, 0.3);
       m.floor(w, d, 1.35);
-      final medio = m.y;
       m.floor(w - 0.05, d - 0.05, 1.15);
       final cornisa = m.y;
       m.roof(w + 0.3, d + 0.3, 0.8);
-      m.box(
-        PieceKind.floor,
-        ancho,
-        sale,
-        medio - 0.3,
-        dz: centro,
-        at: 0.3,
-        ridge: true,
-      );
-      m.box(
-        PieceKind.floor,
-        ancho,
-        sale,
-        cornisa - medio,
-        dz: centro,
-        at: medio,
-        ridge: true,
-      );
-      // El frontón: más alto que el tejado, para que mande.
-      const alzada = 1.3, vuelo = 0.12;
-      final cara = centro + sale / 2 + vuelo;
-      m.roof(
-        ancho + 0.3,
-        // De lado a lado: atrás hace el mismo hastial, sin moneda.
-        cara * 2,
-        alzada,
-        at: cornisa,
-        along: false,
-      );
+      // El frontón, de una pieza. De lado a lado: atrás hace el mismo
+      // hastial, sin moneda.
+      const alzada = 1.3, cara = frente + 0.27;
+      m.roof(2.7, cara * 2, alzada, at: cornisa, along: false);
+      m.chimney(0.36, 1.0, dx: -1.6, dz: -0.3);
+      m.chimney(0.36, 1.0, dx: 1.6, dz: -0.3);
+      // Y lo último, la moneda.
       const moneda = 0.7;
       m.box(
         PieceKind.bigcoin,
@@ -1277,8 +1250,6 @@ final List<Landmark> landmarks = [
         ridge: true,
         fixed: true,
       );
-      m.chimney(0.36, 1.0, dx: -1.6, dz: -0.3);
-      m.chimney(0.36, 1.0, dx: 1.6, dz: -0.3);
     },
   ),
 
