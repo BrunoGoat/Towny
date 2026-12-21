@@ -1242,6 +1242,19 @@ class TownLayout {
             y1: p.y1 + sube(p),
             alongX: p.alongX,
           )
+        else if (p.kind == PieceKind.pediment)
+          // El frontón, de paja como el tejado de al lado.
+          Spec(
+            kind: p.kind,
+            cx: p.cx,
+            cz: p.cz,
+            w: p.w,
+            d: p.d,
+            y0: p.y0,
+            y1: p.y1,
+            alongX: p.alongX,
+            motif: Motif.straw,
+          )
         else if (p.kind != PieceKind.roof)
           p
         else

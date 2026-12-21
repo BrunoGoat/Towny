@@ -55,6 +55,11 @@ enum PieceKind {
   /// Un puesto de mercado: mesa de madera con tres cajones de fruta y verdura.
   stall,
 
+  /// El frontispicio de un edificio serio, de una pieza: el cuerpo central
+  /// de la fachada, de dos plantas con sus ventanas, y encima el frontón, un
+  /// tejado a dos aguas de cara a la calle que cruza el edificio.
+  pediment,
+
   /// Una moneda de oro grande, de canto, sobre un pie: la enseña de la ceca.
   bigcoin,
 
@@ -288,6 +293,9 @@ enum Motif {
   grapes,
   clay,
   oil,
+
+  /// De paja, donde el pueblo techa con paja.
+  straw,
 
   /// Un tonel abierto, lleno de fruta hasta arriba.
   fruit,

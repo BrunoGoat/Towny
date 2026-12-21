@@ -1222,23 +1222,31 @@ final List<Landmark> landmarks = [
     'Monedas con el sello del pueblo, que viajan lejos y llevan su '
         'nombre con orgullo.',
     (m) {
-      // Un edificio serio y simétrico, con las ventanas parejas de punta a
-      // punta. En medio de la fachada, un frontón grande, más alto que el
-      // tejado: en su triángulo va la moneda de oro, que es para lo que
-      // sirve un frontón. Una moneda sobre la pared lisa parecía pegada.
+      // Un edificio serio y simétrico. En medio de la fachada, el
+      // frontispicio, de una pieza: un cuerpo que sale apenas, con ventanas
+      // en las dos plantas como el resto, y encima un frontón grande, más
+      // alto que el tejado. En su triángulo va la moneda de oro, que es para
+      // lo que sirve un frontón: sobre la pared lisa parecía pegada.
       const w = 4.0, d = 1.9, frente = d / 2;
       m.plinth(w + 0.3, d + 0.3, 0.3);
       m.floor(w, d, 1.35);
       m.floor(w - 0.05, d - 0.05, 1.15);
       final cornisa = m.y;
       m.roof(w + 0.3, d + 0.3, 0.8);
-      // El frontón, de una pieza. De lado a lado: atrás hace el mismo
-      // hastial, sin moneda.
+      // De lado a lado: atrás hace el mismo hastial, sin moneda.
       const alzada = 1.3, cara = frente + 0.27;
-      m.roof(2.7, cara * 2, alzada, at: cornisa, along: false);
+      m.box(
+        PieceKind.pediment,
+        2.7,
+        cara * 2,
+        cornisa - 0.3 + alzada,
+        at: 0.3,
+        ridge: true,
+      );
       m.chimney(0.36, 1.0, dx: -1.6, dz: -0.3);
       m.chimney(0.36, 1.0, dx: 1.6, dz: -0.3);
-      // Y lo último, la moneda.
+      // Y lo último, la moneda. Es un objeto, de tamaño fijo, colgado a la
+      // altura de la cornisa, que es de la casa y crece con ella.
       const moneda = 0.7;
       m.box(
         PieceKind.bigcoin,
@@ -1246,7 +1254,7 @@ final List<Landmark> landmarks = [
         0.1,
         moneda,
         dz: cara + 0.03,
-        at: cornisa + 0.08,
+        at: cornisa * m.storey / m.objectHeight + 0.08,
         ridge: true,
         fixed: true,
       );

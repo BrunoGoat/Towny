@@ -357,6 +357,31 @@ List<Solid> solidsOf(
     case PieceKind.stall:
       return _puesto(i, x0, y0, z0, x1, y1, z1, piece.alongX);
 
+    case PieceKind.pediment:
+      // De abajo arriba: la planta baja del cuerpo central, la alta, y el
+      // frontón. Las alturas, las de la casa de la moneda: plantas de 1,35 y
+      // 1,15 y un frontón de 1,3, sobre 3,8 en total.
+      final h = y1 - y0;
+      final medio = y0 + h * 1.35 / 3.8, alero = y0 + h * 2.5 / 3.8;
+      // El cuerpo, un poco más angosto que el frontón y pegado a su cara de
+      // delante, metido apenas bajo el alero.
+      final bx0 = x0 + 0.15, bx1 = x1 - 0.15;
+      final bz1 = z1 - 0.12, bz0 = bz1 - 0.5;
+      final baja = boxFaces(bx0, y0, bz0, bx1, medio, bz1, Surface.wall);
+      _hangWindows(baja, y0, medio, place);
+      final alta = boxFaces(bx0, medio, bz0, bx1, alero, bz1, Surface.wall);
+      _hangWindows(alta, medio, alero, place);
+      return [
+        Solid(i, baja),
+        Solid(i, alta),
+        Solid(
+          i,
+          piece.motif == Motif.straw
+              ? thatchFaces(x0, alero, z0, x1, y1, z1, false)
+              : gableFaces(x0, alero, z0, x1, y1, z1, false),
+        ),
+      ];
+
     case PieceKind.bigcoin:
       return _monedaGrande(i, x0, y0, z0, x1, y1, z1);
 
@@ -2874,7 +2899,7 @@ List<Solid> _emblema(
   const azul = 0xFF3E5E8E, uva = 0xFF6A3A6E, verde = 0xFF5E7A3A;
   final rects = <(double, double, double, double, int)>[
     ...switch (m) {
-      Motif.bread || Motif.none || Motif.fruit => [
+      Motif.bread || Motif.none || Motif.fruit || Motif.straw => [
         (-0.85, -0.35, 0.85, 0.35, pan),
         (-0.6, 0.35, 0.6, 0.6, pan),
       ],
