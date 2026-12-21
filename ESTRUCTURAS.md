@@ -107,7 +107,6 @@ con gente puesta al lado.
 
 ### Medianas
 
-- Mercado cubierto (13)
 - Casa de la moneda (15)
 - Gremio de tejedores (11)
 - Hospital de peregrinos (16)
@@ -278,3 +277,13 @@ con gente puesta al lado.
   el tejado en punta y las aspas, que ahora van adelante: antes estaban
   atrás y el molino se veía de espaldas. Orden: los dos sembrados, el
   zócalo, los cuatro cuerpos, la cornisa, el tejado, las aspas.
+- Mercado cubierto (9): un galpón sin paredes, de pilares de piedra atados
+  arriba por una viga, más alto que antes y con el frente abierto (sólo las
+  dos esquinas) para ver adentro; el tejado a dos aguas, sin buhardillas.
+  Adentro dos puestos y afuera otros dos, separados, bajo un solo toldo a
+  rayas (las rayas de los toldos miden siempre lo mismo: uno más largo
+  lleva más rayas). Al costado, los toneles: dos cerrados y uno abierto
+  lleno de manzanas. Se quitaron las banderas, los árboles, el charco, el
+  banco y la escalinata; antes parecía un banco o un templo. Orden: el
+  piso, los pilares, los dos puestos de adentro, el toldo, los dos puestos
+  de afuera, los toneles, el tejado.
