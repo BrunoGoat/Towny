@@ -1335,7 +1335,15 @@ final List<Landmark> landmarks = [
       m.floor(4.55, 1.85, 1.1);
       m.roof(4.9, 2.2, 0.95);
       m.chimney(0.36, 1.3, dx: -1.7);
-      m.box(PieceKind.pillars, 4.6, 1.6, 1.4, dz: 1.75, at: suelo);
+      m.box(
+        PieceKind.pillars,
+        4.6,
+        1.6,
+        1.4,
+        dz: 1.75,
+        at: suelo,
+        motif: Motif.wall,
+      );
       for (final x in [-1.25, 0.0, 1.25]) {
         m.box(
           PieceKind.cot,

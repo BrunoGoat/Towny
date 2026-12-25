@@ -352,7 +352,16 @@ List<Solid> solidsOf(
       return _cestoAceitunas(i, x0, y0, z0, x1, y1, z1);
 
     case PieceKind.pillars:
-      return _pilares(i, x0, y0, z0, x1, y1, z1);
+      return _pilares(
+        i,
+        x0,
+        y0,
+        z0,
+        x1,
+        y1,
+        z1,
+        adosado: piece.motif == Motif.wall,
+      );
 
     case PieceKind.stall:
       return _puesto(i, x0, y0, z0, x1, y1, z1, piece.alongX);
@@ -2926,7 +2935,12 @@ List<Solid> _emblema(
   const azul = 0xFF3E5E8E, uva = 0xFF6A3A6E, verde = 0xFF5E7A3A;
   final rects = <(double, double, double, double, int)>[
     ...switch (m) {
-      Motif.bread || Motif.none || Motif.fruit || Motif.straw || Motif.dye => [
+      Motif.bread ||
+      Motif.none ||
+      Motif.fruit ||
+      Motif.straw ||
+      Motif.dye ||
+      Motif.wall => [
         (-0.85, -0.35, 0.85, 0.35, pan),
         (-0.6, 0.35, 0.6, 0.6, pan),
       ],
@@ -3478,8 +3492,9 @@ List<Solid> _pilares(
   double z0,
   double x1,
   double y1,
-  double z1,
-) {
+  double z1, {
+  bool adosado = false,
+}) {
   const g = 0.3, viga = 0.32;
   final cabeza = y1 - viga;
   final out = <Solid>[
@@ -3506,9 +3521,12 @@ List<Solid> _pilares(
   );
   final nx = math.max(1, ((x1 - x0) / 1.25).round());
   final nz = math.max(1, ((z1 - z0) / 1.25).round());
-  for (var k = 0; k <= nx; k++) {
-    final x = x0 + g / 2 + (x1 - x0 - g) * k / nx;
-    pilar(x, z0 + g / 2);
+  // Atrás, la fila entera; salvo adosados a una pared, que no llevan.
+  if (!adosado) {
+    for (var k = 0; k <= nx; k++) {
+      final x = x0 + g / 2 + (x1 - x0 - g) * k / nx;
+      pilar(x, z0 + g / 2);
+    }
   }
   // El frente, sólo con las esquinas, para ver los puestos de adentro.
   pilar(x0 + g / 2, z1 - g / 2);

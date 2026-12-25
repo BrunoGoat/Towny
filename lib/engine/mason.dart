@@ -297,6 +297,10 @@ class Spec {
 /// El dibujo de un cartel de oficio, o el material de lo que lo tiene.
 enum Motif {
   none,
+
+  /// Para unos pilares: van adosados a una pared, así que atrás no llevan
+  /// ninguno; la viga descansa en la pared.
+  wall,
   dye,
   bread,
   horseshoe,
