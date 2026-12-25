@@ -83,6 +83,14 @@ enum PieceKind {
   /// Una cruz de piedra sobre su peana, para rematar un tejado.
   stonecross,
 
+  /// La estantería del boticario: el mueble de madera con sus tres estantes
+  /// llenos de frascos de colores.
+  jarshelf,
+
+  /// La mesa del almirez: una mesa chica de madera con el mortero grande de
+  /// bronce y su mano.
+  mortartable,
+
   /// A run of stakes: a stockade, a pen, a vine trellis.
   palisade,
 
@@ -450,6 +458,8 @@ class Mason {
     PieceKind.spinwheel,
     PieceKind.cot,
     PieceKind.stonecross,
+    PieceKind.jarshelf,
+    PieceKind.mortartable,
   };
 
   /// Objetos que van de punta a punta de una fachada: de ancho, el de ella.

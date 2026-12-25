@@ -1373,25 +1373,51 @@ final List<Landmark> landmarks = [
   Landmark(
     'botica',
     'Botica',
-    12,
+    _botN,
     1,
     'Hierbas, saber y cuidado al alcance de todos. Aquí empieza la '
         'curación.',
     (m) {
-      // La botica: la casa del boticario con su cartel del almirez, las
-      // tinajas de los ungüentos en la puerta y el huerto de hierbas al lado.
-      m.plinth(2.3, 1.9, 0.3);
-      m.floor(2.0, 1.65, 1.15);
-      m.floor(1.95, 1.6, 1.05);
-      m.roof(2.35, 2.0, 0.8);
-      m.dormer(0.6, 0.55, dz: 0.72);
-      m.chimney(0.3, 0.9, dx: -0.6);
-      m.sign(Motif.mortar, dx: 0.55, front: 0.825, at: 1.0);
-      m.barrel(0.32, 0.42, dx: 0.2, dz: 1.2, motif: Motif.clay);
-      m.barrel(0.32, 0.42, dx: 0.6, dz: 1.2, motif: Motif.clay);
-      m.field(1.1, 1.0, dx: -1.75, dz: 1.0);
-      m.field(1.1, 1.0, dx: -1.75, dz: -0.25);
-      m.tree(0.95, 1.7, dx: 1.8, dz: -1.35);
+      // La casa del boticario sobre su piso de piedra, que sale hacia la
+      // calle: ahí, contra la planta baja ciega, la estantería de los frascos
+      // y la mesa del almirez.
+      m.box(PieceKind.plinth, 4.3, 3.1, 0.15, dz: 0.5);
+      final suelo = m.y;
+      void estante(double dx, double w) => m.box(
+        PieceKind.jarshelf,
+        w,
+        0.34,
+        1.25,
+        dx: dx,
+        dz: 1.09,
+        at: suelo,
+        ridge: true,
+        fixed: true,
+      );
+      void almirez(double dx) => m.box(
+        PieceKind.mortartable,
+        0.6,
+        0.6,
+        1.0,
+        dx: dx,
+        dz: 1.5,
+        at: suelo,
+        ridge: true,
+        fixed: true,
+      );
+      m.box(PieceKind.blindfloor, 4.0, 1.8, 1.35, motif: Motif.wall);
+      m.floor(3.95, 1.75, 1.1);
+      m.roof(4.3, 2.1, 0.9);
+      m.chimney(0.36, 1.3, dx: -1.5);
+      if (_bot == 'b') {
+        estante(-1.3, 0.95);
+        almirez(0);
+        estante(1.3, 0.95);
+      } else {
+        estante(-0.65, 1.5);
+        almirez(1.35);
+        if (_bot == 'c') m.sign(Motif.mortar, dx: 1.35, front: 0.9, at: 1.6);
+      }
     },
   ),
 
@@ -2814,3 +2840,6 @@ final List<Landmark> landmarks = [
     rigid: true,
   ),
 ];
+
+const _bot = String.fromEnvironment('BOT', defaultValue: 'a');
+const _botN = _bot == 'a' ? 7 : 8;

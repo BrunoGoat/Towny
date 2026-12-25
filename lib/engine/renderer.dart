@@ -3330,6 +3330,8 @@ class TownPainter extends CustomPainter {
         case PieceKind.spinwheel:
         case PieceKind.cot:
         case PieceKind.stonecross:
+        case PieceKind.jarshelf:
+        case PieceKind.mortartable:
           break;
         default:
           porCasa.putIfAbsent(pc.building, () => []).add(pc);

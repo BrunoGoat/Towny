@@ -34,7 +34,18 @@ List<Solid> solidsOf(
       return [Solid(i, faces)];
 
     case PieceKind.blindfloor:
-      return [Solid(i, boxFaces(x0, y0, z0, x1, y1, z1, Surface.wall))];
+      final ciega = boxFaces(x0, y0, z0, x1, y1, z1, Surface.wall);
+      // Ciega sólo de frente: es la pared donde se apoya algo. Las otras
+      // tres llevan sus ventanas.
+      if (piece.motif == Motif.wall) {
+        final frente = ciega.where((f) => f.n.z > 0.5).toList();
+        final resto = ciega.where((f) => f.n.z <= 0.5).toList();
+        _hangWindows(resto, y0, y1, place);
+        return [
+          Solid(i, [...resto, ...frente]),
+        ];
+      }
+      return [Solid(i, ciega)];
 
     case PieceKind.stonewall || PieceKind.cellar:
       final piedra = boxFaces(
@@ -420,6 +431,12 @@ List<Solid> solidsOf(
 
     case PieceKind.stonecross:
       return _cruz(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.jarshelf:
+      return _estanteDeFrascos(i, x0, y0, z0, x1, y1, z1);
+
+    case PieceKind.mortartable:
+      return _mesaDelAlmirez(i, x0, y0, z0, x1, y1, z1);
 
     case PieceKind.coinbench:
       return _mesaDeAcunar(i, x0, y0, z0, x1, y1, z1);
@@ -6423,6 +6440,129 @@ List<Solid> _cruz(
       y0 + h * 0.62 + 2 * g,
       cz + g,
       piedra,
+    ),
+  ];
+}
+
+/// La estantería del boticario, de espaldas a la pared: el fondo, los
+/// costados y tres estantes, cada uno con su fila de frascos de colores.
+List<Solid> _estanteDeFrascos(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const madera = 0xFF7A5634, oscura = 0xFF5E4127, tapa = 0xFFE6DCC4;
+  const frascos = [0xFF5E8A4A, 0xFFC98A2E, 0xFF4E6E96, 0xFFA8382E];
+  final h = y1 - y0, w = x1 - x0;
+  const g = 0.06;
+  final out = <Solid>[
+    _caja(i, x0, y0, z0, x1, y1, z0 + 0.04, oscura),
+    _caja(i, x0, y0, z0 + 0.04, x0 + g, y1, z1, madera),
+    _caja(i, x1 - g, y0, z0 + 0.04, x1, y1, z1, madera),
+    _caja(i, x0, y1 - g, z0 + 0.04, x1, y1, z1, madera, ao: 1.03),
+  ];
+  const filas = 3;
+  final n = math.max(2, ((w - 2 * g) / 0.24).round());
+  final paso = (w - 2 * g) / n;
+  final r = math.min(paso * 0.32, (z1 - z0) * 0.3);
+  final cz = z0 + 0.04 + (z1 - z0 - 0.04) * 0.55;
+  for (var f = 0; f < filas; f++) {
+    final tabla = y0 + h * (0.12 + 0.29 * f);
+    out.add(
+      _caja(i, x0 + g, tabla - 0.05, z0 + 0.04, x1 - g, tabla, z1, madera),
+    );
+    for (var k = 0; k < n; k++) {
+      final cx = x0 + g + paso * (k + 0.5);
+      final alto = h * (0.15 + 0.03 * ((k + f) % 2));
+      out
+        ..add(
+          Solid(
+            i,
+            prismFaces(
+              Plaza.ring(cx, cz, r),
+              tabla,
+              tabla + alto,
+              Surface.own,
+              ao: 1.0,
+              tint: frascos[(k + f) % frascos.length],
+            ),
+          ),
+        )
+        ..add(
+          Solid(
+            i,
+            prismFaces(
+              Plaza.ring(cx, cz, r * 0.6),
+              tabla + alto,
+              tabla + alto + h * 0.03,
+              Surface.own,
+              ao: 1.0,
+              tint: tapa,
+            ),
+          ),
+        );
+    }
+  }
+  return out;
+}
+
+/// La mesa del almirez: la mesa chica de madera y, encima, el mortero grande
+/// de bronce —el pie, la copa que se abre— con la mano asomando.
+List<Solid> _mesaDelAlmirez(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const madera = 0xFF7A5634, oscura = 0xFF5E4127;
+  const piedra = 0xFFE6DCC4, sombra = 0xFF8E8468;
+  final h = y1 - y0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  final tapa = y0 + h * 0.5;
+  const p = 0.07;
+  final r = math.min(x1 - x0, z1 - z0) * 0.34;
+  Solid aro(double rr, double ya, double yb, int c, double ao) => Solid(
+    i,
+    prismFaces(Plaza.ring(cx, cz, rr), ya, yb, Surface.own, ao: ao, tint: c),
+  );
+  return [
+    _caja(i, x0, tapa - 0.07, z0, x1, tapa, z1, madera),
+    for (final px in [x0 + 0.02, x1 - 0.02 - p])
+      for (final pz in [z0 + 0.02, z1 - 0.02 - p])
+        _caja(i, px, y0, pz, px + p, tapa - 0.07, pz + p, oscura),
+    // El mortero de piedra clara: el pie, la copa y la boca en sombra.
+    aro(r * 0.6, tapa, tapa + h * 0.05, piedra, 0.9),
+    aro(r * 0.8, tapa + h * 0.05, tapa + h * 0.17, piedra, 0.97),
+    aro(r, tapa + h * 0.17, tapa + h * 0.3, piedra, 1.03),
+    aro(r * 0.78, tapa + h * 0.3, tapa + h * 0.315, sombra, 1.0),
+    // La mano, de madera oscura, asomando con su pomo.
+    _caja(
+      i,
+      cx - 0.045,
+      tapa + h * 0.28,
+      cz - 0.045,
+      cx + 0.045,
+      y1 - h * 0.08,
+      cz + 0.045,
+      oscura,
+      ao: 1.0,
+    ),
+    _caja(
+      i,
+      cx - 0.07,
+      y1 - h * 0.08,
+      cz - 0.07,
+      cx + 0.07,
+      y1,
+      cz + 0.07,
+      oscura,
+      ao: 1.05,
     ),
   ];
 }
