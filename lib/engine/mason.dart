@@ -76,6 +76,10 @@ enum PieceKind {
   /// La rueca: el banco, la rueda grande y el copo de lana.
   spinwheel,
 
+  /// Un catre: la cama de madera con su cabecera, el colchón, la almohada y
+  /// la manta.
+  cot,
+
   /// A run of stakes: a stockade, a pen, a vine trellis.
   palisade,
 
@@ -437,6 +441,7 @@ class Mason {
     PieceKind.loom,
     PieceKind.bolts,
     PieceKind.spinwheel,
+    PieceKind.cot,
   };
 
   /// Objetos que van de punta a punta de una fachada: de ancho, el de ella.

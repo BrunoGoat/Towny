@@ -406,6 +406,9 @@ List<Solid> solidsOf(
     case PieceKind.spinwheel:
       return _rueca(i, x0, y0, z0, x1, y1, z1);
 
+    case PieceKind.cot:
+      return _catre(i, x0, y0, z0, x1, y1, z1);
+
     case PieceKind.coinbench:
       return _mesaDeAcunar(i, x0, y0, z0, x1, y1, z1);
 
@@ -6301,6 +6304,64 @@ List<Solid> _rueca(
       y0 + h * 0.86,
       cz + 0.1,
       lana,
+      ao: 1.0,
+    ),
+  ];
+}
+
+/// Un catre, con la cabecera atrás y los pies hacia el frente: las patas y el
+/// bastidor de madera, la cabecera alta, el colchón claro, la almohada y la
+/// manta de color.
+List<Solid> _catre(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const madera = 0xFF7A5634, oscura = 0xFF5E4127;
+  const colchon = 0xFFE6DCC4, almohada = 0xFFF4F0E6, manta = 0xFF4E6E96;
+  final h = y1 - y0;
+  final somier = y0 + h * 0.42, cama = y0 + h * 0.62;
+  const p = 0.07;
+  return [
+    for (final px in [x0, x1 - p])
+      _caja(i, px, y0, z1 - p, px + p, somier, z1, oscura),
+    _caja(i, x0, y0, z0, x1, y1, z0 + 0.07, oscura),
+    _caja(i, x0, somier - 0.08, z0 + 0.07, x1, somier, z1, madera),
+    _caja(
+      i,
+      x0 + 0.03,
+      somier,
+      z0 + 0.07,
+      x1 - 0.03,
+      cama,
+      z1 - 0.02,
+      colchon,
+      ao: 1.0,
+    ),
+    _caja(
+      i,
+      x0 + 0.1,
+      cama,
+      z0 + 0.12,
+      x1 - 0.1,
+      cama + h * 0.12,
+      z0 + 0.4,
+      almohada,
+      ao: 1.03,
+    ),
+    _caja(
+      i,
+      x0 + 0.01,
+      somier + 0.03,
+      z0 + 0.48,
+      x1 - 0.01,
+      cama + 0.03,
+      z1,
+      manta,
       ao: 1.0,
     ),
   ];

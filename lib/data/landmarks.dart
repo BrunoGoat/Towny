@@ -1317,38 +1317,60 @@ final List<Landmark> landmarks = [
   Landmark(
     'hospederia',
     'Hospital de peregrinos',
-    16,
+    _hosN,
     1,
     'Un techo y un plato caliente para el viajero. La hospitalidad '
         'hecha piedra.',
     (m) {
-      // El hospital de peregrinos: la casa larga con el soportal donde se
-      // espera, el pozo para el que llega con sed y el cartel de la cama.
-      m.plinth(3.7, 2.5, 0.34);
-      m.floor(3.4, 2.2, 1.3);
-      m.floor(3.35, 2.15, 1.1);
-      m.roof(3.75, 2.6, 1.0);
-      m.arcade(3.3, 1.2, 0.75, dz: 1.6, at: 0);
-      m.roof(3.5, 1.05, 0.45, dz: 1.62, at: 1.2);
-      m.dormer(0.7, 0.6, dx: -1.15, dz: 0.8);
-      m.dormer(0.7, 0.6, dx: 1.15, dz: 0.8);
-      m.chimney(0.34, 1.05, dx: -1.3);
-      m.sign(Motif.bed, dx: 1.5, front: 1.1, at: 1.55);
-      m.box(PieceKind.plinth, 1.0, 1.0, 0.26, dx: -2.8, dz: 1.3, at: 0);
-      m.box(
-        PieceKind.parapet,
+      void catre(double dx, double dz, double at) => m.box(
+        PieceKind.cot,
         0.75,
-        0.75,
-        0.45,
-        dx: -2.8,
-        dz: 1.3,
+        1.25,
+        0.6,
+        dx: dx,
+        dz: dz,
+        at: at,
         ridge: true,
-        at: 0.26,
+        fixed: true,
       );
-      m.water(1.2, 1.2, dx: -2.8, dz: -0.2);
-      m.tree(1.25, 2.3, dx: 2.8, dz: -1.4);
-      m.palisade(3.4, 0.6, dz: -2.2);
-      m.stair(1.5, 0.34, 0.7, dz: 2.15);
+      if (_hos == 'a') {
+        // La casa de dos plantas y, delante, la galería con los catres.
+        m.box(PieceKind.plinth, 4.2, 3.9, 0.15, dz: 0.85);
+        final suelo = m.y;
+        m.floor(3.8, 1.9, 1.3);
+        m.floor(3.75, 1.85, 1.1);
+        m.roof(4.1, 2.2, 0.95);
+        m.chimney(0.36, 1.3, dx: -1.4);
+        m.box(PieceKind.pillars, 3.8, 1.7, 1.25, dz: 1.8, at: suelo);
+        for (final x in [-1.15, 0.0, 1.15]) {
+          catre(x, 1.65, suelo);
+        }
+        m.box(PieceKind.leanto, 4.0, 1.85, 0.22, dz: 1.9, at: suelo + 1.25);
+      } else if (_hos == 'b') {
+        // El dormitorio abierto abajo y la planta cerrada arriba.
+        m.plinth(4.7, 2.5, 0.15);
+        final suelo = m.y;
+        m.box(PieceKind.pillars, 4.3, 2.1, 1.6, at: suelo);
+        for (final x in [-1.3, 0.0, 1.3]) {
+          catre(x, 0.2, suelo);
+        }
+        m.y = suelo + 1.6;
+        m.floor(4.3, 2.1, 1.15);
+        m.roof(4.6, 2.4, 0.95);
+        m.chimney(0.36, 1.3, dx: -1.6);
+      } else {
+        // Baja y larga: una sola planta y la galería con cuatro catres.
+        m.box(PieceKind.plinth, 5.0, 3.9, 0.15, dz: 0.85);
+        final suelo = m.y;
+        m.floor(4.6, 1.9, 1.4);
+        m.roof(4.9, 2.2, 0.95);
+        m.chimney(0.36, 1.3, dx: -1.7);
+        m.box(PieceKind.pillars, 4.6, 1.7, 1.25, dz: 1.8, at: suelo);
+        for (final x in [-1.65, -0.55, 0.55, 1.65]) {
+          catre(x, 1.65, suelo);
+        }
+        m.box(PieceKind.leanto, 4.8, 1.85, 0.22, dz: 1.9, at: suelo + 1.25);
+      }
     },
   ),
 
@@ -2796,3 +2818,6 @@ final List<Landmark> landmarks = [
     rigid: true,
   ),
 ];
+
+const _hos = String.fromEnvironment('HOS', defaultValue: 'a');
+const _hosN = _hos == 'b' ? 8 : 10;
