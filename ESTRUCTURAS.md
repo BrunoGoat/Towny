@@ -107,7 +107,6 @@ con gente puesta al lado.
 
 ### Medianas
 
-- Hospital de peregrinos (16)
 - Botica (12)
 - Escuela de gramática (11)
 - Escribanía (11)
@@ -307,3 +306,15 @@ con gente puesta al lado.
   huerta; con tinas y ropa colgada parecía una lavandería. Orden: el piso,
   los pilares de la casa, la rueca, la planta alta, el tejado, la chimenea,
   los pilares del cobertizo, el telar, el tejado del cobertizo.
+- Hospital de peregrinos (11): la casa de dos plantas con su tejado, la
+  chimenea y una cruz de piedra en lo alto (pieza nueva). Delante, una
+  galería de pilares adosada a la casa —sólo los dos pilares de las esquinas
+  de adelante; atrás la viga descansa en la pared— con tres catres a la
+  vista (pieza nueva: cabecera de madera, sábana y almohada blancas y la
+  manta roja), bajo un tejado de una sola caída. La galería es ancha y honda
+  de sobra para que los catres entren también en los pueblos angostos. Se
+  quitaron las buhardillas, el cartel, el árbol, la empalizada, la
+  escalinata, el charco y el pozo, y los arcos de la galería, que se leían
+  como puertas. Orden: el piso, la planta baja, la planta alta, el tejado,
+  la chimenea, los pilares de la galería, los tres catres, el tejado de la
+  galería, la cruz.
