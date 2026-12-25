@@ -409,6 +409,9 @@ List<Solid> solidsOf(
     case PieceKind.cot:
       return _catre(i, x0, y0, z0, x1, y1, z1);
 
+    case PieceKind.stonecross:
+      return _cruz(i, x0, y0, z0, x1, y1, z1);
+
     case PieceKind.coinbench:
       return _mesaDeAcunar(i, x0, y0, z0, x1, y1, z1);
 
@@ -6322,7 +6325,7 @@ List<Solid> _catre(
   double z1,
 ) {
   const madera = 0xFF7A5634, oscura = 0xFF5E4127;
-  const colchon = 0xFFE6DCC4, almohada = 0xFFF4F0E6, manta = 0xFF4E6E96;
+  const colchon = 0xFFF1ECDF, almohada = 0xFFFFFFFF, manta = 0xFFA8382E;
   final h = y1 - y0;
   final somier = y0 + h * 0.42, cama = y0 + h * 0.62;
   const p = 0.07;
@@ -6357,12 +6360,51 @@ List<Solid> _catre(
       i,
       x0 + 0.01,
       somier + 0.03,
-      z0 + 0.48,
+      z0 + (z1 - z0) * 0.5,
       x1 - 0.01,
       cama + 0.03,
-      z1,
+      z0 + (z1 - z0) * 0.78,
       manta,
       ao: 1.0,
+    ),
+  ];
+}
+
+/// Una cruz de piedra: la peana, el palo y los brazos.
+List<Solid> _cruz(
+  int i,
+  double x0,
+  double y0,
+  double z0,
+  double x1,
+  double y1,
+  double z1,
+) {
+  const piedra = 0xFFD8CDB0;
+  final cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, h = y1 - y0;
+  const g = 0.07;
+  return [
+    _caja(
+      i,
+      cx - 0.16,
+      y0,
+      cz - 0.16,
+      cx + 0.16,
+      y0 + h * 0.2,
+      cz + 0.16,
+      piedra,
+      ao: 0.9,
+    ),
+    _caja(i, cx - g, y0 + h * 0.2, cz - g, cx + g, y1, cz + g, piedra),
+    _caja(
+      i,
+      x0,
+      y0 + h * 0.62,
+      cz - g,
+      x1,
+      y0 + h * 0.62 + 2 * g,
+      cz + g,
+      piedra,
     ),
   ];
 }

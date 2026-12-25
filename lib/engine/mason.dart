@@ -80,6 +80,9 @@ enum PieceKind {
   /// la manta.
   cot,
 
+  /// Una cruz de piedra sobre su peana, para rematar un tejado.
+  stonecross,
+
   /// A run of stakes: a stockade, a pen, a vine trellis.
   palisade,
 
@@ -442,6 +445,7 @@ class Mason {
     PieceKind.bolts,
     PieceKind.spinwheel,
     PieceKind.cot,
+    PieceKind.stonecross,
   };
 
   /// Objetos que van de punta a punta de una fachada: de ancho, el de ella.
