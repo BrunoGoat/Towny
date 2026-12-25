@@ -107,7 +107,6 @@ con gente puesta al lado.
 
 ### Medianas
 
-- Gremio de tejedores (11)
 - Hospital de peregrinos (16)
 - Botica (12)
 - Escuela de gramática (11)
@@ -297,3 +296,14 @@ con gente puesta al lado.
   banco y la escalinata; antes parecía un banco o un templo. Orden: el
   piso, los pilares, los dos puestos de adentro, el toldo, los dos puestos
   de afuera, los toneles, el tejado.
+- Gremio de tejedores (9): la casa del gremio con la planta baja abierta,
+  de pilares, donde está la rueca de hilar (pieza nueva: el banco, la rueda
+  hueca de rayos y la vara con el copo de lana), y arriba la planta cerrada
+  con su tejado y la chimenea alta. Pegado, un cobertizo más bajo de
+  pilares con el telar (pieza nueva: el bastidor, los hilos y la tela a
+  franjas). Nada queda afuera. Los dos huecos son anchos de sobra para que
+  la rueca y el telar entren también en los pueblos angostos. Se quitaron
+  la galería de arriba, la buhardilla, el cartel, los tendederos y la
+  huerta; con tinas y ropa colgada parecía una lavandería. Orden: el piso,
+  los pilares de la casa, la rueca, la planta alta, el tejado, la chimenea,
+  los pilares del cobertizo, el telar, el tejado del cobertizo.
